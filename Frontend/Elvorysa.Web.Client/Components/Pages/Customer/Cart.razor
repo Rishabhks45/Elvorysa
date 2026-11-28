@@ -1,4 +1,9 @@
 @page "/cart"
-<PageTitle>Cart | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Cart"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
-
+@using Elvorysa.Contracts
+@inject UiApi Api
+<StoreHeader/><main class="shell inner-page"><h1>Shopping bag</h1>@if(Error!=""){<p class="catalog-error">@Error</p><a href="/login">Sign in</a>}
+@if(Busy){<p>Loading…</p>}else if(Data.Items.Count==0&&Error==""){<p>Your bag is empty.</p><a href="/shop">Shop products</a>}
+@foreach(var line in Data.Items){<article class="panel-box form-grid"><h3>@line.Name · @line.Sku</h3>@if(line.UnitPrice.HasValue){<p>₹@line.UnitPrice.Value.ToString("N2")</p>}<p>Quantity: @line.Quantity · @(line.IsAvailable?"Available":"Unavailable / insufficient stock")</p><div class="action-row"><button class="outline-btn" disabled="@(Busy||line.Quantity<=1)" @onclick="()=>Set(line,line.Quantity-1)">−</button><button class="outline-btn" disabled="@(Busy||line.Quantity>=20||line.Quantity>=line.AvailableQuantity)" @onclick="()=>Set(line,line.Quantity+1)">+</button><button class="outline-btn" disabled="@Busy" @onclick="()=>Set(line,0)">Remove</button></div></article>}
+@if(Data.Items.Count>0){<h2>Subtotal ₹@Data.Subtotal.ToString("N2")</h2><p>Tax and shipping calculated at checkout.</p>@if(Data.Items.All(x=>x.IsAvailable)){<a class="black-btn" href="/checkout?fromCart=true">Checkout</a>}}
+</main><StoreFooter/>
+@code{private CustomerCartDto Data=new(null,[],0);private bool Busy=true;private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{Data=await Api.Get<CustomerCartDto>("shopping/cart");}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load bag.";}finally{Busy=false;StateHasChanged();}}}private async Task Set(CartLineDto row,int quantity){if(Busy)return;Busy=true;Error="";try{Data=await Api.Save<CustomerCartDto>("PUT","shopping/cart/items/"+row.VariantId,new SetCartItemRequest(quantity));}catch(UiApiException e){Error=e.Message;}catch{Error="Could not update bag.";}finally{Busy=false;}}}

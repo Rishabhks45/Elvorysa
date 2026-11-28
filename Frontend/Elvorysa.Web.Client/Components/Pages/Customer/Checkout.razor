@@ -22,11 +22,11 @@ else if(order.OrderStatus=="Confirmed"&&order.PaymentStatus is ("Pending" or "Au
 else{<a href="/account/orders">My orders</a>}
 </section>}
 else if(Availability?.Enabled!=true){<div class="empty-state"><h2>Online checkout unavailable</h2><p>Please check back when the store has enabled payments.</p></div>}
-else if(VariantId is null){<div class="empty-state"><h2>Select a product first</h2><a href="/shop" class="black-btn">Shop products</a><a href="/account/orders">View existing orders</a></div>}
+else if(VariantId is null&&(!FromCart||Cart is null||Cart.Items.Count==0||Cart.Items.Any(x=>!x.IsAvailable))){<div class="empty-state"><h2>Select a product first</h2><a href="/shop" class="black-btn">Shop products</a><a href="/account/orders">View existing orders</a></div>}
 else{
 @if(Availability.Mode==PaymentGatewayMode.Test){<p class="notice">Razorpay test mode — no real payment.</p>}
 <form class="panel-box form-grid" @onsubmit="QuoteOrder" @onsubmit:preventDefault>
-<label>Quantity<input type="number" min="1" max="20" @bind="Quantity" @bind:after="InvalidateQuote"/></label>
+@if(!FromCart){<label>Quantity<input type="number" min="1" max="20" @bind="Quantity" @bind:after="InvalidateQuote"/></label>}else if(Cart is {} bag){@foreach(var line in bag.Items){<p>@line.Name · @line.Sku × @line.Quantity</p>}}
 <label>Shipping method<select required @bind="ShippingId" @bind:after="InvalidateQuote"><option value="">Select delivery method</option>@foreach(var m in Availability.ShippingMethods){<option value="@m.Id">@m.Name — ₹@m.Charge.ToString("N2")</option>}</select></label>
 @if(Availability.ShippingMethods.Count==0){<p>No delivery methods configured.</p>}
 <button type="submit" class="outline-btn" disabled="@Busy">Review price</button>
@@ -35,6 +35,8 @@ else{
 <form class="panel-box form-grid" @onsubmit="Place" @onsubmit:preventDefault><h2>Delivery address</h2><label>Full name<input required maxlength="160" @bind="FullName"/></label><label>Mobile<input required type="tel" pattern="[0-9]{10}" @bind="Mobile"/></label><label>Address line 1<input required maxlength="250" @bind="Line1"/></label><label>Address line 2<input maxlength="250" @bind="Line2"/></label><label>City<input required maxlength="100" @bind="City"/></label><label>State<input required maxlength="100" @bind="State"/></label><label>PIN code<input required pattern="[0-9]{6}" @bind="Pin"/></label><p>Stock is reserved when an order is placed. Review the total before continuing.</p><button type="submit" class="black-btn" disabled="@Busy">Place order</button></form>}}
 </main><StoreFooter/>
 @code{
+[SupplyParameterFromQuery(Name="fromCart")]public bool FromCart{get;set;}
+private CustomerCartDto? Cart;
 [SupplyParameterFromQuery(Name="variantId")]public Guid? VariantId{get;set;}
 [SupplyParameterFromQuery(Name="orderId")]public Guid? OrderId{get;set;}
 private CheckoutAvailability? Availability;private CheckoutQuote? Quote;private CheckoutOrderDto? Order;
@@ -42,12 +44,12 @@ private Guid? ShippingId;private Guid RequestId=Guid.NewGuid();private int Quant
 private string FullName="",Mobile="",Line1="",Line2="",City="",State="",Pin="",Error="",Message="";
 private sealed record CheckoutCallback(bool Completed,string? RazorpayOrderId,string? RazorpayPaymentId,string? RazorpaySignature);
 protected override void OnParametersSet(){NeedsLoad=true;if(OrderId is null){Order=null;Quote=null;RequestId=Guid.NewGuid();}}
-protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;Ready=false;try{await Session.LoadAsync();if(Session.User is {} u&&!Session.Staff){FullName=u.FirstName+" "+u.LastName;Mobile=u.Mobile??"";Availability=await Api.Get<CheckoutAvailability>("checkout/availability");if(OrderId.HasValue)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId.Value);}}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load checkout.";}finally{Ready=true;StateHasChanged();}}}
+protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;Ready=false;try{await Session.LoadAsync();if(Session.User is {} u&&!Session.Staff){FullName=u.FirstName+" "+u.LastName;Mobile=u.Mobile??"";Availability=await Api.Get<CheckoutAvailability>("checkout/availability");if(FromCart&&!OrderId.HasValue)Cart=await Api.Get<CustomerCartDto>("shopping/cart");if(OrderId.HasValue)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId.Value);}}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load checkout.";}finally{Ready=true;StateHasChanged();}}}
 private void InvalidateQuote(){Quote=null;}
-private IReadOnlyList<CheckoutLine> Lines()=>[new(VariantId!.Value,Quantity)];
-private async Task QuoteOrder(){if(Busy||VariantId is null||ShippingId is null)return;Busy=true;Error="";Quote=null;try{Quote=await Api.Save<CheckoutQuote>("POST","checkout/quote",new CheckoutQuoteRequest(Lines(),ShippingId.Value));}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to calculate price.";}finally{Busy=false;}}
-private async Task Place(){if(Busy||Quote is null||ShippingId is null||VariantId is null)return;Busy=true;Error="";try{
-Order=await Api.Save<CheckoutOrderDto>("POST","checkout/orders",new PlaceCheckoutOrderRequest(RequestId,Lines(),ShippingId.Value,new CheckoutAddress(FullName,Mobile,Line1,Line2,City,State,Pin),Quote.Total));
+private IReadOnlyList<CheckoutLine> Lines()=>FromCart?Cart!.Items.Select(x=>new CheckoutLine(x.VariantId,x.Quantity)).ToArray():[new(VariantId!.Value,Quantity)];
+private async Task QuoteOrder(){if(Busy||(!FromCart&&VariantId is null)||ShippingId is null)return;Busy=true;Error="";Quote=null;try{Quote=await Api.Save<CheckoutQuote>("POST","checkout/quote",new CheckoutQuoteRequest(Lines(),ShippingId.Value));}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to calculate price.";}finally{Busy=false;}}
+private async Task Place(){if(Busy||Quote is null||ShippingId is null||(!FromCart&&VariantId is null))return;Busy=true;Error="";try{
+Order=await Api.Save<CheckoutOrderDto>("POST","checkout/orders",new PlaceCheckoutOrderRequest(RequestId,Lines(),ShippingId.Value,new CheckoutAddress(FullName,Mobile,Line1,Line2,City,State,Pin),Quote.Total,FromCart?Cart?.Id:null));
 Nav.NavigateTo("/checkout?orderId="+Order.OrderId,replace:true);Message="Order placed. Complete the payment below.";
 }catch(UiApiException e){Error=e.Message;}catch{Error="Order outcome uncertain. Check My orders or retry this same request.";}finally{Busy=false;}}
 private async Task Refresh(){if(Order is null||Busy)return;Busy=true;Error="";try{Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+Order.OrderId);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to refresh order.";}finally{Busy=false;}}

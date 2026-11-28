@@ -85,6 +85,14 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         await Enabled(ct);
         if(await db.Orders.AnyAsync(x=>x.UserId==actor&&x.OrderStatus=="Confirmed"&&(x.PaymentStatus=="Pending"||x.PaymentStatus=="Authorized"),ct))
             throw Error("Complete your existing unpaid order first. Contact support for cancellation.",409);
+        Elvorysa.Domain.Shopping.Cart? cart=null;
+        if(request.CartId.HasValue)
+        {
+            cart=await db.Carts.SingleOrDefaultAsync(x=>x.Id==request.CartId&&x.UserId==actor&&x.Status=="Active",ct)??throw Error("Cart no longer active.",409);
+            if(cart.CouponId.HasValue)throw Error("Coupon checkout is not available.",409);
+            var items=await db.CartItems.AsNoTracking().Where(x=>x.CartId==cart.Id).Select(x=>new CheckoutLine(x.ProductVariantId,x.Quantity)).ToListAsync(ct);
+            if(request.Items is null||!items.OrderBy(x=>x.VariantId).SequenceEqual(request.Items.OrderBy(x=>x.VariantId)))throw Error("Cart changed. Refresh checkout.",409);
+        }
         var quote=await Calculate(new(request.Items,request.ShippingMethodId),ct);
         if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
         var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,CreatedAt=Now,PlacedAt=Now};
@@ -98,6 +106,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         db.OrderAddresses.Add(new OrderAddress{OrderId=order.Id,Type="Shipping",FullName=address.FullName,Mobile=address.Mobile,AddressLine1=address.AddressLine1,AddressLine2=address.AddressLine2,City=address.City,State=address.State,PostalCode=address.PostalCode,Country="IN",CreatedAt=Now});
         await db.SaveChangesAsync(ct);
         foreach(var item in items)await stock.ReserveAsync(item.Id,item.Id,actor,ct);
+        if(cart is not null){cart.Status="Converted";cart.UpdatedAt=Now;}
         order.OrderStatus="Confirmed";order.UpdatedAt=Now;
         db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=order.Id,PreviousStatus="Pending",NewStatus="Confirmed",Remarks="Stock reserved; awaiting online payment.",ChangedBy=actor,CreatedAt=Now});
         await db.SaveChangesAsync(ct);var dto=await Dto(order,ct);await tx.CommitAsync(ct);return dto;

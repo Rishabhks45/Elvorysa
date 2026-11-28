@@ -1,6 +1,8 @@
 @page "/product/{Slug}"
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject UiSession Session
+@inject NavigationManager Nav
 <PageTitle>@(Product?.Name??"Product") | ELVORYSA</PageTitle>
 <StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/shop">Products</a> / @Product?.Name</div>
 @if(Error!=""){<p class="catalog-error">@Error</p>}else if(Product is {} p){
@@ -8,7 +10,7 @@
 <div class="detail-info"><p class="eyebrow">@p.Brand</p><h1>@p.Name</h1>
 @if(Variant is {} v){<div class="detail-price">₹@v.SellingPrice.ToString("N2") <del>₹@v.Mrp.ToString("N2")</del></div><p>SKU: @v.Sku · @(v.AvailableQuantity>0?"In stock":"Out of stock")</p>}
 @if(p.Variants.Count>0){<label>Choose variant<select @bind="VariantId" @bind:after="UpdateImage">@foreach(var row in p.Variants){<option value="@row.Id">@VariantLabel(p,row)</option>}</select></label>}
-@if(Variant is {} available&&available.AvailableQuantity>0){<a class="black-btn" href="@("/checkout?variantId="+available.Id)">Buy now</a>}<details open><summary>Product details</summary><p>@p.Description</p></details>
+@if(Variant is {} available&&available.AvailableQuantity>0){<a class="black-btn" href="@("/checkout?variantId="+available.Id)">Buy now</a>}<div class="action-row">@if(Variant is {} selected&&selected.AvailableQuantity>0){<button class="outline-btn" disabled="@ShoppingBusy" @onclick="AddBag">Add to bag</button>}<button class="outline-btn" disabled="@ShoppingBusy" @onclick="SaveWish">Save to wishlist</button></div>@if(ShoppingMessage!=""){<p role="status">@ShoppingMessage</p>}<details open><summary>Product details</summary><p>@p.Description</p></details>
 @if(p.Specifications.Count>0){<details open><summary>Specifications</summary><dl>@foreach(var s in p.Specifications){<dt>@s.Name</dt><dd>@(s.Value??s.NumberValue?.ToString()??s.BooleanValue?.ToString()) @s.Unit</dd>}</dl></details>}
 @if(!string.IsNullOrWhiteSpace(p.Ingredients)){<details><summary>Ingredients</summary><p>@p.Ingredients</p></details>}
 @if(!string.IsNullOrWhiteSpace(p.Benefits)){<details><summary>Benefits</summary><p>@p.Benefits</p></details>}
@@ -18,6 +20,9 @@
 @code{[Parameter]public string Slug{get;set;}="";private PublicProductDetail? Product;private Guid? VariantId;private PublicVariantDetail? Variant=>Product?.Variants.FirstOrDefault(x=>x.Id==VariantId);private string? SelectedImage;private string Error="";private bool NeedsLoad=true;
 protected override void OnParametersSet(){NeedsLoad=true;Product=null;Error="";}
 protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;try{Product=await Api.Get<PublicProductDetail>("products/"+Uri.EscapeDataString(Slug));VariantId=Product.Variants.FirstOrDefault(x=>x.AvailableQuantity>0)?.Id??Product.Variants.FirstOrDefault()?.Id;UpdateImage();}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load product.";}StateHasChanged();}}
+private bool ShoppingBusy;private string ShoppingMessage="";
+private async Task AddBag(){if(ShoppingBusy||Variant is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo("/login");return;}var cart=await Api.Get<CustomerCartDto>("shopping/cart");var qty=(cart.Items.FirstOrDefault(x=>x.VariantId==Variant.Id)?.Quantity??0)+1;await Api.Save<CustomerCartDto>("PUT","shopping/cart/items/"+Variant.Id,new SetCartItemRequest(qty));ShoppingMessage="Added to bag.";}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to update bag.";}finally{ShoppingBusy=false;}}
+private async Task SaveWish(){if(ShoppingBusy||Product is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo("/login");return;}await Api.Save<WishlistItemDto[]>("PUT","shopping/wishlist/"+Product.Id,new {});ShoppingMessage="Saved to wishlist.";}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to save product.";}finally{ShoppingBusy=false;}}
 private void UpdateImage(){SelectedImage=Product?.Images.FirstOrDefault(x=>x.VariantSku==Variant?.Sku&&x.IsPrimary)?.ImageUrl??Product?.Images.FirstOrDefault(x=>x.VariantSku is null&&x.IsPrimary)?.ImageUrl??Product?.Images.FirstOrDefault()?.ImageUrl;}
 private static string VariantLabel(PublicProductDetail p,PublicVariantDetail v)=>v.Options.Count==0?v.Sku:string.Join(" / ",v.Options.Select(o=>p.VariantAxes.FirstOrDefault(a=>a.AttributeId==o.AttributeId)?.Values.FirstOrDefault(x=>x.Id==o.AttributeValueId)?.Data.Value??v.Sku));
 }

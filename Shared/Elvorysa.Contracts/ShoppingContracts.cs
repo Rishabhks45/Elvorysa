@@ -1,0 +1,5 @@
+namespace Elvorysa.Contracts;
+public sealed record SetCartItemRequest(int Quantity);
+public sealed record CartLineDto(Guid VariantId,Guid ProductId,string Name,string Slug,string Sku,decimal? UnitPrice,int Quantity,int AvailableQuantity,bool IsAvailable);
+public sealed record CustomerCartDto(Guid? Id,IReadOnlyList<CartLineDto> Items,decimal Subtotal);
+public sealed record WishlistItemDto(Guid ProductId,string Name,string Slug,string Brand,bool IsAvailable);

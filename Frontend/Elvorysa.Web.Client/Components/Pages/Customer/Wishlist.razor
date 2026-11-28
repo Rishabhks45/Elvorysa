@@ -1,4 +1,6 @@
 @page "/wishlist"
-<PageTitle>Wishlist | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Wishlist"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
-
+@using Elvorysa.Contracts
+@inject UiApi Api
+<StoreHeader/><main class="shell inner-page"><h1>Wishlist</h1>@if(Error!=""){<p class="catalog-error">@Error</p><a href="/login">Sign in</a>}@if(Busy){<p>Loading…</p>}else if(Items.Length==0&&Error==""){<p>No saved products.</p>}
+@foreach(var row in Items){<article class="panel-box"><h3>@row.Name</h3><p>@row.Brand</p>@if(row.Slug!=""){<a href="@("/product/"+Uri.EscapeDataString(row.Slug))">View product</a>}<button class="outline-btn" disabled="@Busy" @onclick="()=>Remove(row.ProductId)">Remove</button></article>}</main><StoreFooter/>
+@code{private WishlistItemDto[] Items=[];private bool Busy=true;private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}private async Task Load(){try{Items=await Api.Get<WishlistItemDto[]>("shopping/wishlist");}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load wishlist.";}finally{Busy=false;}}private async Task Remove(Guid id){if(Busy)return;Busy=true;Error="";try{Items=await Api.Send<WishlistItemDto[]>("DELETE","backend/shopping/wishlist/"+id);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to remove product.";}finally{Busy=false;}}}
