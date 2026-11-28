@@ -1,4 +1,5 @@
 using Elvorysa.Application.Catalog;
+using Elvorysa.Api.Auth;
 using Elvorysa.Contracts;
 using Elvorysa.Persistence;
 using FluentValidation;
@@ -8,6 +9,7 @@ using Serilog;
 var builder=WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog((context,services,log)=>log.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
 builder.Services.AddProblemDetails();
+builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
 builder.Services.AddScoped<ICatalogReader,CatalogReader>();
@@ -16,11 +18,27 @@ builder.Services.AddMediatR(x=>x.RegisterServicesFromAssemblyContaining<ListProd
 var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
 builder.Services.AddCors(options=>options.AddPolicy("Web",policy=>policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
 var app=builder.Build();
+if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
+{
+    await AdminBootstrap.RunAsync(app.Services, app.Configuration);
+    return;
+}
 app.UseExceptionHandler();
 app.UseSerilogRequestLogging();
+app.UseRouting();
 app.UseCors("Web");
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1/auth"))
+        context.Response.Headers.CacheControl = "no-store";
+    await next(context);
+});
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 if(app.Environment.IsDevelopment())app.MapOpenApi();
 var api=app.MapGroup("/api/v1");
+api.MapElvorysaAuth();
 api.MapGet("/health",()=>new ApiHealth("Healthy","Elvorysa.Api"));
 api.MapGet("/categories",(ICatalogReader r,CancellationToken ct)=>r.CategoriesAsync(ct));
 api.MapGet("/brands",(ICatalogReader r,CancellationToken ct)=>r.BrandsAsync(ct));

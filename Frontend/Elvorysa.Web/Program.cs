@@ -10,6 +10,7 @@ builder.Services.AddScoped<ShopState>();
 builder.Services.AddScoped<PortalState>();
 builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configuration["Api:BaseUrl"]??"http://localhost:5081/")});
 builder.Services.AddScoped<ElvorysaClient>();
+        builder.Services.AddScoped<AuthApiClient>();
 var app=builder.Build();
 if(!app.Environment.IsDevelopment()){app.UseExceptionHandler("/error");app.UseHsts();}
 app.UseAntiforgery();
