@@ -25,7 +25,7 @@ public sealed partial class CatalogManagementService : ICatalogManagement
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Catalog mutations use one transaction-level lock to serialize graph
         // validation and avoid category/mapping changes racing product creation.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(721948563)", ct);
+        await Elvorysa.Persistence.Inventory.StockWriteLock.AcquireAsync(db, ct);
         try
         {
             var result = await work();
