@@ -1,0 +1,11 @@
+@inject NavigationManager Nav
+<a class="outline-btn glow-home-preview @(Compact ? "compact-preview" : "")"
+   href="@Nav.BaseUri" target="_blank" rel="noopener noreferrer"
+   aria-label="Preview home page (opens in a new tab)" title="Preview home page in a new tab">
+    <Icon Name="eye" Size="18" />
+    <span class="glow-preview-label">Preview Home Page</span>
+    <Icon Name="external-link" Size="15" />
+</a>
+@code {
+    [Parameter] public bool Compact { get; set; }
+}
