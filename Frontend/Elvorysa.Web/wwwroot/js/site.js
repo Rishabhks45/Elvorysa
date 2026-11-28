@@ -23,3 +23,30 @@ window.elvorysaApi = async (method, path, body) => {
   });
   return {status: response.status, body: await response.text()};
 };
+
+let elvorysaRazorpayLoading;
+window.elvorysaOpenRazorpay = async function(session) {
+  if (!window.Razorpay) {
+    elvorysaRazorpayLoading ??= new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='https://checkout.razorpay.com/v1/checkout.js';
+      script.onload=resolve;
+      script.onerror=()=>{elvorysaRazorpayLoading=undefined;script.remove();reject(new Error('Checkout unavailable'));};
+      document.head.appendChild(script);
+    });
+    await elvorysaRazorpayLoading;
+  }
+  return new Promise((resolve,reject)=>{
+    let done=false;
+    const finish=value=>{if(!done){done=true;resolve(value);}};
+    try {
+      const checkout=new window.Razorpay({
+        key:session.keyId,order_id:session.gatewayOrderId,amount:session.amountMinor,
+        currency:session.currency,name:'ELVORYSA',
+        handler:r=>finish({completed:true,razorpayOrderId:r.razorpay_order_id,razorpayPaymentId:r.razorpay_payment_id,razorpaySignature:r.razorpay_signature}),
+        modal:{ondismiss:()=>finish({completed:false})}
+      });
+      checkout.open();
+    } catch(e){reject(new Error('Unable to open payment checkout'));}
+  });
+};

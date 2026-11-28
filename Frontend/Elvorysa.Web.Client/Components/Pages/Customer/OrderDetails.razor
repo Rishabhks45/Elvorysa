@@ -1,4 +1,4 @@
-@page "/account/orders/{OrderId}"
-<PageTitle>Order Details | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Order Details"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
-@code { [Parameter] public string? OrderId {get;set;} }
+@page "/account/orders/{OrderId:guid}"
+@inject NavigationManager Nav
+<StoreHeader/><main class="shell inner-page"><a class="black-btn" href="@("/checkout?orderId="+OrderId)">View order and payment status</a></main><StoreFooter/>
+@code{[Parameter]public Guid OrderId{get;set;}}

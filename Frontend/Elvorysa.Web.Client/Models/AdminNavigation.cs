@@ -21,6 +21,7 @@ public static class AdminNavigation
         new("orders", "Orders"),
         new("returns", "Returns"),
         new("payments", "Payments"),
+        new("refunds", "Refunds"),
         new("shipping", "Shipping"),
         new("invoices", "GST invoices"),
         new("abandoned-carts", "Abandoned carts"),

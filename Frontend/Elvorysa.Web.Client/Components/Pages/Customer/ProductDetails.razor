@@ -8,7 +8,7 @@
 <div class="detail-info"><p class="eyebrow">@p.Brand</p><h1>@p.Name</h1>
 @if(Variant is {} v){<div class="detail-price">₹@v.SellingPrice.ToString("N2") <del>₹@v.Mrp.ToString("N2")</del></div><p>SKU: @v.Sku · @(v.AvailableQuantity>0?"In stock":"Out of stock")</p>}
 @if(p.Variants.Count>0){<label>Choose variant<select @bind="VariantId" @bind:after="UpdateImage">@foreach(var row in p.Variants){<option value="@row.Id">@VariantLabel(p,row)</option>}</select></label>}
-<p class="muted">Online checkout is not available yet.</p><details open><summary>Product details</summary><p>@p.Description</p></details>
+@if(Variant is {} available&&available.AvailableQuantity>0){<a class="black-btn" href="@("/checkout?variantId="+available.Id)">Buy now</a>}<details open><summary>Product details</summary><p>@p.Description</p></details>
 @if(p.Specifications.Count>0){<details open><summary>Specifications</summary><dl>@foreach(var s in p.Specifications){<dt>@s.Name</dt><dd>@(s.Value??s.NumberValue?.ToString()??s.BooleanValue?.ToString()) @s.Unit</dd>}</dl></details>}
 @if(!string.IsNullOrWhiteSpace(p.Ingredients)){<details><summary>Ingredients</summary><p>@p.Ingredients</p></details>}
 @if(!string.IsNullOrWhiteSpace(p.Benefits)){<details><summary>Benefits</summary><p>@p.Benefits</p></details>}

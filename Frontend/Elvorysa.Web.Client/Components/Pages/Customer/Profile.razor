@@ -5,7 +5,7 @@
 <PageTitle>My account | ELVORYSA</PageTitle>
 <StoreHeader/><main class="shell inner-page"><h1>My account</h1>
 @if(!Session.Ready){<p>Loading account…</p>}
-else if(Session.User is {} u){<section class="panel-box form-grid"><h2>@u.FirstName @u.LastName</h2><p>@u.Email</p><p>@u.Mobile</p><p>Email verified: @(u.EmailVerified?"Yes":"No")</p>@if(Session.Staff){<a href="/admin/dashboard">Admin workspace</a>}<button class="outline-btn" @onclick="Logout">Sign out</button><p class="muted">Profile editing, addresses and order history are pending backend integration.</p></section>}
+else if(Session.User is {} u){<section class="panel-box form-grid"><h2>@u.FirstName @u.LastName</h2><p>@u.Email</p><p>@u.Mobile</p><p>Email verified: @(u.EmailVerified?"Yes":"No")</p>@if(Session.Staff){<a href="/admin/dashboard">Admin workspace</a>}<button class="outline-btn" @onclick="Logout">Sign out</button><a href="/account/orders">My orders</a><p class="muted">Profile editing and saved addresses are pending backend integration.</p></section>}
 else{<a class="black-btn" href="/login">Sign in</a>}
 @if(Error!=""){<p role="alert">@Error</p>}</main><StoreFooter/>
 @code {private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{await Session.LoadAsync();}catch{Error="Could not load your account.";}StateHasChanged();}}private async Task Logout(){try{await Session.SignOutAsync();Nav.NavigateTo("/login");}catch{Error="Sign out failed. Try again.";}}}

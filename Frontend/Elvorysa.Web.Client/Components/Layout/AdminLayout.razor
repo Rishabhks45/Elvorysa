@@ -65,6 +65,7 @@ else
         "orders" => "bag",
         "returns" => "return",
         "payments" => "card",
+        "refunds" => "return",
         "shipping" => "truck",
         "invoices" => "invoice",
         "abandoned-carts" => "cart",
@@ -98,13 +99,13 @@ else
     private static readonly (string Label,string[] Keys)[] Groups=[
         ("CATALOG",["products","categories","brands","attributes","attribute-values","category-attributes","collections","product-bundles","media-library"]),
         ("INVENTORY",["inventory","stock-transactions","low-stock"]),
-        ("SALES",["orders","returns","payments","shipping","invoices","abandoned-carts"]),
+        ("SALES",["orders","returns","payments","refunds","shipping","invoices","abandoned-carts"]),
         ("MARKETING",["homepage-builder","banners","coupons","promotions","reviews","loyalty","gift-cards"]),
         ("USERS",["customers","backoffice-users"]),
         ("ANALYTICS",["reports","sales-reports","product-reports","inventory-reports","customer-reports"]),
         ("CONFIGURATION",["settings","seo-settings","payment-settings","shipping-settings","tax-settings","notification-settings","activity-logs"])];
     private Elvorysa.Contracts.UserRole? Role=>Session.User?.Role;
-    private static readonly HashSet<string> Integrated = new(StringComparer.OrdinalIgnoreCase) {"dashboard","categories","brands","attributes","attribute-values","category-attributes","products","inventory","stock-transactions","low-stock","inventory-reports","payment-settings","payments"};
+    private static readonly HashSet<string> Integrated = new(StringComparer.OrdinalIgnoreCase) {"dashboard","categories","brands","attributes","attribute-values","category-attributes","products","inventory","stock-transactions","low-stock","inventory-reports","payment-settings","payments","refunds"};
     protected override void OnInitialized(){Nav.LocationChanged+=LocationChanged;Session.Changed+=SessionChanged;}
     private void SessionChanged()=>_ = InvokeAsync(StateHasChanged);
     protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender&&!Session.Ready){try{await Session.LoadAsync();}catch{} StateHasChanged();}}

@@ -33,7 +33,8 @@ public static class WebSessionEndpoints
 {
     private const string Cookie = "elvorysa_session";
     private const int MaxRequest = 4 * 1024 * 1024;
-    private static readonly Regex AdminPath = new(@"^admin/(?:catalog/(?:categories|brands|attributes|attribute-values|category-attributes|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex AdminPath = new(@"^admin/(?:catalog/(?:categories|brands|attributes|attribute-values|category-attributes|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?|refunds/razorpay(?:/returns/[0-9a-fA-F-]{36}|/[0-9a-fA-F-]{36}/recover)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex CustomerPath = new(@"^(?:checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36})?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
     private static readonly Regex PublicPath = new(@"^(?:categories|brands|products(?:/[a-z0-9-]{1,220})?)$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static bool Safe(HttpContext c) => c.Request.Headers["X-Elvorysa-UI"] == "1" &&
         (!c.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site) || site == "same-origin");
@@ -89,9 +90,10 @@ public static class WebSessionEndpoints
         if (!Safe(c)) return Results.StatusCode(403);
         var isPublic = PublicPath.IsMatch(path) && HttpMethods.IsGet(c.Request.Method);
         var isAdmin = AdminPath.IsMatch(path);
+        var isCustomer = CustomerPath.IsMatch(path);
         var isMe = path == "auth/me" && HttpMethods.IsGet(c.Request.Method);
         var isLogout = path == "auth/logout" && HttpMethods.IsPost(c.Request.Method);
-        if (!isPublic && !isAdmin && !isMe && !isLogout) return Results.NotFound();
+        if (!isPublic && !isAdmin && !isCustomer && !isMe && !isLogout) return Results.NotFound();
         using var http = Backend(factory);
         var id = Id(c); var entry = isPublic ? null : sessions.Find(id);
         if (!isPublic && entry is null) { Clear(c, sessions, id); return Results.Unauthorized(); }
@@ -100,11 +102,12 @@ public static class WebSessionEndpoints
         {
             if (entry is not null && !await RefreshIfNeeded(entry, http, ct)) { entry.Revoked = true; Clear(c, sessions, id); return Results.Unauthorized(); }
             if (isAdmin && entry!.Auth.User.Role is not (UserRole.Admin or UserRole.BackofficeUser)) return Results.StatusCode(403);
+            if (isCustomer && entry!.Auth.User.Role != UserRole.Customer) return Results.StatusCode(403);
             using var request = new HttpRequestMessage(new HttpMethod(c.Request.Method), "api/v1/" + path + c.Request.QueryString.Value);
             if (entry is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", entry.Auth.AccessToken);
             if (HttpMethods.IsPost(c.Request.Method) || HttpMethods.IsPut(c.Request.Method))
             {
-                if (!isLogout)
+                if (!isLogout && !path.EndsWith("/create-order",StringComparison.OrdinalIgnoreCase) && !(isAdmin && path.StartsWith("admin/refunds/razorpay/returns/",StringComparison.OrdinalIgnoreCase)))
                 {
                     if (c.Request.ContentLength > MaxRequest) return Results.StatusCode(413);
                     if (!c.Request.HasJsonContentType()) return Results.StatusCode(415);

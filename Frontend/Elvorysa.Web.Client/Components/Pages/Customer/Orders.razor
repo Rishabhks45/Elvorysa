@@ -1,4 +1,9 @@
 @page "/account/orders"
-<PageTitle>Orders | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Orders"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
-
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>My orders | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><h1>My orders</h1>@if(Error!=""){<p class="catalog-error">@Error</p><a href="/login">Sign in</a>}
+@if(Busy){<p>Loading orders…</p>}else if(Data.Items.Count==0&&Error==""){<p>No orders yet.</p>}
+@foreach(var row in Data.Items){<article class="panel-box order-card"><div><strong>@row.OrderNumber</strong><p>@row.OrderStatus · @row.PaymentStatus</p></div><strong>₹@row.Total.ToString("N2")</strong><a class="outline-btn" href="@("/checkout?orderId="+row.OrderId)">View order</a></article>}
+<div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button></div></main><StoreFooter/>
+@code{private PageResult<CheckoutOrderDto> Data=new([],0,1,24);private bool Busy=true;private string Error="";private int Page=1;protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}private async Task Move(int by){Page+=by;await Load();}private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<CheckoutOrderDto>>("checkout/orders?page="+Page);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load orders.";}finally{Busy=false;}}}
