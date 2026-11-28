@@ -16,6 +16,7 @@ public sealed class AvatarStore(IWebHostEnvironment env)
         try{await File.WriteAllBytesAsync(temp,safe,ct);File.Move(temp,path,true);}finally{if(File.Exists(temp))File.Delete(temp);}
     }
     public void Remove(Guid actor)=>File.Delete(PathFor(actor));
+    private static uint Crc(ReadOnlySpan<byte> data){uint crc=0xffffffff;foreach(var b in data){crc^=b;for(int i=0;i<8;i++)crc=(crc>>1)^((crc&1)!=0?0xedb88320u:0u);}return ~crc;}
     // Accept only bounded, non-interlaced RGB/RGBA PNG; discard ancillary chunks.
     public static byte[] Validate(byte[]? png)
     {
@@ -28,7 +29,7 @@ public sealed class AvatarStore(IWebHostEnvironment env)
         {
             var len=BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(offset,4));
             if(len>png.Length-offset-12)throw Invalid();
-            int n=(int)len;var kind=System.Text.Encoding.ASCII.GetString(png,offset+4,4);var data=png.AsSpan(offset+8,n);
+            int n=(int)len;if(Crc(png.AsSpan(offset+4,n+4))!=BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(offset+8+n,4)))throw Invalid();var kind=System.Text.Encoding.ASCII.GetString(png,offset+4,4);var data=png.AsSpan(offset+8,n);
             if(!header&&kind!="IHDR")throw Invalid();
             if(kind=="IHDR")
             {
@@ -50,7 +51,7 @@ public sealed class AvatarStore(IWebHostEnvironment env)
             for(int i=0;i<height;i++){z.ReadExactly(row);if(row[0]>4)throw Invalid();}
             if(z.ReadByte()!=-1)throw Invalid();
         }
-        catch(IOException){throw Invalid();}
+        catch(Exception ex) when(ex is IOException or InvalidDataException){throw Invalid();}
         return clean.ToArray();
     }
 }
