@@ -55,6 +55,7 @@ public sealed class RazorpayPayments(ElvorysaDbContext db, IRazorpayCredentialRe
     }
     private async Task<RazorpayCredentials> ReadCredentials(Intent intent,CancellationToken ct)
     {
+        if (!string.Equals(options.Value.Mode,intent.Mode.ToString(),StringComparison.Ordinal)) throw Conflict("Payment mode does not match this deployment. Use the matching isolated database and configuration.");
         var result=await credentials.ReadAsync(intent.Mode,ct);
         if(result.KeyId!=intent.KeyId)throw Conflict("Gateway credentials changed. Reconcile with the original account configuration before continuing.");
         return result;
@@ -89,6 +90,7 @@ public sealed class RazorpayPayments(ElvorysaDbContext db, IRazorpayCredentialRe
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         }
         // Never automatically retry this POST, even after a timeout or process crash.
+        db.ChangeTracker.Clear(); // reload persisted state after the network call, not stale tracked rows
         var remote=await gateway.CreateOrderAsync(keys,amount,intent.Receipt,ct);
         RazorpayPaymentRules.ValidateOrder(remote,amount,intent.Receipt);
         return await AttachOrder(paymentId,remote,intent,ct);
@@ -142,14 +144,17 @@ public sealed class RazorpayPayments(ElvorysaDbContext db, IRazorpayCredentialRe
         await using var tx=await db.Database.BeginTransactionAsync(ct);await Locks(ct);
         var p=await db.Payments.SingleAsync(x=>x.Id==paymentId,ct);var order=await LoadOrder(p.OrderId,null,ct);
         if(p.GatewayOrderId!=before.GatewayOrderId||p.Amount!=before.Amount||p.Amount!=order.GrandTotal||p.Currency!="INR")throw Conflict("Local payment changed.");
-        if(p.Status=="Paid"&&p.TransactionId==remote.Id){await tx.CommitAsync(ct);return Status(p,intent);}
-        if(p.Status is not ("Pending" or "Authorized"))throw Conflict("Payment is already settled or requires manual review.");
-        await AssertPayable(order,ct);
+        var alreadyPaid=p.Status=="Paid"&&p.TransactionId==remote.Id&&remote.Status=="captured"&&remote.Captured;
+        if(!alreadyPaid)
+        {
+            if(p.Status is not ("Pending" or "Authorized"))throw Conflict("Payment is already settled or requires manual review.");
+            await AssertPayable(order,ct);
+        }
         if(await db.Payments.AnyAsync(x=>x.Id!=p.Id&&x.Gateway==Provider&&x.TransactionId==remote.Id,ct))throw Conflict("Gateway payment already linked.");
         string? type=null;
         if(remote.Status=="captured"&&remote.Captured)
         {
-            p.Status=order.PaymentStatus="Paid";p.TransactionId=remote.Id;p.PaidAt=Now;type="RazorpayCaptured";
+            if(!alreadyPaid){p.Status=order.PaymentStatus="Paid";p.TransactionId=remote.Id;p.PaidAt=Now;}type="RazorpayCaptured";
         }
         else if(remote.Status=="authorized"&&!remote.Captured)
         {
@@ -160,7 +165,7 @@ public sealed class RazorpayPayments(ElvorysaDbContext db, IRazorpayCredentialRe
         else throw Conflict("Gateway payment is not in a recognized payable state.");
         if(!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==p.Id&&x.Type==type&&x.GatewayReference==remote.Id,ct))
             db.PaymentTransactions.Add(new PaymentTransaction{PaymentId=p.Id,Type=type,GatewayReference=remote.Id,Amount=p.Amount,Status=remote.Status,CreatedAt=Now});
-        p.UpdatedAt=order.UpdatedAt=Now;
+        if(!alreadyPaid)p.UpdatedAt=order.UpdatedAt=Now;
         // Mark only matching payment events whose authoritative current state has been handled.
         var name=intent.Mode.ToString();
         var events=await db.PaymentWebhookEvents.Where(x=>x.Mode==name&&x.Provider==Provider&&x.Status=="Pending"&&x.GatewayPaymentId==remote.Id&&x.GatewayOrderId==p.GatewayOrderId).ToListAsync(ct);

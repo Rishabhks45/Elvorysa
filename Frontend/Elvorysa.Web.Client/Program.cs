@@ -9,4 +9,5 @@ builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();
         builder.Services.AddScoped<CatalogAdminApiClient>();
         builder.Services.AddScoped<InventoryAdminApiClient>();
+        builder.Services.AddScoped<RazorpayPaymentApiClient>();
 await builder.Build().RunAsync();

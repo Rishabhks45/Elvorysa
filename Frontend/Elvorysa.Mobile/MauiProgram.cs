@@ -12,6 +12,7 @@ public static class MauiProgram
         builder.Services.AddScoped<AuthApiClient>();
         builder.Services.AddScoped<CatalogAdminApiClient>();
         builder.Services.AddScoped<InventoryAdminApiClient>();
+        builder.Services.AddScoped<RazorpayPaymentApiClient>();
         return builder.Build();
     }
 }

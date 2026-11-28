@@ -16,6 +16,7 @@ builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();
         builder.Services.AddScoped<CatalogAdminApiClient>();
         builder.Services.AddScoped<InventoryAdminApiClient>();
+        builder.Services.AddScoped<RazorpayPaymentApiClient>();
 var app=builder.Build();
 if(!app.Environment.IsDevelopment()){app.UseExceptionHandler("/error");app.UseHsts();}
 app.UseAntiforgery();
