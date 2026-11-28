@@ -1,4 +1,20 @@
 @page "/track-order"
-<PageTitle>Track Order | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Track Order"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
-
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Track order | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / Track order</div><div class="page-heading"><div><p class="eyebrow">WE'RE HERE FOR YOU</p><h1>Track order</h1><p>View your latest recorded delivery status.</p></div></div>
+<div class="support-grid"><section class="panel-box form-grid"><h2>Find your order</h2>@if(Error!=""){<p class="catalog-error">@Error</p>}
+@if(Busy){<p>Loading…</p>}
+<GlowSelect TItem="CheckoutOrderDto" TValue="Guid?" Items="@Orders.Items" TextSelector="@(x=>x.OrderNumber)" ValueSelector="@(x=>(Guid?)x.OrderId)" @bind-Value="Selected" Label="Order number" Placeholder="Select an order"/>
+<button class="black-btn" disabled="@(Busy||Selected is null)" @onclick="Track">Track order</button><div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Orders.TotalCount)" @onclick="()=>Move(1)">Next</button></div>
+@if(Order is {} o){<h3>#@o.OrderNumber</h3><span class="status-pill">@o.OrderStatus</span><p>Payment: @o.PaymentStatus</p>@if(Array.IndexOf(Steps,o.OrderStatus)>=0){<div class="timeline">@for(var i=0;i<Steps.Length;i++){<div class="@(i<=Array.IndexOf(Steps,o.OrderStatus)?"done":"")">@Steps[i]</div>}</div>}<a class="outline-btn" href="@("/account/orders/"+o.OrderId)">Order details</a>}
+</section><section class="panel-box"><h2>Frequently asked questions</h2><details><summary>Where is my order?</summary><p>Tracking shows the latest fulfillment status recorded by the store.</p></details><details><summary>How can I check payment?</summary><p>Open My orders to review verified payment status.</p></details><a href="/account/orders">My orders</a></section></div></main><StoreFooter/>
+@code{
+[SupplyParameterFromQuery(Name="orderId")]public Guid? OrderId{get;set;}
+private PageResult<CheckoutOrderDto> Orders=new([],0,1,24);private CheckoutOrderDto? Order;private Guid? Selected;private bool Busy=true;private string Error="";private int Page=1;
+private static readonly string[] Steps=["Confirmed","Processing","Packed","Shipped","OutForDelivery","Delivered"];
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();if(OrderId.HasValue){Selected=OrderId;await Track();}StateHasChanged();}}
+private async Task Load(){Busy=true;Error="";try{Orders=await Api.Get<PageResult<CheckoutOrderDto>>("checkout/orders?page="+Page);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load orders.";}finally{Busy=false;}}
+private async Task Move(int by){Page+=by;Selected=null;await Load();}
+private async Task Track(){if(Busy||!Selected.HasValue)return;Busy=true;Error="";Order=null;try{Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+Selected.Value);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to track order.";}finally{Busy=false;}}
+}

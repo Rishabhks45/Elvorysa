@@ -1,11 +1,9 @@
 @page "/account"
-@using Elvorysa.Contracts
 @inject UiSession Session
-@inject NavigationManager Nav
 <PageTitle>My account | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><h1>My account</h1>
+<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / My account</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>My account</h1><p>Manage your profile and shopping activity.</p></div></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}
 @if(!Session.Ready){<p>Loading account…</p>}
-else if(Session.User is {} u){<section class="panel-box form-grid"><h2>@u.FirstName @u.LastName</h2><p>@u.Email</p><p>@u.Mobile</p><p>Email verified: @(u.EmailVerified?"Yes":"No")</p>@if(Session.Staff){<a href="/admin/dashboard">Admin workspace</a>}<button class="outline-btn" @onclick="Logout">Sign out</button><a href="/account/orders">My orders</a><a href="/returns">My returns</a><p class="muted">Profile editing and saved addresses are pending backend integration.</p></section>}
-else{<a class="black-btn" href="/login">Sign in</a>}
-@if(Error!=""){<p role="alert">@Error</p>}</main><StoreFooter/>
-@code {private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{await Session.LoadAsync();}catch{Error="Could not load your account.";}StateHasChanged();}}private async Task Logout(){try{await Session.SignOutAsync();Nav.NavigateTo("/login");}catch{Error="Sign out failed. Try again.";}}}
+else if(Session.User is {} u){<div class="account-grid"><CustomerAccountMenu/><section class="panel-box account-content form-grid"><h2>Personal information</h2><label>Full name<input readonly value="@(u.FirstName+" "+u.LastName)"/></label><label>Email<input readonly value="@u.Email"/></label><label>Mobile<input readonly value="@u.Mobile"/></label><p>Email verified: @(u.EmailVerified?"Yes":"No")</p><p class="muted">Profile editing is not yet available.</p>@if(Session.Staff){<a class="black-btn" href="/admin/dashboard">Admin workspace</a>}</section></div>}
+else{<div class="empty-state"><Icon Name="user" Size="48"/><h2>Sign in to your account</h2><a class="black-btn" href="/login">Sign in</a></div>}</main><StoreFooter/>
+@code{private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{if(!Session.Ready)await Session.LoadAsync();}catch{Error="Could not load your account.";}StateHasChanged();}}}
