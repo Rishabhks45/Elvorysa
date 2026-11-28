@@ -1,0 +1,11 @@
+# Razorpay payment foundation
+
+Default disabled (RazorpayCheckout:Enabled=false, Mode=Test). No provider call made during development. Test and Live keys are resolved server-side from encrypted DB configuration. Enable only after real order lifecycle, stock reservation, cancellation and payment tests. Existing order must be Confirmed, owned, unpaid, have items, shipping address and its complete reserved quantity. Server calculates exact INR paise from persisted grand total. Never accept a price or mode from client.
+
+Customer POST /api/v1/orders/{orderId}/payments/razorpay/create-order persists an intent before creating the remote order; returns key ID and remote order ID only. No automatic POST retries: ambiguous outcomes require Admin recovery with exact provider order ID, receipt, currency and amount. A preexisting payment is not replaced. Receipt equals payment UUID without hyphens. Existing payment mode and key ID stored in transaction metadata; changing key IDs blocks old payments until original configuration is available. No database schema change.
+
+POST .../verify checks checkout HMAC over stored gateway order ID and returned payment ID, then fetches authoritative gateway payment and order state. Captured + paid, matching amount/currency/references and no refunds required before marking local payment and order payment status Paid; fulfillment order status is unchanged. Authorized is not paid. Failed attempts do not terminally fail an order. Duplicate capture is idempotent. GET same route returns local status.
+
+Admin GET /api/v1/admin/payments/razorpay, POST /{paymentId}/reconcile {gatewayPaymentId}, POST /{paymentId}/recover-order {gatewayOrderId}. Use provider dashboard or signed webhook inbox IDs to reconcile, never invent provider identifiers. Reconciliation is manual in this increment; no worker or automatic fulfillment. Existing refund events remain pending. Refund creation/return approvals and customer checkout UI intentionally not enabled until their lifecycle APIs exist. A test payment can only be created in a dedicated test DB; do not switch Test/Live on a database containing real orders.
+
+No external gateway calls, compilation, database or live checkout tests performed in this change.
