@@ -6,5 +6,5 @@ public sealed record CheckoutQuoteRequest(IReadOnlyList<CheckoutLine> Items,Guid
 public sealed record CheckoutQuoteLine(Guid VariantId,string ProductName,string Sku,int Quantity,decimal UnitPrice,decimal TaxRate,decimal TaxAmount,decimal Total);
 public sealed record CheckoutQuote(IReadOnlyList<CheckoutQuoteLine> Items,decimal Subtotal,decimal Tax,decimal Shipping,decimal Total);
 public sealed record PlaceCheckoutOrderRequest(Guid RequestId,IReadOnlyList<CheckoutLine> Items,Guid ShippingMethodId,CheckoutAddress Address,decimal ExpectedTotal,Guid? CartId=null);
-public sealed record CheckoutOrderDto(Guid OrderId,string OrderNumber,string OrderStatus,string PaymentStatus,decimal Total,IReadOnlyList<CheckoutQuoteLine> Items,decimal Subtotal,decimal Tax,decimal Shipping);
+public sealed record CheckoutOrderDto(Guid OrderId,string OrderNumber,string OrderStatus,string PaymentStatus,decimal Total,IReadOnlyList<CheckoutQuoteLine> Items,decimal Subtotal,decimal Tax,decimal Shipping,DateTimeOffset? CreatedAt=null);
 public sealed record CheckoutAvailability(bool Enabled,PaymentGatewayMode Mode,IReadOnlyList<CheckoutShippingMethod> ShippingMethods);

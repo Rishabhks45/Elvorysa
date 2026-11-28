@@ -68,7 +68,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
     private async Task<CheckoutOrderDto> Dto(Order order,CancellationToken ct)
     {
         var lines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.Id).Select(x=>new CheckoutQuoteLine(x.ProductVariantId,x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.TaxRate,x.TaxAmount,x.Total)).ToListAsync(ct);
-        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping);
+        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping,order.CreatedAt);
     }
     public async Task<CheckoutOrderDto> Place(Guid actor,PlaceCheckoutOrderRequest request,CancellationToken ct)
     {

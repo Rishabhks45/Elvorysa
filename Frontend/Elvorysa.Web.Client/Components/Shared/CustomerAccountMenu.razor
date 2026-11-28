@@ -1,0 +1,13 @@
+@inject UiSession Session
+@inject NavigationManager Nav
+<aside class="panel-box account-menu">
+@if(Session.User is {} u){<div class="avatar">@u.FirstName.FirstOrDefault()</div><strong>@u.FirstName @u.LastName</strong><p>@u.Email</p>}
+<NavLink href="/account" Match="NavLinkMatch.All">Personal information</NavLink>
+<NavLink href="/account/orders" Match="NavLinkMatch.Prefix">My orders</NavLink>
+<NavLink href="/account/addresses">Saved addresses</NavLink>
+<NavLink href="/wishlist">Wishlist</NavLink>
+<NavLink href="/returns">My returns</NavLink>
+<button class="text-link" @onclick="Logout">Sign out</button>
+@if(Error!=""){<p role="alert">@Error</p>}
+</aside>
+@code{private string Error="";private async Task Logout(){try{await Session.SignOutAsync();Nav.NavigateTo("/login");}catch{Error="Sign out failed.";}}}
