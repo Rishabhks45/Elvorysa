@@ -1,0 +1,176 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject CatalogManagement State
+@inject NavigationManager Nav
+<PageTitle>@(ProductId==0?"Add product":"Edit product") | GLOW</PageTitle>
+@if(NotFound)
+{
+    <div class="empty-state"><h1>Product not found</h1><a href="/admin/products" class="black-btn">Back to products</a></div>
+}
+else
+{
+    <div class="page-heading"><div><p class="eyebrow">CATALOG / PRODUCTS</p><h1>@(ProductId==0?"Add product":"Edit product")</h1><p>Manage product details, attributes, SKUs, stock and media.</p></div><a class="outline-btn" href="/admin/products"><Icon Name="arrow-left" Size="17" /> Back to products</a></div>
+    @if(Error!=""){<div class="catalog-error" role="alert">@Error</div>}
+    <form class="catalog-product-form" @onsubmit="Save" @onsubmit:preventDefault>
+        <section class="panel-box form-grid">
+            <h2>Product information</h2>
+            <div class="catalog-fields">
+                <label>Product name<input required maxlength="180" @bind="Draft.Name" /></label>
+                <GlowSelect TItem="CatalogBrand" TValue="int" Items="@BrandOptions" TextSelector="@(x=>x.Name)" ValueSelector="@(x=>x.Id)" @bind-Value="Draft.BrandId" Label="Brand" Required="true" />
+                <GlowSelect TItem="CatalogCategory" TValue="int" Items="@CategoryOptions" TextSelector="@(x=>State.CategoryPath(x.Id))" ValueSelector="@(x=>x.Id)" Value="@Draft.CategoryId" ValueChanged="ChangeCategory" Label="Category / product type" Required="true" />
+                <GlowSelect TItem="string" TValue="string" Items="@CatalogManagement.Statuses" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Draft.Status" Label="Status" Clearable="false" Searchable="false" />
+            </div>
+            <label>Description<textarea @bind="Draft.Description" maxlength="8000" placeholder="Product details..." /></label>
+        </section>
+        <section class="panel-box form-grid">
+            <h2>Dynamic specifications</h2>
+            @if(Draft.CategoryId==0){<p class="muted">Select a category to load its configured attributes.</p>}
+            else if(!Mappings.Any(x=>!x.Variant)){<p class="muted">No specification attributes configured for this category.</p>}
+            <div class="catalog-fields">
+                @foreach(var map in Mappings.Where(x=>!x.Variant))
+                {
+                    var attribute=State.Attributes.First(x=>x.Id==map.AttributeId);var id=attribute.Id;
+                    <div @key="id" class="catalog-spec">
+                    @if(attribute.InputType is "Dropdown" or "Color")
+                    {
+                        <GlowSelect TItem="CatalogAttributeValue" TValue="int" Items="@Options(id)" TextSelector="@(x=>x.Value)" ValueSelector="@(x=>x.Id)" Value="@SpecOption(id)" ValueChanged="@(v=>SetSpec(id,v==0?"":v.ToString(CultureInfo.InvariantCulture)))" Label="@attribute.Name" Required="@map.Required" />
+                    }
+                    else if(attribute.InputType=="MultiSelect")
+                    {
+                        <p class="catalog-field-label">@attribute.Name @if(map.Required){<span class="glow-required">*</span>}</p>
+                        <div class="catalog-option-list">@foreach(var option in Options(id)){<label class="catalog-checkbox"><input type="checkbox" checked="@HasSpecOption(id,option.Id)" @onchange="e=>ToggleSpec(id,option.Id,e.Value is true)" /> @option.Value</label>}</div>
+                    }
+                    else if(attribute.InputType=="Boolean")
+                    {
+                        <GlowSelect TItem="string" TValue="string" Items="@(new[]{"Yes","No"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" Value="@Spec(id)" ValueChanged="@(v=>SetSpec(id,v))" EmptyValue="@string.Empty" Label="@attribute.Name" Required="@map.Required" Searchable="false" />
+                    }
+                    else if(attribute.InputType=="Textarea")
+                    {
+                        <label>@attribute.Name @if(map.Required){<span class="glow-required">*</span>}<textarea required="@map.Required" value="@Spec(id)" @onchange="e=>SetSpec(id,e.Value?.ToString()??string.Empty)" /></label>
+                    }
+                    else
+                    {
+                        <label>@attribute.Name @if(map.Required){<span class="glow-required">*</span>}
+                            <input type="@(attribute.InputType=="Number"?"number":"text")" step="@(attribute.InputType=="Number"?"any":null)" required="@map.Required" value="@Spec(id)" @onchange="e=>SetSpec(id,e.Value?.ToString()??string.Empty)" />
+                        </label>
+                    }
+                    </div>
+                }
+            </div>
+        </section>
+        <section class="panel-box form-grid">
+            <div class="catalog-section-heading"><h2>Product variants</h2><button type="button" class="outline-btn" @onclick="Generate" disabled="@(Draft.CategoryId==0)"><Icon Name="layers" Size="17" /> Generate variants</button></div>
+            @if(!Mappings.Any(x=>x.Variant)){<p class="muted">This category uses a single sellable SKU.</p>}
+            @foreach(var axis in Mappings.Where(x=>x.Variant))
+            {
+                <div @key="axis.AttributeId"><p class="catalog-field-label">@State.AttributeName(axis.AttributeId)</p><div class="catalog-option-list">
+                    @foreach(var option in Options(axis.AttributeId))
+                    {
+                        <label class="catalog-checkbox"><input type="checkbox" checked="@AxisSelected(axis.AttributeId,option.Id)" @onchange="e=>ToggleAxis(axis.AttributeId,option.Id,e.Value is true)" /> @option.Value</label>
+                    }
+                    @if(!Options(axis.AttributeId).Any()){<p class="muted">Add values in Attribute Values first.</p>}
+                </div></div>
+            }
+            @if(Dirty){<p class="catalog-error">Variant selections changed. Generate variants before saving.</p>}
+            @if(Draft.Variants.Count>0)
+            {
+                <div class="table-wrap catalog-variant-table"><table><thead><tr><th>Combination</th><th>SKU</th><th>MRP (₹)</th><th>Price (₹)</th><th>Cost (₹)</th><th>Quantity</th><th>Image</th></tr></thead>
+                <tbody>@foreach(var variant in Draft.Variants)
+                {
+                    <tr @key="variant"><td>@VariantLabel(variant)</td><td><input required maxlength="100" aria-label="SKU" @bind="variant.Sku" /></td><td><input type="number" required min="0.01" step="0.01" aria-label="MRP" @bind="variant.Mrp" /></td><td><input type="number" required min="0" step="0.01" aria-label="Selling price" @bind="variant.Price" /></td><td><input type="number" min="0" step="0.01" aria-label="Cost" @bind="variant.Cost" /></td><td><input type="number" min="0" aria-label="Quantity" @bind="variant.Quantity" /></td><td class="catalog-variant-image"><GlowSelect TItem="string" TValue="string" Items="@Draft.Images" TextSelector="@ImageLabel" ValueSelector="@(x=>x)" @bind-Value="variant.Image" EmptyValue="@string.Empty" Placeholder="Default" Searchable="false" /></td></tr>
+                }</tbody></table></div>
+            }
+        </section>
+        <section class="panel-box form-grid">
+            <h2>Product images</h2>
+            <p class="muted">Upload up to 8 JPG, PNG or WebP images (2 MB each). The first image is the primary image. Files are stored only in this demo session.</p>
+            <InputFile OnChange="UploadImages" multiple accept="image/jpeg,image/png,image/webp" disabled="@Uploading" />
+            @if(Uploading){<p role="status">Reading images...</p>}
+            <div class="catalog-media-grid">
+                @foreach(var image in Draft.Images)
+                {
+                    <div class="catalog-media-tile" @key="image">
+                        <img src="@image" alt="@ImageLabel(image)" />
+                        <div class="catalog-row-actions">
+                            @if(Draft.Images[0]==image){<span class="status-pill">Primary</span>}
+                            else{<button type="button" class="text-link" @onclick="()=>SetPrimary(image)">Set primary</button>}
+                            <button type="button" class="icon-btn catalog-delete" title="Remove image" aria-label="Remove image" @onclick="()=>RemoveImage(image)"><Icon Name="trash" Size="16" /></button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+        <div class="catalog-editor-actions"><a href="/admin/products" class="outline-btn">Cancel</a><button type="submit" class="black-btn" disabled="@(Uploading||Dirty)"><Icon Name="save" Size="18" /> Save product</button></div>
+    </form>
+}
+@code {
+    [Parameter] public int ProductId {get;set;}
+    private CatalogProduct Draft=new();
+    private Dictionary<int,HashSet<int>> Selections=new();
+    private string Error="";
+    private bool NotFound,Dirty,Uploading;
+    private int Loaded=-1;
+    private List<CatalogMapping> Mappings=>State.EffectiveMappings(Draft.CategoryId);
+    private IEnumerable<CatalogBrand> BrandOptions=>State.Brands.Where(x=>x.Active||x.Id==Draft.BrandId);
+    private IEnumerable<CatalogCategory> CategoryOptions=>State.Categories.Where(x=>State.CategoryActive(x.Id)||x.Id==Draft.CategoryId);
+    protected override void OnParametersSet()
+    {
+        if(Loaded==ProductId)return;Loaded=ProductId;Error="";Dirty=false;Selections=new();NotFound=false;
+        var existing=State.Products.FirstOrDefault(x=>x.Id==ProductId);
+        if(ProductId!=0&&existing is null){NotFound=true;return;}
+        Draft=existing?.Copy()??new CatalogProduct{Variants=[new(){Sku=$"GL-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}"}]};
+        foreach(var variant in Draft.Variants)foreach(var option in variant.Options){if(!Selections.TryGetValue(option.Key,out var set))Selections[option.Key]=set=new();set.Add(option.Value);}
+    }
+    private IEnumerable<CatalogAttributeValue> Options(int id)=>State.Values.Where(x=>x.AttributeId==id).OrderBy(x=>x.DisplayOrder);
+    private string Spec(int id)=>Draft.Specifications.GetValueOrDefault(id,"");
+    private int SpecOption(int id)=>int.TryParse(Spec(id),out var value)?value:0;
+    private void SetSpec(int id,string? value){if(string.IsNullOrWhiteSpace(value))Draft.Specifications.Remove(id);else Draft.Specifications[id]=value;}
+    private bool HasSpecOption(int id,int option)=>Spec(id).Split(';').Contains(option.ToString(CultureInfo.InvariantCulture));
+    private void ToggleSpec(int id,int option,bool selected)
+    {
+        var values=Spec(id).Split(';',StringSplitOptions.RemoveEmptyEntries).ToHashSet();var value=option.ToString(CultureInfo.InvariantCulture);
+        if(selected)values.Add(value);else values.Remove(value);SetSpec(id,string.Join(";",values));
+    }
+    private bool AxisSelected(int id,int option)=>Selections.TryGetValue(id,out var set)&&set.Contains(option);
+    private void ToggleAxis(int id,int option,bool selected){if(!Selections.TryGetValue(id,out var set))Selections[id]=set=new();if(selected)set.Add(option);else set.Remove(option);Dirty=true;}
+    private void ChangeCategory(int category)
+    {
+        if(Draft.CategoryId==category)return;Draft.CategoryId=category;var allowed=Mappings.Select(x=>x.AttributeId).ToHashSet();
+        Draft.Specifications=Draft.Specifications.Where(x=>allowed.Contains(x.Key)).ToDictionary(x=>x.Key,x=>x.Value);
+        Selections=Selections.Where(x=>Mappings.Any(m=>m.AttributeId==x.Key&&m.Variant)).ToDictionary(x=>x.Key,x=>x.Value);
+        Dirty=Mappings.Any(x=>x.Variant)||Draft.Variants.Any(v=>v.Options.Count>0);Error="";
+    }
+    private void Generate(){try{if(Draft.CategoryId==0)throw new InvalidOperationException("Select a category first.");Draft.Variants=State.Generate(Draft,Selections);Dirty=false;Error="";}catch(InvalidOperationException ex){Error=ex.Message;}}
+    private string VariantLabel(CatalogVariant v)=>v.Options.Count==0?"Default":string.Join(" / ",v.Options.OrderBy(x=>x.Key).Select(x=>$"{State.AttributeName(x.Key)}: {State.ValueName(x.Value)}"));
+    private string ImageLabel(string image)=>$"Image {Draft.Images.IndexOf(image)+1}";
+    private void RemoveImage(string image){Draft.Images.Remove(image);foreach(var v in Draft.Variants.Where(x=>x.Image==image))v.Image="";}
+    private void SetPrimary(string image){Draft.Images.Remove(image);Draft.Images.Insert(0,image);}
+    private async Task UploadImages(InputFileChangeEventArgs e)
+    {
+        Error="";Uploading=true;
+        try
+        {
+            if(e.FileCount+Draft.Images.Count>8)throw new InvalidOperationException("Maximum 8 product images.");
+            var pending=new List<string>();
+            foreach(var file in e.GetMultipleFiles(8))
+            {
+                if(file.ContentType is not ("image/jpeg" or "image/png" or "image/webp"))throw new InvalidOperationException("Only JPG, PNG and WebP are supported.");
+                if(file.Size>2*1024*1024)throw new InvalidOperationException("Each image must be 2 MB or smaller.");
+                using var ms=new MemoryStream();await using var stream=file.OpenReadStream(2*1024*1024);await stream.CopyToAsync(ms);
+                var bytes=ms.ToArray();
+                var valid=file.ContentType switch
+                {
+                    "image/jpeg"=>bytes.Length>=3&&bytes[0]==255&&bytes[1]==216&&bytes[2]==255,
+                    "image/png"=>bytes.Length>=8&&bytes.Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),
+                    "image/webp"=>bytes.Length>=12&&System.Text.Encoding.ASCII.GetString(bytes,0,4)=="RIFF"&&System.Text.Encoding.ASCII.GetString(bytes,8,4)=="WEBP",
+                    _=>false
+                };
+                if(!valid)throw new InvalidOperationException("Invalid image file.");
+                var uri=$"data:{file.ContentType};base64,{Convert.ToBase64String(bytes)}";if(!Draft.Images.Contains(uri)&&!pending.Contains(uri))pending.Add(uri);
+            }
+            Draft.Images.AddRange(pending);
+        }
+        catch(Exception ex){Error=$"Image upload failed: {ex.Message}";}
+        finally{Uploading=false;}
+    }
+    private void Save(){try{if(Uploading||Dirty)throw new InvalidOperationException("Finish image uploads and generate variants before saving.");State.SaveProduct(Draft);Nav.NavigateTo("/admin/products");}catch(InvalidOperationException ex){Error=ex.Message;}}
+}

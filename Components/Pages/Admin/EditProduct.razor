@@ -1,0 +1,4 @@
+@page "/admin/products/edit/{Id:int}"
+@layout AdminLayout
+<CatalogProductEditor ProductId="@Id" />
+@code { [Parameter] public int Id {get;set;} }
