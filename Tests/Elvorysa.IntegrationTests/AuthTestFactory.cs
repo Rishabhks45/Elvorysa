@@ -27,7 +27,7 @@ public sealed class AuthTestFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IAuthService>();
-            services.AddSingleton<IAuthService, TestAuthService>();
+            services.AddSingleton<IAuthService>(new TestAuthService());
         });
     }
 

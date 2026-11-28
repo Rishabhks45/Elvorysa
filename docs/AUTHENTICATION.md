@@ -17,7 +17,7 @@ Backend JWT bearer authentication for shared web/mobile API. Existing Razor logi
 | GET | /api/v1/admin/auth/me | Admin, BackofficeUser |
 | POST | /api/v1/admin/auth/users/{userId}/revoke-sessions | Admin only |
 
-CustomerOnly and VerifiedCustomer policies are also defined for future customer APIs. StaffOnly does not authorize admin-only financial reports, settings, staff management, payments or refund approvals; future endpoints must apply the narrower policy explicitly. Public catalog stays anonymous.
+CustomerOnly and VerifiedCustomer policies are also defined for future customer APIs. StaffOnly does not authorize admin-only financial reports, settings, staff management, payments or refund approvals; future endpoints must apply the narrower policy explicitly. A fallback authorization policy requires authentication for new endpoints unless explicitly marked AllowAnonymous. Public health/catalog and development OpenAPI are explicitly anonymous. Future admin and customer APIs must still apply the specific role policy.
 
 ## Local configuration
 
@@ -32,7 +32,7 @@ Remove-Variable key,bytes
 dotnet run --project Backend/Elvorysa.Api
 ```
 
-JWT startup validation fails closed without a valid key. Defaults: 15-minute access token, 7-day absolute refresh session, HS256 with issuer/audience validation. Production should use a secret manager, planned key rotation and TLS. Local HTTP is development-only; the API refuses non-HTTPS auth requests outside Development. If deployed behind a proxy, configure trusted forwarded-header handling at the hosting layer before enabling HTTPS enforcement. Do not blindly trust forwarded IP or scheme headers.
+JWT startup validation fails closed without a valid key. Defaults: 15-minute access token, 7-day absolute refresh session, HS256 with issuer/audience validation. Production should use a secret manager, planned key rotation and TLS. Local HTTP is development-only; enforce TLS at ingress before accepting credentials. The API also refuses non-HTTPS auth requests outside Development. If deployed behind a proxy, configure trusted forwarded-header handling at the hosting layer before enabling HTTPS enforcement. Do not blindly trust forwarded IP or scheme headers.
 
 ## Bootstrap initial administrator
 

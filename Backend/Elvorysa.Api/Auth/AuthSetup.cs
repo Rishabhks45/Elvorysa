@@ -71,6 +71,8 @@ public static class AuthSetup
             });
         services.AddAuthorization(o =>
         {
+            // New endpoints are authenticated unless explicitly public.
+            o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
             o.AddPolicy(AuthPolicies.AdminOnly, p => p.RequireAuthenticatedUser().RequireRole(nameof(UserRole.Admin)));
             o.AddPolicy(AuthPolicies.StaffOnly, p => p.RequireAuthenticatedUser().RequireRole(nameof(UserRole.Admin), nameof(UserRole.BackofficeUser)));
             o.AddPolicy(AuthPolicies.CustomerOnly, p => p.RequireAuthenticatedUser().RequireRole(nameof(UserRole.Customer)));

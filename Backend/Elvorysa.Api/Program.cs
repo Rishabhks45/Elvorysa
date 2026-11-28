@@ -47,17 +47,17 @@ app.Use(async (context, next) =>
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-if(app.Environment.IsDevelopment())app.MapOpenApi();
+if(app.Environment.IsDevelopment())app.MapOpenApi().AllowAnonymous();
 var api=app.MapGroup("/api/v1");
 api.MapElvorysaAuth();
-api.MapGet("/health",()=>new ApiHealth("Healthy","Elvorysa.Api"));
-api.MapGet("/categories",(ICatalogReader r,CancellationToken ct)=>r.CategoriesAsync(ct));
-api.MapGet("/brands",(ICatalogReader r,CancellationToken ct)=>r.BrandsAsync(ct));
+api.MapGet("/health",()=>new ApiHealth("Healthy","Elvorysa.Api")).AllowAnonymous();
+api.MapGet("/categories",(ICatalogReader r,CancellationToken ct)=>r.CategoriesAsync(ct)).AllowAnonymous();
+api.MapGet("/brands",(ICatalogReader r,CancellationToken ct)=>r.BrandsAsync(ct)).AllowAnonymous();
 api.MapGet("/products",async (string? q,int? page,int? pageSize,IValidator<ProductSearch> validator,ISender sender,CancellationToken ct)=>{
     var request=new ProductSearch(q,page??1,pageSize??24);
     var result=await validator.ValidateAsync(request,ct);
     if(!result.IsValid)return (IResult)Results.ValidationProblem(result.Errors.GroupBy(e=>e.PropertyName).ToDictionary(g=>g.Key,g=>g.Select(e=>e.ErrorMessage).ToArray()));
     return Results.Ok(await sender.Send(new ListProductsQuery(request),ct));
-});
+}).AllowAnonymous();
 app.Run();
 public partial class Program {}
