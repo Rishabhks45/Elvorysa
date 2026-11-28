@@ -13,6 +13,7 @@ else if(Session.User is null){<p>Sign in as a customer to continue.</p><a href="
 else if(Session.Staff){<p>Customer account required.</p>}
 else if(Order is {} order){
 <section class="panel-box form-grid"><h2>Order @order.OrderNumber</h2><p>Order status: @order.OrderStatus · Payment: @order.PaymentStatus</p>
+@if(order.OrderStatus is "Delivered" or "PartiallyReturned"){<a class="outline-btn" href="@("/returns?orderId="+order.OrderId)">Request return</a>}
 @foreach(var line in order.Items){<p>@line.ProductName · @line.Sku × @line.Quantity — ₹@line.Total.ToString("N2")</p>}
 <p>Subtotal: ₹@order.Subtotal.ToString("N2")</p><p>Tax: ₹@order.Tax.ToString("N2")</p><p>Shipping: ₹@order.Shipping.ToString("N2")</p><h3>Total: ₹@order.Total.ToString("N2")</h3>
 @if(order.PaymentStatus=="Paid"){<p>Payment verified.</p><a class="black-btn" href="/account/orders">My orders</a>}
