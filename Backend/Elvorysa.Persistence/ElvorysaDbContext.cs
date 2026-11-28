@@ -70,9 +70,12 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
 
     public DbSet<Elvorysa.Domain.Settings.PaymentGatewayConfiguration> PaymentGatewayConfigurations => Set<Elvorysa.Domain.Settings.PaymentGatewayConfiguration>();
 
+    public DbSet<Elvorysa.Domain.Fulfillment.PaymentWebhookEvent> PaymentWebhookEvents => Set<Elvorysa.Domain.Fulfillment.PaymentWebhookEvent>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         ElvorysaModel.Configure(b);
         PaymentGatewayModel.Configure(b);
+        WebhookModel.Configure(b);
     }
 }
