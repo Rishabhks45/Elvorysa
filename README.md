@@ -1,34 +1,43 @@
-# GLOW Beauty — single-seller UI prototype
+# ELVORYSA — architecture foundation
 
-.NET 10 Blazor Interactive Server, Tailwind CSS and reusable custom UI. No database, backend API, production authentication, real payment/shipping or other integrations. Demo data is circuit-scoped and may reset on refresh or reconnect. Use fictional credentials and details only.
+.NET 10 modular monolith, separate ASP.NET Core API, PostgreSQL, Blazor Web App (Interactive Auto with default prerendering), MAUI Blazor Hybrid foundation. Admin and Customer remain in one web application. Existing 69 routed Razor page files and assets are migrated as a demo; their internal GlowBeauty namespace and many GLOW UI labels remain for compatibility. No real authentication, shared backend state, or production checkout yet.
 
-## Run
-```sh
-dotnet restore
-dotnet run
+## Run on Windows (without MAUI workloads)
+```powershell
+dotnet restore Elvorysa.Core.slnx
+dotnet build Elvorysa.Core.slnx
+dotnet test Elvorysa.Core.slnx --no-build
 ```
-Open http://localhost:5080. Bundled CSS is included; for Tailwind edits run npm install and npm run css:watch.
+In two terminals:
+```powershell
+dotnet run --project Backend/Elvorysa.Api
+dotnet run --project Frontend/Elvorysa.Web
+```
+API: http://localhost:5081/api/v1/health  
+Web: http://localhost:5080  
+Prerendered API check: http://localhost:5080/api-status  
+Development OpenAPI: http://localhost:5081/openapi/v1.json
 
-## Demo login
-- Admin: admin@glowbeauty.com / Admin@123
-- Backoffice: backoffice@glowbeauty.com / Backoffice@123
-- Customer: fictional email and password (minimum 6 characters).
-- Staff redirects to /admin/dashboard; customer redirects to /. Staff-only module restrictions are demo UI checks, not production authorization.
+## Database
+Set your actual local PostgreSQL password using user secrets. Do not commit credentials:
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres;Password=YOUR_LOCAL_PASSWORD" --project Backend/Elvorysa.Api
+```
+The first EF model covers six catalogue tables only. No migrations have been generated or applied. Do not apply a migration to an existing database without reviewing it.
+```powershell
+dotnet tool install --global dotnet-ef --version 10.0.0
+dotnet ef migrations add InitialCatalog --project Backend/Elvorysa.Persistence --startup-project Backend/Elvorysa.Api
+dotnet ef database update --project Backend/Elvorysa.Persistence --startup-project Backend/Elvorysa.Api
+```
+The API health endpoint does not check database connectivity. Catalog endpoints require migrated tables and data.
 
-## Current implementation
-- 27 customer/auth Razor pages and 42 admin Razor page files (dashboard has /admin and /admin/dashboard aliases).
-- Vendor routes, navigation and seller payout screens removed.
-- Shared admin layout and fixed demo role navigation; customer wrapper layout (existing page-owned headers retained to preserve behavior), minimal checkout layout, empty auth layout.
-- GlowSelect generic single-select component integrated in category/brand filters and admin status/time-range filters. Multi-select and full EditContext validation remain pending.
-- Catalog admin uses typed circuit-scoped in-memory CRUD for nested categories, brands, attributes, values and category mappings. Dedicated add/edit pages support mapped specifications, SKU combinations, prices, stock quantities and multiple local image uploads. CSV/XLSX import and percentage-based bulk selling-price updates are implemented.
-- Customer storefront reads the active typed catalog in the same Blazor circuit; dynamic filters, SKU selection, bag, checkout, order snapshots, comparison, reviews, recently viewed and demo rewards are implemented. Separate browser tabs/circuits have independent catalog state; the homepage preview in a new tab does not share edits. Legacy inventory screens, stock reservations/transaction history, CMS wiring, actual invoices/reports and production integrations remain pending. Refresh/reconnect can reset data.
-- Dashboard data, SVG product images and legal content are illustrative. Replace reference hero and artwork with licensed assets before launch.
-- .NET compilation, browser and responsive behavior have not been verified. Run locally before merging or deploying.
+## Frontend
+Both Web hosts register the same demo services and API client. Interactive Auto chooses server or WebAssembly for a rendering session; it does not live-migrate state. API status uses PersistentState for public response data only. Existing catalogue, cart, admin records and demo identity are still scoped to the current runtime. Do not put secrets or production authorization in Web.Client. Production API authorization and DTO-based data integration are pending.
+Demo staff: admin@glowbeauty.com / Admin@123; backoffice@glowbeauty.com / Backoffice@123. Fictional demo details only.
+Tailwind: run npm install and npm run css:watch from Frontend/Elvorysa.Web. Update API base URL in both Web/appsettings.json and Web.Client/wwwroot/appsettings.json when deploying; configure CORS for actual origin.
 
-See [finalized requirements](docs/REQUIREMENTS.md) for the full approved scope.
+## Mobile
+The full Elvorysa.slnx includes MAUI. Install .NET 10 MAUI workloads and Android SDK; iOS requires macOS/Xcode. Mobile has a placeholder home and shared API client, not a port of customer shopping flows. Configure the actual HTTPS API URL before connecting. Use Core solution for builds without mobile workloads.
 
-## Catalog import
-Use the Products page CSV template, or the same columns in the first worksheet of an .xlsx file. Optional Specifications and VariantOptions columns use attribute-code=value; separate attributes with semicolons and multi-select specification options with pipes. Group repeated product name/category/brand rows into a single product with multiple SKUs. Existing SKUs are rejected. Imported products are drafts. Up to 500 rows and 200 variants per product; local image uploads up to 8 images, 2 MB each. No database or durable file storage.
-
-## Customer demo rewards
-Signed-in demo customers receive ₹100 wallet credit and 100 points. GLOWGIFT500 adds ₹500 once per email in the circuit. One point represents ₹1 demo credit; earn one point per ₹100 of final order total. Credits have no real value. Reviews are circuit-local and limited to one review per email/product. No verified-purchase enforcement or moderation yet.
+## Status
+Source migration and architecture scaffold only. Build, tests, browser runtime, MAUI and database connectivity have not been executed. The legacy branch remains available. See docs/ARCHITECTURE.md for decisions and remaining work.

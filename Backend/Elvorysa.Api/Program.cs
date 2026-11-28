@@ -1,0 +1,34 @@
+using Elvorysa.Application.Catalog;
+using Elvorysa.Contracts;
+using Elvorysa.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Serilog;
+var builder=WebApplication.CreateBuilder(args);
+builder.Host.UseSerilog((context,services,log)=>log.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
+builder.Services.AddScoped<ICatalogReader,CatalogReader>();
+builder.Services.AddScoped<IValidator<ProductSearch>,ProductSearchValidator>();
+builder.Services.AddMediatR(x=>x.RegisterServicesFromAssemblyContaining<ListProductsQuery>());
+var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
+builder.Services.AddCors(options=>options.AddPolicy("Web",policy=>policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+var app=builder.Build();
+app.UseExceptionHandler();
+app.UseSerilogRequestLogging();
+app.UseCors("Web");
+if(app.Environment.IsDevelopment())app.MapOpenApi();
+var api=app.MapGroup("/api/v1");
+api.MapGet("/health",()=>new ApiHealth("Healthy","Elvorysa.Api"));
+api.MapGet("/categories",(ICatalogReader r,CancellationToken ct)=>r.CategoriesAsync(ct));
+api.MapGet("/brands",(ICatalogReader r,CancellationToken ct)=>r.BrandsAsync(ct));
+api.MapGet("/products",async (string? q,int? page,int? pageSize,IValidator<ProductSearch> validator,ISender sender,CancellationToken ct)=>{
+    var request=new ProductSearch(q,page??1,pageSize??24);
+    var result=await validator.ValidateAsync(request,ct);
+    if(!result.IsValid)return (IResult)Results.ValidationProblem(result.Errors.GroupBy(e=>e.PropertyName).ToDictionary(g=>g.Key,g=>g.Select(e=>e.ErrorMessage).ToArray()));
+    return Results.Ok(await sender.Send(new ListProductsQuery(request),ct));
+});
+app.Run();
+public partial class Program {}

@@ -1,0 +1,9 @@
+namespace Elvorysa.Contracts;
+public enum UserRole { Admin=1, BackofficeUser=2, Customer=3 }
+public sealed record ApiHealth(string Status,string Service);
+public sealed record CategoryDto(Guid Id,Guid? ParentId,string Name,string Slug);
+public sealed record BrandDto(Guid Id,string Name,string Slug);
+public sealed record ProductVariantDto(Guid Id,string Sku,decimal Mrp,decimal SellingPrice,int AvailableQuantity);
+public sealed record ProductDto(Guid Id,string Name,string Slug,string Brand,IReadOnlyList<ProductVariantDto> Variants);
+public sealed record ProductSearch(string? Query=null,int Page=1,int PageSize=24);
+public sealed record PageResult<T>(IReadOnlyList<T> Items,int TotalCount,int Page,int PageSize);
