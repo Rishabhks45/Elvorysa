@@ -1,0 +1,8 @@
+@using Elvorysa.Contracts
+<article class="product-card"><a href="@("/product/"+Uri.EscapeDataString(Item.Slug))">
+@if(!string.IsNullOrWhiteSpace(Item.ImageUrl)){<img class="product-img" src="@Item.ImageUrl" alt="@Item.Name" loading="lazy"/>}
+else{<div class="catalog-placeholder"><Icon Name="image" Size="48"/></div>}
+<div class="product-info"><p class="muted">@Item.Brand</p><h3>@Item.Name</h3>
+@if(Item.Variants.Count>0){<strong>₹@Item.Variants.Min(v=>v.SellingPrice).ToString("N2")</strong><p class="muted">@(Item.Variants.Any(x=>x.AvailableQuantity>0)?"In stock":"Out of stock")</p>}
+</div></a><a class="outline-btn" href="@("/product/"+Uri.EscapeDataString(Item.Slug))">View product</a></article>
+@code{[Parameter,EditorRequired] public ProductDto Item{get;set;}=default!;}

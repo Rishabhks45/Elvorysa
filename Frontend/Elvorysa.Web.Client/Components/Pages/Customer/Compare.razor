@@ -1,29 +1,4 @@
 @page "/compare"
-@inject ShopState Shop
-<PageTitle>Compare products | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count" />
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/">Home</a> / Compare</div>
-    <div class="page-heading"><div><p class="eyebrow">BEAUTY COMPARED</p><h1>Compare products</h1><p>Compare up to four products side by side.</p></div><div class="action-row"><a class="outline-btn" href="/shop">Add products</a><button type="button" class="outline-btn" @onclick="Clear">Clear all</button></div></div>
-    @if(!Items.Any()){<div class="empty-state"><Icon Name="layers" Size="42" /><h2>No products selected</h2><a class="black-btn" href="/shop">Explore products</a></div>}
-    else
-    {
-        <section class="panel-box table-wrap customer-compare"><table><thead><tr><th>Product</th>@foreach(var p in Items){<th><a href="@($"/product/{p.Id}")"><img src="@p.ImageUrl" alt="" /><strong>@p.Name</strong></a><button type="button" class="text-link" @onclick="()=>Remove(p.Id)">Remove</button></th>}</tr></thead>
-        <tbody>
-        <tr><th>Brand</th>@foreach(var p in Items){<td>@p.Brand</td>}</tr>
-        <tr><th>Price from</th>@foreach(var p in Items){<td>₹@p.Price</td>}</tr>
-        <tr><th>Rating</th>@foreach(var p in Items){<td>@p.Rating</td>}</tr>
-        <tr><th>Category</th>@foreach(var p in Items){<td>@Shop.CatalogState.CategoryPath(Shop.Find(p.Id)!.CategoryId)</td>}</tr>
-        <tr><th>Available variants</th>@foreach(var p in Items){<td>@Shop.Find(p.Id)!.Variants.Count(v=>v.Quantity>0)</td>}</tr>
-        @foreach(var attr in Attributes){<tr><th>@attr.Name</th>@foreach(var p in Items){<td>@AttributeText(p.Id,attr.Id)</td>}</tr>}
-        <tr><th></th>@foreach(var p in Items){<td><a class="black-btn" href="@($"/product/{p.Id}")">View product</a></td>}</tr>
-        </tbody></table></section>
-    }
-</main><StoreFooter />
-@code {
-    private Product[] Items=>Shop.Compare.Select(id=>Shop.Find(id)).OfType<CatalogProduct>().Select(Shop.Project).ToArray();
-    private IEnumerable<CatalogAttribute> Attributes=>Shop.CatalogState.Attributes.Where(a=>Items.Any(p=>Shop.CatalogState.EffectiveMappings(Shop.Find(p.Id)!.CategoryId).Any(m=>m.AttributeId==a.Id)));
-    private string AttributeText(int productId,int attributeId){var p=Shop.Find(productId)!;var spec=Shop.SpecText(p,attributeId);if(spec!="")return spec;var values=p.Variants.Where(v=>v.Options.ContainsKey(attributeId)).Select(v=>Shop.CatalogState.ValueName(v.Options[attributeId])).Distinct();return values.Any()?string.Join(", ",values):"Not specified";}
-    private void Clear()=>Shop.Compare.Clear();
-    private void Remove(int id)=>Shop.Compare.Remove(id);
-}
+<PageTitle>Compare | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Compare"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
+

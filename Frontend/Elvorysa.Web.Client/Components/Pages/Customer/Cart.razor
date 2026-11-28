@@ -1,21 +1,4 @@
 @page "/cart"
-@inherits GlowBeauty.Components.PageLogic.StorePageBase
-<PageTitle>Shopping bag | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count" />
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/">Home</a> / Shopping bag</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY BAG</p><h1>Shopping bag</h1><p>@Shop.Count items</p></div></div>
-    @if(Message!=""){<div class="notice" role="status">@Message<button type="button" aria-label="Dismiss" @onclick="DismissMessage"><Icon Name="close" Size="18" /></button></div>}
-    @if(Shop.Count==0){<div class="empty-state"><Icon Name="bag" Size="48" /><h2>Your bag is empty</h2><a class="black-btn" href="/shop">Shop beauty</a></div>}
-    else
-    {
-        <div class="checkout-grid"><section class="panel-box">
-            @foreach(var line in Shop.Lines.ToArray())
-            {
-                <article class="bag-item" @key="line.Key"><img src="@line.Image" alt="" /><div><p class="eyebrow">@line.Brand</p><a href="@($"/product/{line.Key.ProductId}")"><strong>@line.Name</strong></a><p>@line.Variant · @line.Key.Sku</p><p>₹@line.Price</p>@if(!line.Valid){<p class="catalog-error">Unavailable or insufficient stock. Adjust quantity or remove.</p>}<div class="quantity"><button type="button" aria-label="Decrease" @onclick="()=>Adjust(line.Key,-1)"><Icon Name="minus" Size="16" /></button><span>@line.Quantity</span><button type="button" aria-label="Increase" disabled="@(line.Quantity>=line.Available)" @onclick="()=>Adjust(line.Key,1)"><Icon Name="plus" Size="16" /></button></div></div><div><strong>₹@(line.Price*line.Quantity)</strong><button type="button" class="text-link block" @onclick="()=>Remove(line.Key)">Remove</button></div></article>
-            }
-        </section><CustomerOrderSummary />
-        </div>
-    }
-    <RecentlyViewed />
-</main><StoreFooter />
-@code { private void Adjust(BagKey key,int delta){Message=Shop.Change(key,delta)??"";} }
+<PageTitle>Cart | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Cart"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
+

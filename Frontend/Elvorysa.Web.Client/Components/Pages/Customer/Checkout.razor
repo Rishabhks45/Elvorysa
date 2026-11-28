@@ -1,32 +1,4 @@
 @page "/checkout"
-@layout CheckoutLayout
-@inherits GlowBeauty.Components.PageLogic.StorePageBase
-<PageTitle>Checkout | GLOW</PageTitle>
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/cart">Shopping bag</a> / Checkout</div>
-    <div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY BAG</p><h1>Checkout</h1><p>Delivery and payment details</p></div></div>
-    @if(Message!=""){<div class="notice" role="status">@Message<button type="button" aria-label="Dismiss" @onclick="DismissMessage"><Icon Name="close" Size="18" /></button></div>}
-    @if(Shop.Count==0){<div class="empty-state"><Icon Name="bag" Size="48" /><h2>Your bag is empty</h2><a class="black-btn" href="/shop">Shop beauty</a></div>}
-    else
-    {
-        <div class="checkout-grid">
-            <form id="checkout-form" class="panel-box form-grid" @onsubmit="Place" @onsubmit:preventDefault>
-                <h2>Delivery address</h2>
-                @if(Shop.Addresses.Count>0){<GlowSelect TItem="string" TValue="string" Items="@Shop.Addresses" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Address" EmptyValue="@string.Empty" Label="Saved address" Placeholder="Enter new address" />}
-                <label>Full name<input required @bind="FullName" /></label><label>Mobile<input required type="tel" pattern="[0-9]{10}" @bind="Phone" /></label>
-                @if(string.IsNullOrWhiteSpace(Address)){<label>Street address<input required @bind="Street" /></label><label>City<input required @bind="City" /></label><label>PIN code<input required pattern="[0-9]{6}" @bind="Pin" /></label>}
-                <h2>Payment method</h2><p class="muted">Demo only. No real payment collected.</p>
-                <GlowSelect TItem="string" TValue="string" Items="@PaymentMethods" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Payment" Label="Payment method" Required="true" Searchable="false" Clearable="false" />
-                @if(Shop.IsCustomer){<h2>Rewards</h2><label class="catalog-checkbox"><input type="checkbox" @bind="Shop.UsePoints" @bind:after="RefreshSummary" /> Use loyalty points (@Shop.Rewards.Points available)</label><label class="catalog-checkbox"><input type="checkbox" @bind="Shop.UseWallet" @bind:after="RefreshSummary" /> Use wallet balance (₹@Shop.Rewards.Wallet)</label><a href="/account/rewards" class="text-link">Redeem a demo gift card</a>}
-                else{<p class="muted"><a href="/login">Sign in</a> to use wallet and loyalty rewards.</p>}
-                <button type="submit" class="black-btn" disabled="@Shop.Lines.Any(l=>!l.Valid)">Place demo order · ₹@Shop.GrandTotal.ToString("0.00")</button>
-            </form>
-            <CustomerOrderSummary Checkout="true" @key="SummaryVersion" OnChanged="SummaryChanged" />
-        </div>
-    }
-</main>
-@code {
-    private int SummaryVersion;
-    private void RefreshSummary()=>SummaryVersion++;
-    private void SummaryChanged()=>StateHasChanged();
-}
+<PageTitle>Checkout | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Checkout"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
+

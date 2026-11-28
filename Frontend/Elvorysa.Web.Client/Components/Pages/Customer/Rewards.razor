@@ -2,18 +2,6 @@
 @page "/account/wallet"
 @page "/account/loyalty"
 @page "/account/gift-cards"
-@inject ShopState Shop
-<PageTitle>Wallet & rewards | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count" />
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/">Home</a> / <a href="/account">Account</a> / Rewards</div>
-    <div class="page-heading"><div><p class="eyebrow">THE GLOW CLUB</p><h1>Wallet & rewards</h1><p>Demo credits only; no real money or transferable balance.</p></div><a href="/account" class="outline-btn">My account</a></div>
-    @if(!Shop.IsCustomer){<div class="empty-state"><Icon Name="gift" Size="40" /><h2>Sign in to view rewards</h2><a class="black-btn" href="/login">Sign in</a></div>}
-    else
-    {
-        <div class="rewards-grid"><section class="panel-box metric"><Icon Name="card" Size="24" /><p>Wallet balance</p><strong>₹@Shop.Rewards.Wallet.ToString("0.00")</strong><small>Use at checkout</small></section><section class="panel-box metric"><Icon Name="award" Size="24" /><p>Loyalty points</p><strong>@Shop.Rewards.Points</strong><small>1 point = ₹1 demo credit</small></section><section class="panel-box metric"><Icon Name="gift" Size="24" /><p>Gift cards</p><strong>@Shop.Rewards.RedeemedCards.Count redeemed</strong><small>Demo voucher redemption</small></section></div>
-        <section class="panel-box form-grid rewards-redeem"><h2>Redeem gift card</h2><form class="coupon-row" @onsubmit="Redeem" @onsubmit:preventDefault><input required aria-label="Gift card code" placeholder="Gift card code" @bind="Code" /><button type="submit" class="black-btn">Redeem</button></form><p class="muted">Try GLOWGIFT500 once per demo customer.</p>@if(Message!=""){<p role="status">@Message</p>}</section>
-        <section class="panel-box"><h2>Rewards history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Wallet change</th><th>Points change</th></tr></thead><tbody>@foreach(var entry in Shop.Rewards.History){<tr><td>@entry.Date.ToString("dd MMM yyyy")</td><td>@entry.Description</td><td>₹@entry.WalletChange.ToString("0.00")</td><td>@entry.PointsChange</td></tr>}</tbody></table></div></section>
-    }
-</main><StoreFooter />
-@code { private string Code="",Message="";private void Redeem(){Message=Shop.RedeemGift(Code);Code="";} }
+<PageTitle>Rewards | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Rewards"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
+

@@ -1,98 +1,18 @@
 @page "/admin/products"
 @layout AdminLayout
-@using Microsoft.AspNetCore.Components.Forms
-@inject CatalogManagement State
-<PageTitle>Products | GLOW</PageTitle>
-<div class="page-heading"><div><p class="eyebrow">CATALOG</p><h1>Products</h1><p>Manage products, SKUs, pricing and stock quantities.</p></div><div class="action-row"><button type="button" class="outline-btn" @onclick="OpenImport"><Icon Name="clipboard" Size="17" /> Bulk import</button><button type="button" class="outline-btn" @onclick="OpenPrice" disabled="@(Selected.Count==0)"><Icon Name="percent" Size="17" /> Bulk price update</button><a class="black-btn" href="/admin/products/add"><Icon Name="plus" Size="18" /> Add product</a></div></div>
-@if(Message!=""){<div class="notice" role="status">@Message <button type="button" aria-label="Dismiss" @onclick='()=>Message=""'><Icon Name="close" Size="18" /></button></div>}
-<section class="panel-box">
-    <div class="portal-toolbar catalog-product-toolbar">
-        <div class="search-bar flex items-center gap-3"><Icon Name="search" Size="18" /><input aria-label="Search products" placeholder="Search name, brand or SKU" @bind="Search" @bind:event="oninput" /></div>
-        <GlowSelect TItem="CatalogCategory" TValue="int" Items="@State.Categories" TextSelector="@(x=>State.CategoryPath(x.Id))" ValueSelector="@(x=>x.Id)" @bind-Value="CategoryId" Placeholder="All categories" />
-        <GlowSelect TItem="CatalogBrand" TValue="int" Items="@State.Brands" TextSelector="@(x=>x.Name)" ValueSelector="@(x=>x.Id)" @bind-Value="BrandId" Placeholder="All brands" />
-        <GlowSelect TItem="string" TValue="string" Items="@CatalogManagement.Statuses" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Status" EmptyValue="@string.Empty" Placeholder="All statuses" Searchable="false" />
-        <span class="muted">@Visible.Count() products · @Selected.Count selected</span>
-    </div>
-    <div class="table-wrap">
-        <table><thead><tr><th><input type="checkbox" aria-label="Select visible products" checked="@(Visible.Any()&&Visible.All(p=>Selected.Contains(p.Id)))" @onchange="e=>SelectVisible(e.Value is true)" /></th><th>Product</th><th>Category</th><th>SKUs</th><th>Selling price</th><th>Quantity</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>@foreach(var p in Visible)
-        {
-            <tr @key="p.Id">
-                <td><input type="checkbox" aria-label="@($"Select {p.Name}")" checked="@Selected.Contains(p.Id)" @onchange="e=>Toggle(p.Id,e.Value is true)" /></td>
-                <td><div class="catalog-product-cell">@if(p.Images.Count>0){<img src="@p.Images[0]" alt="" />}else{<span class="catalog-placeholder"><Icon Name="image" Size="22" /></span>}<div><a class="catalog-product-name" href="@($"/admin/products/edit/{p.Id}")">@p.Name</a><p class="muted">@State.BrandName(p.BrandId)</p></div></div></td>
-                <td>@State.CategoryPath(p.CategoryId)</td><td>@p.Variants.Count</td><td>@PriceRange(p)</td><td>@p.Variants.Sum(x=>x.Quantity)</td><td><span class="status-pill">@p.Status</span></td>
-                <td><div class="catalog-row-actions"><a class="icon-btn" href="@($"/admin/products/edit/{p.Id}")" title="Edit product" aria-label="Edit product"><Icon Name="edit" Size="17" /></a><button type="button" class="icon-btn catalog-delete" aria-label="Delete product" title="Delete product" @onclick="()=>DeleteId=p.Id"><Icon Name="trash" Size="17" /></button></div></td>
-            </tr>
-        }</tbody></table>
-        @if(!Visible.Any()){<p class="empty-state">No matching products.</p>}
-    </div>
-</section>
-@if(Modal!="")
-{
-    <div class="overlay" @onclick="Close"></div>
-    <aside class="drawer portal-drawer" role="dialog" aria-modal="true" aria-label="Bulk product operation">
-        <div class="drawer-header"><h2>@(Modal=="import"?"Bulk product import":"Bulk price update")</h2><button type="button" class="icon-btn" aria-label="Close" @onclick="Close"><Icon Name="close" /></button></div>
-        <div class="drawer-body form-grid">
-            @if(Error!=""){<div class="catalog-error" role="alert">@Error</div>}
-            @if(Modal=="import")
-            {
-                <p class="muted">Upload a CSV or .xlsx file (first worksheet), up to 500 data rows. Categories, brands and attributes must exist. Products are imported as drafts.</p>
-                <a class="outline-btn" href="@TemplateUrl" download="glow-product-import.csv"><Icon Name="clipboard" Size="17" /> Download CSV template</a>
-                <p class="muted">Use one row per SKU. For variants, use the same name, category and brand on each row. Optional Specifications and VariantOptions columns use attribute-code=value; separate attributes by semicolon, multiple specification values by pipe.</p>
-                <InputFile OnChange="ReadImport" accept=".csv,.xlsx" disabled="@Busy" />
-                @if(FileName!=""){<p class="muted">Selected: @FileName</p>}
-                <label>CSV content<textarea rows="7" @bind="CsvText" @bind:event="oninput" placeholder="Paste CSV here or upload a file." disabled="@Busy"></textarea></label>
-                <button type="button" class="black-btn" disabled="@(Busy||string.IsNullOrWhiteSpace(CsvText))" @onclick="Import"><Icon Name="save" Size="17" /> Import products</button>
-                <p class="muted">All rows are validated before saving. Existing SKUs cannot be overwritten.</p>
-            }
-            else
-            {
-                <p class="muted">@Selected.Count selected products · @TargetVariants.Count() SKUs</p>
-                <label>Price change (%)<input type="number" step="0.01" min="-100" max="1000" @bind="Percent" /></label>
-                <p class="muted">Example: -10 reduces selling price by 10%. MRP and cost stay unchanged.</p>
-                <div class="table-wrap"><table><thead><tr><th>SKU</th><th>Current</th><th>New</th></tr></thead><tbody>@foreach(var v in TargetVariants.Take(50)){<tr><td>@v.Sku</td><td>₹@v.Price.ToString("0.00")</td><td>₹@NewPrice(v).ToString("0.00")</td></tr>}</tbody></table></div>
-                @if(TargetVariants.Count()>50){<p class="muted">Showing first 50 SKUs. All selected SKUs will be updated.</p>}
-                <button type="button" class="black-btn" @onclick="ApplyPrice"><Icon Name="save" Size="17" /> Apply price update</button>
-            }
-        </div>
-    </aside>
-}
-@if(DeleteId!=0)
-{
-    <div class="overlay" @onclick="CancelDelete"></div><section class="catalog-confirm panel-box" role="alertdialog" aria-modal="true" aria-label="Delete product"><h2>Delete product?</h2><p>This removes the product and its variants from the demo catalog.</p><div class="action-row"><button type="button" class="outline-btn" @onclick="CancelDelete">Cancel</button><button type="button" class="black-btn" @onclick="ConfirmDelete"><Icon Name="trash" Size="17" /> Delete</button></div></section>
-}
-@code {
-    private string Search="",Status="",Message="",Error="",Modal="",CsvText="",FileName="";
-    private int CategoryId,BrandId,DeleteId;
-    private decimal Percent;
-    private bool Busy;
-    private HashSet<int> Selected=new();
-    private IEnumerable<CatalogProduct> Visible=>State.Products.Where(p=>(CategoryId==0||State.IsAncestor(CategoryId,p.CategoryId))&&(BrandId==0||p.BrandId==BrandId)&&(Status==""||p.Status==Status)&&(Search==""||p.Name.Contains(Search,StringComparison.OrdinalIgnoreCase)||State.BrandName(p.BrandId).Contains(Search,StringComparison.OrdinalIgnoreCase)||p.Variants.Any(v=>v.Sku.Contains(Search,StringComparison.OrdinalIgnoreCase)))).OrderByDescending(x=>x.Id);
-    private IEnumerable<CatalogVariant> TargetVariants=>State.Products.Where(p=>Selected.Contains(p.Id)).SelectMany(p=>p.Variants);
-    private string TemplateUrl=>"data:text/csv;charset=utf-8,"+Uri.EscapeDataString("Name,CategoryPath,Brand,SKU,MRP,Price,Quantity,Specifications,VariantOptions\nSample cleanser,Skin,GLOW LAB,IMPORT-001,599,499,20,,\n");
-    private static string PriceRange(CatalogProduct p)=>p.Variants.Count==0?"—":p.Variants.Min(v=>v.Price)==p.Variants.Max(v=>v.Price)?$"₹{p.Variants[0].Price:0.##}":$"₹{p.Variants.Min(v=>v.Price):0.##} – ₹{p.Variants.Max(v=>v.Price):0.##}";
-    private void Toggle(int id,bool selected){if(selected)Selected.Add(id);else Selected.Remove(id);}
-    private void SelectVisible(bool selected){foreach(var p in Visible)Toggle(p.Id,selected);}
-    private void OpenImport(){Modal="import";Error=CsvText=FileName="";}
-    private void OpenPrice(){Modal="price";Error="";Percent=0;}
-    private void Close(){if(Busy)return;Modal="";Error="";}
-    private decimal NewPrice(CatalogVariant v){if(Percent is < -100 or > 1000)return v.Price;try{return decimal.Round(v.Price*(1+Percent/100),2,MidpointRounding.AwayFromZero);}catch(OverflowException){return v.Price;}}
-    private async Task ReadImport(InputFileChangeEventArgs e)
-    {
-        Busy=true;Error=CsvText=FileName="";
-        try
-        {
-            var file=e.File;FileName=file.Name;
-            await using var stream=file.OpenReadStream(3*1024*1024);
-            if(file.Name.EndsWith(".csv",StringComparison.OrdinalIgnoreCase)){using var reader=new StreamReader(stream);CsvText=await reader.ReadToEndAsync();}
-            else if(file.Name.EndsWith(".xlsx",StringComparison.OrdinalIgnoreCase)){using var buffer=new MemoryStream();await stream.CopyToAsync(buffer);buffer.Position=0;CsvText=CatalogSpreadsheet.ReadFirstWorksheet(buffer);}
-            else throw new InvalidOperationException("Choose a CSV or .xlsx file.");
-        }
-        catch(Exception ex){Error=ex.Message;}
-        finally{Busy=false;}
-    }
-    private void Import(){try{var count=State.ImportCsv(CsvText);Message=$"{count} product(s) imported as drafts.";Close();}catch(InvalidOperationException ex){Error=ex.Message;}}
-    private void ApplyPrice(){try{var count=State.BulkPrice(Selected,Percent);Message=$"{count} SKU selling prices updated.";Selected.Clear();Close();}catch(InvalidOperationException ex){Error=ex.Message;}}
-    private void CancelDelete()=>DeleteId=0;
-    private void ConfirmDelete(){State.Delete("products",DeleteId);Selected.Remove(DeleteId);DeleteId=0;Message="Product deleted.";}
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Products | ELVORYSA</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">CATALOG</p><h1>Products</h1><p>Manage database-backed products and SKUs.</p></div><a class="black-btn" href="/admin/products/add"><Icon Name="plus" Size="18"/> Add product</a></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}@if(Message!=""){<p class="notice">@Message</p>}
+<section class="panel-box"><div class="portal-toolbar"><input placeholder="Search products" @bind="Query"/><select @bind="Status"><option value="">All statuses</option>@foreach(var x in Enum.GetValues<CatalogProductStatus>()){<option value="@x">@x</option>}</select><button class="outline-btn" disabled="@Busy" @onclick="Search">Search</button></div>
+@if(Busy){<p>Loading…</p>}
+<div class="table-wrap"><table><thead><tr><th>Product</th><th>Brand</th><th>SKU count</th><th>Status</th><th>Actions</th></tr></thead><tbody>@foreach(var r in Data.Items){<tr><td><a href="@("/admin/products/edit/"+r.Id)">@r.Name</a></td><td>@Brands.FirstOrDefault(b=>b.Id==r.BrandId)?.Data.Name</td><td>@r.VariantCount</td><td>@r.Status</td><td><a class="icon-btn" href="@("/admin/products/edit/"+r.Id)" title="Edit"><Icon Name="edit"/></a><button class="icon-btn" disabled="@Busy" @onclick="()=>ArchiveId=r.Id" aria-label="Archive"><Icon Name="trash"/></button></td></tr>}</tbody></table></div>
+@if(!Busy&&Error==""&&Data.Items.Count==0){<div class="empty-state">No products yet.</div>}
+<div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>@Data.TotalCount products · Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button></div></section>
+@if(ArchiveId.HasValue){<div class="overlay"></div><section class="catalog-confirm panel-box"><h2>Archive product?</h2><p>Products with stock or order history cannot be archived.</p><button class="outline-btn" @onclick="()=>ArchiveId=null">Cancel</button><button class="black-btn" disabled="@Busy" @onclick="Archive">Archive</button></section>}
+@code{private PageResult<ProductAdminSummary> Data=new([],0,1,24);private BrandAdminDto[] Brands=[];private string Query="",Status="",Error="",Message="";private int Page=1;private bool Busy;private Guid? ArchiveId;
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{Brands=await Api.Get<BrandAdminDto[]>("admin/catalog/brands");await Load();}catch{Error="Could not load brands.";}StateHasChanged();}}
+private async Task Search(){Page=1;await Load();}private async Task Move(int by){Page+=by;await Load();}private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<ProductAdminSummary>>("admin/catalog/products"+UiApi.Query(("q",Query),("status",Status),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load products.";}finally{Busy=false;}}
+private async Task Archive(){if(Busy||ArchiveId is null)return;Busy=true;Error="";try{await Api.Delete("admin/catalog/products/"+ArchiveId.Value);ArchiveId=null;Message="Product archived.";await Load();}catch(UiApiException e){Error=e.Message;ArchiveId=null;}catch{Error="Archive failed.";ArchiveId=null;}finally{Busy=false;}}
 }

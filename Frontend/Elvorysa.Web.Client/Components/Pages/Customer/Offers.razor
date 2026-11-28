@@ -1,11 +1,4 @@
 @page "/offers"
-@inherits GlowBeauty.Components.PageLogic.StorePageBase
+<PageTitle>Offers | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Offers"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
 
-<PageTitle>@Heading | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count"/>
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/">Home</a> / @Heading</div>
-    @if(Message!=""){<div class="notice" role="status">@Message <button @onclick='()=>Message=""'>×</button></div>}
-    
-        <div class="page-heading"><div><p class="eyebrow">DISCOVER MORE</p><h1>@Heading</h1><p>Explore the curated GLOW collection.</p></div></div><div class="promo-grid">@foreach(var p in Shop.Products.DistinctBy(x=>Page=="brands"?x.Brand:x.Category)){<a class="promo-tile" href="@(Page=="brands"?"/shop?brand="+Uri.EscapeDataString(p.Brand):"/shop?category="+Uri.EscapeDataString(p.Category))"><div><p class="eyebrow">THE BEAUTY EDIT</p><h2>@(Page=="brands"?p.Brand:p.Category)</h2><p>@(Page=="brands"?"Discover the collection":$"Save {p.Discount}% on featured essentials")</p><strong>Shop now →</strong></div><img src="@p.ImageUrl" alt=""/></a>}</div>
-    </main><StoreFooter/>

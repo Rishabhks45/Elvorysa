@@ -11,9 +11,6 @@ builder.Services.AddHttpClient("BackendBff", client => client.BaseAddress = new 
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<UiApi>();
 builder.Services.AddScoped<UiSession>();
-builder.Services.AddScoped<CatalogManagement>();
-builder.Services.AddScoped<ShopState>();
-builder.Services.AddScoped<PortalState>();
 builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configuration["Api:BaseUrl"]??"http://localhost:5081/")});
 builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();

@@ -1,22 +1,9 @@
 @page "/category/{CategoryName}"
-@inherits GlowBeauty.Components.PageLogic.StorePageBase
-<PageTitle>@Heading | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count" />
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/">Home</a> / @Heading</div>
-    @if(Message!=""){if(BagMessage){<GlowBagAlert Message="@Message" OnDismiss="DismissMessage" />}else{<div class="notice" role="status">@Message <button type="button" aria-label="Dismiss" @onclick="DismissMessage"><Icon Name="close" Size="18" /></button></div>}}
-    <div class="page-heading"><div><p class="eyebrow">THE BEAUTY EDIT</p><h1>@Heading</h1><p>@Items.Count() products to discover</p></div><a href="/compare" class="outline-btn"><Icon Name="layers" Size="17" /> Compare (@Shop.Compare.Count)</a></div>
-    <div class="catalog-layout"><aside class="filter-panel">
-        <h3>Filters</h3>
-        <GlowSelect TItem="CatalogCategory" TValue="string" Items="@(Shop.CatalogState.Categories.Where(c=>Shop.CatalogState.CategoryActive(c.Id)))" TextSelector="@(x=>Shop.CatalogState.CategoryPath(x.Id))" ValueSelector="@(x=>Shop.CatalogState.CategoryPath(x.Id))" Value="@FilterCategory" ValueChanged="SetCategory" EmptyValue="@string.Empty" Placeholder="All categories" Label="Category" />
-        <GlowSelect TItem="string" TValue="string" Items="@(Shop.Products.Select(x=>x.Brand).Distinct())" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" Value="@FilterBrand" ValueChanged="SetBrand" EmptyValue="@string.Empty" Placeholder="All brands" Label="Brand" />
-        <label>Maximum price ₹@MaxPrice<input type="range" min="0" max="@PriceCeiling" step="1" @bind="MaxPrice" @bind:event="oninput" /></label>
-        @foreach(var a in FilterAttributes){<GlowSelect @key="a.Id" TItem="string" TValue="string" Items="@AttributeOptions(a.Id)" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" Value="@FilterValue(a.Id)" ValueChanged="@(v=>SetAttribute(a.Id,v))" EmptyValue="@string.Empty" Label="@a.Name" Placeholder="Any" />}
-        <button class="outline-btn" @onclick="Reset">Clear filters</button>
-    </aside><div>
-        <div class="catalog-toolbar"><span>@Items.Count() results</span><GlowSelect TItem="string" TValue="string" Items="@(new[]{"featured","low","high","rating"})" TextSelector="@(x=>x=="low"?"Price: low to high":x=="high"?"Price: high to low":x=="rating"?"Top rated":"Featured")" ValueSelector="@(x=>x)" @bind-Value="Sort" Clearable="false" Searchable="false" Label="Sort by" /></div>
-        @if(!Items.Any()){<div class="empty-state"><Icon Name="search" Size="48" /><h2>No products found</h2><button class="black-btn" @onclick="Reset">Clear filters</button></div>}
-        else{<div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var p in Items){<ProductCard @key="p.Id" Item="p" IsWished="@Shop.Wishes.Contains(p.Id)" Wish="Wish" Add="Add" View="View" />}</div>}
-    </div></div>
-    <RecentlyViewed />
-</main><StoreFooter />
+<PageTitle>Products | ELVORYSA</PageTitle>
+<LiveStoreCatalog InitialQuery="@Query" CategoryId="@CategoryId" BrandId="@BrandId" CategoryName="@CategoryName"/>
+@code {
+[SupplyParameterFromQuery(Name="q")] public string? Query{get;set;}
+[SupplyParameterFromQuery(Name="categoryId")] public Guid? CategoryId{get;set;}
+[SupplyParameterFromQuery(Name="brandId")] public Guid? BrandId{get;set;}
+[Parameter] public string? CategoryName{get;set;}
+}

@@ -1,9 +1,4 @@
 @page "/order-success/{OrderId}"
-@layout CheckoutLayout
-@inherits GlowBeauty.Components.PageLogic.StorePageBase
-
-<PageTitle>@Heading | GLOW</PageTitle>
-<main class="shell inner-page">
-    <div class="breadcrumb"><a href="/">Home</a> / @Heading</div>
-    @if(Message!=""){<div class="notice" role="status">@Message <button @onclick='()=>Message=""'>×</button></div>}
-    <div class="empty-state"><div class="success-circle"><Icon Name="check" Size="36"/></div><h1>Thank you for your order!</h1><p>Demo order #@OrderId has been placed. No money has been charged.</p><div class="action-row"><a class="black-btn" href="@($"/account/orders/{OrderId}")">View order</a><a class="outline-btn" href="/shop">Continue shopping</a></div></div></main>
+<PageTitle>Order Success | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Order Success"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
+@code { [Parameter] public string? OrderId {get;set;} }
