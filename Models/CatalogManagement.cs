@@ -217,26 +217,63 @@ public sealed class CatalogManagement
     {
         var rows=ParseCsv(text);
         var header=new[]{"Name","CategoryPath","Brand","SKU","MRP","Price","Quantity"};
-        if(rows.Count<2||!rows[0].Select(x=>x.Trim().TrimStart('\uFEFF')).SequenceEqual(header,StringComparer.OrdinalIgnoreCase))throw new InvalidOperationException("CSV header must be: "+string.Join(",",header));
-        if(rows.Count>501)throw new InvalidOperationException("Maximum 500 data rows.");
-        var pending=new List<CatalogProduct>();var skus=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var extended=header.Concat(new[]{"Specifications","VariantOptions"}).ToArray();
+        var actual=rows.Count>0?rows[0].Select(x=>x.Trim().TrimStart('\uFEFF')).ToArray():Array.Empty<string>();
+        if(!actual.SequenceEqual(header,StringComparer.OrdinalIgnoreCase)&&!actual.SequenceEqual(extended,StringComparer.OrdinalIgnoreCase))throw new InvalidOperationException("Use the supplied seven- or nine-column import template.");
+        if(rows.Count<2||rows.Count>501)throw new InvalidOperationException("Import requires 1–500 data rows.");
+        var pending=new Dictionary<string,CatalogProduct>(StringComparer.OrdinalIgnoreCase);
+        var skus=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for(var i=1;i<rows.Count;i++)
         {
             var r=rows[i];if(r.All(string.IsNullOrWhiteSpace))continue;
             try
             {
-                if(r.Length!=7)throw new InvalidOperationException("Expected seven columns.");
+                if(r.Length!=actual.Length)throw new InvalidOperationException($"Expected {actual.Length} columns.");
                 var c=Categories.FirstOrDefault(x=>Eq(CategoryPath(x.Id),r[1]))??throw new InvalidOperationException("Unknown category path.");
                 var b=Brands.FirstOrDefault(x=>Eq(x.Name,r[2]))??throw new InvalidOperationException("Unknown brand.");
-                if(EffectiveMappings(c.Id).Any(m=>m.Variant||m.Required))throw new InvalidOperationException("Use product editor for categories with required attributes or variants.");
+                var name=Need(r[0],"Product name");var sku=Need(r[3],"SKU");
                 if(!decimal.TryParse(r[4],NumberStyles.Number,CultureInfo.InvariantCulture,out var mrp)||!decimal.TryParse(r[5],NumberStyles.Number,CultureInfo.InvariantCulture,out var price)||!int.TryParse(r[6],NumberStyles.Integer,CultureInfo.InvariantCulture,out var qty))throw new InvalidOperationException("Invalid numeric values.");
-                if(!skus.Add(r[3].Trim()))throw new InvalidOperationException("Duplicate SKU in file.");
-                var p=new CatalogProduct{Name=r[0].Trim(),CategoryId=c.Id,BrandId=b.Id,Status="Draft",Variants=[new(){Sku=r[3].Trim(),Mrp=mrp,Price=price,Quantity=qty}]};ValidateProduct(p);pending.Add(p);
+                if(!skus.Add(sku))throw new InvalidOperationException("Duplicate SKU in file.");
+                var maps=EffectiveMappings(c.Id);
+                var specs=new Dictionary<int,string>();
+                foreach(var pair in ReadAssignments(r.Length==9?r[7]:""))
+                {
+                    var a=Attributes.FirstOrDefault(x=>Eq(x.Code,pair.Key)&&maps.Any(m=>m.AttributeId==x.Id&&!m.Variant))??throw new InvalidOperationException($"Unknown specification: {pair.Key}");
+                    specs.Add(a.Id,HasOptions(a.InputType)?string.Join(";",pair.Value.Split('|').Select(v=>ResolveValue(a.Id,v))):pair.Value);
+                }
+                var options=new Dictionary<int,int>();
+                foreach(var pair in ReadAssignments(r.Length==9?r[8]:""))
+                {
+                    var a=Attributes.FirstOrDefault(x=>Eq(x.Code,pair.Key)&&maps.Any(m=>m.AttributeId==x.Id&&m.Variant))??throw new InvalidOperationException($"Unknown variant axis: {pair.Key}");
+                    options.Add(a.Id,ResolveValue(a.Id,pair.Value));
+                }
+                var key=$"{c.Id}:{b.Id}:{name}";
+                if(!pending.TryGetValue(key,out var p))pending.Add(key,p=new CatalogProduct{Name=name,CategoryId=c.Id,BrandId=b.Id,Status="Draft",Specifications=specs});
+                else if(!p.Specifications.OrderBy(x=>x.Key).SequenceEqual(specs.OrderBy(x=>x.Key)))throw new InvalidOperationException("Specifications must match across all rows of the same product.");
+                p.Variants.Add(new(){Sku=sku,Mrp=mrp,Price=price,Quantity=qty,Options=options});
             }
-            catch(InvalidOperationException ex){throw new InvalidOperationException($"CSV row {i+1}: {ex.Message} No products imported.");}
+            catch(Exception ex) when(ex is InvalidOperationException or ArgumentException){throw new InvalidOperationException($"Import row {i+1}: {ex.Message} No products imported.");}
         }
-        foreach(var p in pending)SaveProduct(p);
+        if(pending.Count==0)throw new InvalidOperationException("No product rows found.");
+        foreach(var p in pending.Values)
+        {
+            try{ValidateProduct(p);}catch(InvalidOperationException ex){throw new InvalidOperationException($"{p.Name}: {ex.Message} No products imported.");}
+        }
+        foreach(var p in pending.Values)SaveProduct(p);
         return pending.Count;
+    }
+    private int ResolveValue(int attributeId,string value)=>Values.FirstOrDefault(v=>v.AttributeId==attributeId&&Eq(v.Value,value))?.Id??throw new InvalidOperationException($"Unknown option '{value}' for {AttributeName(attributeId)}.");
+    private static IEnumerable<KeyValuePair<string,string>> ReadAssignments(string input)
+    {
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var field in input.Split(';',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+        {
+            var index=field.IndexOf('=');
+            if(index<=0||index==field.Length-1)throw new InvalidOperationException("Use attribute-code=value.");
+            var code=field[..index].Trim();var value=field[(index+1)..].Trim();
+            if(!seen.Add(code))throw new InvalidOperationException($"Duplicate attribute {code}.");
+            yield return new(code,value);
+        }
     }
     private static List<string[]> ParseCsv(string text)
     {
