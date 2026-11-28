@@ -41,6 +41,7 @@ builder.Services.Configure<RazorpayCheckoutOptions>(builder.Configuration.GetSec
 builder.Services.AddHttpClient<IRazorpayApi,RazorpayApi>(c=>c.Timeout=TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
 builder.Services.AddScoped<IRazorpayPayments,RazorpayPayments>();
+builder.Services.AddScoped<ICheckoutService,CheckoutService>();
 builder.Services.AddScoped<IInventoryManagement>(sp => sp.GetRequiredService<InventoryService>());
 builder.Services.AddScoped<IOrderStockService>(sp => sp.GetRequiredService<InventoryService>());
 builder.Services.AddScoped<IValidator<InventorySearch>,InventorySearchValidator>();

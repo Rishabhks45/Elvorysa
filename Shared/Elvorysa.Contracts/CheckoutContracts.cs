@@ -1,0 +1,10 @@
+namespace Elvorysa.Contracts;
+public sealed record CheckoutLine(Guid VariantId,int Quantity);
+public sealed record CheckoutShippingMethod(Guid Id,string Name,decimal Charge,decimal? FreeShippingThreshold,int? EstimatedDays);
+public sealed record CheckoutAddress(string FullName,string Mobile,string AddressLine1,string? AddressLine2,string City,string State,string PostalCode);
+public sealed record CheckoutQuoteRequest(IReadOnlyList<CheckoutLine> Items,Guid ShippingMethodId);
+public sealed record CheckoutQuoteLine(Guid VariantId,string ProductName,string Sku,int Quantity,decimal UnitPrice,decimal TaxRate,decimal TaxAmount,decimal Total);
+public sealed record CheckoutQuote(IReadOnlyList<CheckoutQuoteLine> Items,decimal Subtotal,decimal Tax,decimal Shipping,decimal Total);
+public sealed record PlaceCheckoutOrderRequest(Guid RequestId,IReadOnlyList<CheckoutLine> Items,Guid ShippingMethodId,CheckoutAddress Address,decimal ExpectedTotal);
+public sealed record CheckoutOrderDto(Guid OrderId,string OrderNumber,string OrderStatus,string PaymentStatus,decimal Total,IReadOnlyList<CheckoutQuoteLine> Items,decimal Subtotal,decimal Tax,decimal Shipping);
+public sealed record CheckoutAvailability(bool Enabled,PaymentGatewayMode Mode,IReadOnlyList<CheckoutShippingMethod> ShippingMethods);
