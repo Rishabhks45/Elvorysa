@@ -68,8 +68,11 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
     public DbSet<Elvorysa.Domain.Settings.NotificationTemplate> NotificationTemplates => Set<Elvorysa.Domain.Settings.NotificationTemplate>();
     public DbSet<Elvorysa.Domain.Settings.Notification> Notifications => Set<Elvorysa.Domain.Settings.Notification>();
 
+    public DbSet<Elvorysa.Domain.Settings.PaymentGatewayConfiguration> PaymentGatewayConfigurations => Set<Elvorysa.Domain.Settings.PaymentGatewayConfiguration>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         ElvorysaModel.Configure(b);
+        PaymentGatewayModel.Configure(b);
     }
 }

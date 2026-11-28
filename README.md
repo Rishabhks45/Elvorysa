@@ -50,3 +50,6 @@ Product/catalog master management, SKU/product CRUD, opening inventory, typed JS
 
 ## Inventory API
 SKU quantities, idempotent manual adjustments, thresholds, low-stock listing, ledger and Admin-only valuation are implemented in source. Internal order stock services are ready for later order/return orchestration. See [inventory API](docs/INVENTORY_API.md). Database/runtime checks and UI wiring are pending.
+
+## Razorpay configuration
+Separate encrypted Test/Live credentials in payment_gateway_configurations. See [setup](docs/RAZORPAY_CONFIGURATION.md). Added migration increases business table count to 64; no real keys or payment processing configured.
