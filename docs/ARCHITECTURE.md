@@ -8,3 +8,5 @@
 - Core solution excludes mobile to allow standard .NET builds without workloads. Full solution includes 13 projects. Package versions are baseline .NET 10-compatible pins, not a verified latest security patch set. Upgrade compatible patches before production.
 - Local database password must be set via user secrets or environment variables. No remote connection to local PostgreSQL has been attempted.
 - Next: compile and fix any inherited Razor issues; validate EF mappings, migration and DDL against a disposable PostgreSQL instance; verify auth flows on PostgreSQL; wire web/mobile secure sessions; verify catalog commands/queries; implement remaining inventory commands/queries; integrate each customer/admin feature via API; then build mobile UI.
+
+- Inventory API source: quantity, manual stock movements, ledger, low-stock flags, valuation and transactional internal order stock operations; see [inventory guide](INVENTORY_API.md). No new schema. Next: cart and wishlist, then order/return orchestration and UI integration.

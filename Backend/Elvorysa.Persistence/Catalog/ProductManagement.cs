@@ -210,6 +210,7 @@ public sealed partial class CatalogManagementService
     {
         var p = Found(await db.Products.SingleOrDefaultAsync(x => x.Id == id, ct));
         Require(!await db.Inventory.AnyAsync(x => x.ProductVariant.ProductId == id && (x.Quantity != 0 || x.ReservedQuantity != 0), ct), "Clear stock and reservations before archiving a product.", 409);
+        Require(!await db.OrderItems.AnyAsync(x => db.ProductVariants.IgnoreQueryFilters().Any(v => v.Id == x.ProductVariantId && v.ProductId == id), ct), "Products with order history must be deactivated rather than archived to preserve return workflows.", 409);
         p.IsDeleted = true; p.Status = ProductStatus.Inactive; p.UpdatedAt = Now; p.UpdatedBy = actor;
         await db.ProductVariants.Where(x => x.ProductId == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false).SetProperty(x => x.UpdatedAt, (DateTimeOffset?)Now), ct);
         await db.ProductCategories.Where(x => x.ProductId == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDeleted, true).SetProperty(x => x.UpdatedAt, (DateTimeOffset?)Now), ct);

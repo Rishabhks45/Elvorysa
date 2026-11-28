@@ -9,4 +9,5 @@ builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configu
 builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();
         builder.Services.AddScoped<CatalogAdminApiClient>();
+        builder.Services.AddScoped<InventoryAdminApiClient>();
 await builder.Build().RunAsync();

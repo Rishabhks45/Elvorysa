@@ -11,6 +11,7 @@ public static class MauiProgram
         builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();
         builder.Services.AddScoped<CatalogAdminApiClient>();
+        builder.Services.AddScoped<InventoryAdminApiClient>();
         return builder.Build();
     }
 }

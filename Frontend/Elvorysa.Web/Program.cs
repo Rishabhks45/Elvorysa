@@ -12,6 +12,7 @@ builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configu
 builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();
         builder.Services.AddScoped<CatalogAdminApiClient>();
+        builder.Services.AddScoped<InventoryAdminApiClient>();
 var app=builder.Build();
 if(!app.Environment.IsDevelopment()){app.UseExceptionHandler("/error");app.UseHsts();}
 app.UseAntiforgery();

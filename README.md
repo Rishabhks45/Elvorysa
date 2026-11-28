@@ -47,3 +47,6 @@ Source migration and architecture scaffold only. Build, tests, browser runtime, 
 
 ## Catalog API
 Product/catalog master management, SKU/product CRUD, opening inventory, typed JSON import, bulk selling-price changes, and public details/list filters are implemented in source. See [catalog API](docs/CATALOG_API.md). Actual database and UI integration tests are pending.
+
+## Inventory API
+SKU quantities, idempotent manual adjustments, thresholds, low-stock listing, ledger and Admin-only valuation are implemented in source. Internal order stock services are ready for later order/return orchestration. See [inventory API](docs/INVENTORY_API.md). Database/runtime checks and UI wiring are pending.
