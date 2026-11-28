@@ -1,9 +1,43 @@
 @page "/account"
+@using Elvorysa.Contracts
+@inject UiApi Api
 @inject UiSession Session
+@inject IJSRuntime JS
 <PageTitle>My account | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / My account</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>My account</h1><p>Manage your profile and shopping activity.</p></div></div>
-@if(Error!=""){<p class="catalog-error">@Error</p>}
-@if(!Session.Ready){<p>Loading account…</p>}
-else if(Session.User is {} u){<div class="account-grid"><CustomerAccountMenu/><section class="panel-box account-content form-grid"><h2>Personal information</h2><label>Full name<input readonly value="@(u.FirstName+" "+u.LastName)"/></label><label>Email<input readonly value="@u.Email"/></label><label>Mobile<input readonly value="@u.Mobile"/></label><p>Email verified: @(u.EmailVerified?"Yes":"No")</p><p class="muted">Profile editing is not yet available.</p>@if(Session.Staff){<a class="black-btn" href="/admin/dashboard">Admin workspace</a>}</section></div>}
-else{<div class="empty-state"><Icon Name="user" Size="48"/><h2>Sign in to your account</h2><a class="black-btn" href="/login">Sign in</a></div>}</main><StoreFooter/>
-@code{private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{if(!Session.Ready)await Session.LoadAsync();}catch{Error="Could not load your account.";}StateHasChanged();}}}
+<StoreHeader/><main class="shell inner-page account-profile-page">
+<div class="breadcrumb"><a href="/">Home</a> / My account</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>My account</h1><p>Manage your personal details and delivery preferences.</p></div></div>
+@if(Error!=""){<div class="catalog-error" role="alert">@Error</div>}
+@if(!Ready){<p role="status">Loading account…</p>}
+else if(Session.User is null){<div class="empty-state"><Icon Name="user" Size="48"/><h2>Sign in to your account</h2><a class="black-btn" href="/login">Sign in</a></div>}
+else if(Session.Staff){<div class="panel-box"><h2>@Session.User.FirstName @Session.User.LastName</h2><p>@Session.User.Email</p><a class="black-btn" href="/admin/dashboard">Admin workspace</a></div>}
+else if(Account is {} account)
+{
+    <div class="account-grid"><CustomerAccountMenu HasAvatar="@account.HasAvatar" AvatarVersion="@AvatarVersion"/><div class="account-content-stack">
+    <section class="panel-box profile-hero"><div class="profile-avatar-wrap"><div class="profile-avatar">@if(account.HasAvatar){<img src="@AvatarUrl" alt="Your profile photo"/>}else{<span>@Initials</span>}</div><label class="profile-upload" title="Change profile photo"><Icon Name="image" Size="19"/><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload profile photo" @ref="PhotoInput" @onchange="UploadPhoto" disabled="@Busy"/></label></div>
+    <div class="profile-intro"><p class="eyebrow">MY PROFILE</p><h2>@account.Profile.FirstName @account.Profile.LastName</h2><p>@account.Profile.Email</p><div class="profile-verification"><span class="status-pill">Customer</span><span class="muted">@(account.Profile.EmailVerified?"Email verified":"Email not verified")</span></div></div><div class="profile-photo-actions"><label class="outline-btn profile-photo-button"><Icon Name="image" Size="17"/> Change photo<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose profile photo" @ref="SecondPhotoInput" @onchange="UploadSecondPhoto" disabled="@Busy"/></label>@if(account.HasAvatar){<button type="button" class="text-link" disabled="@Busy" @onclick="()=>ConfirmPhoto=true">Remove photo</button>}<small class="muted">JPG, PNG or WebP · up to 5 MB</small></div></section>
+    @if(Message!=""){<div class="notice" role="status">@Message<button class="icon-btn" aria-label="Dismiss" @onclick="()=>Message=string.Empty"><Icon Name="close" Size="16"/></button></div>}
+    <section class="panel-box profile-details"><div class="page-heading compact"><div><h2>Personal information</h2><p class="muted">Keep your account details up to date.</p></div>@if(!Editing){<button class="outline-btn" disabled="@Busy" @onclick="BeginEdit"><Icon Name="edit" Size="17"/> Edit profile</button>}</div>
+    <form class="form-grid" @onsubmit="Save" @onsubmit:preventDefault><div class="profile-fields"><label>First name<input required maxlength="100" autocomplete="given-name" readonly="@(!Editing)" @bind="FirstName"/></label><label>Last name<input required maxlength="100" autocomplete="family-name" readonly="@(!Editing)" @bind="LastName"/></label><label>Email address<input readonly type="email" value="@account.Profile.Email"/><small class="muted">Login email cannot be changed here.</small></label><label>Mobile number<input type="tel" maxlength="10" pattern="[0-9]{10}" autocomplete="tel" readonly="@(!Editing)" @bind="Mobile"/><small class="muted">@(account.Profile.MobileVerified?"Verified":"Not verified")</small></label></div>
+    @if(Editing){<div class="action-row"><button type="submit" class="black-btn" disabled="@Busy">Save changes</button><button type="button" class="outline-btn" disabled="@Busy" @onclick="CancelEdit">Cancel</button></div>}</form></section>
+    <AddressBook Profile="@account.Profile"/>
+    <section class="panel-box"><div class="page-heading compact"><div><h2>Account security</h2><p class="muted">Request a password reset using your registered email.</p></div><a class="outline-btn" href="/forgot-password">Reset password</a></div></section>
+    </div></div>
+}
+else{<button class="outline-btn" @onclick="Load">Retry</button>}
+</main><StoreFooter/>
+@if(ConfirmPhoto){<div class="overlay" @onclick="()=>ConfirmPhoto=false"></div><section class="catalog-confirm panel-box" role="alertdialog" aria-modal="true"><h2>Remove profile photo?</h2><p>Your initials will be shown instead.</p><div class="action-row"><button class="outline-btn" disabled="@Busy" @onclick="()=>ConfirmPhoto=false">Cancel</button><button class="black-btn" disabled="@Busy" @onclick="RemovePhoto">Remove</button></div></section>}
+@code{
+private CustomerAccountDto? Account;private bool Ready,Busy,Editing,ConfirmPhoto;private string Error="",Message="",FirstName="",LastName="",Mobile="";private long AvatarVersion=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();private ElementReference PhotoInput,SecondPhotoInput;
+private string AvatarUrl=>"/account-avatar?v="+AvatarVersion;
+private string Initials=>(new string((Account?.Profile.FirstName??"").Take(1).Concat((Account?.Profile.LastName??"").Take(1)).ToArray())).ToUpperInvariant();
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}
+private async Task Load(){Ready=false;Error="";try{await Session.LoadAsync();if(Session.User is not null&&!Session.Staff){Account=await Api.Get<CustomerAccountDto>("customer/account");Copy();}}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load account.";}finally{Ready=true;}}
+private void Copy(){if(Account is {} a){FirstName=a.Profile.FirstName;LastName=a.Profile.LastName;Mobile=a.Profile.Mobile??"";}}
+private void BeginEdit(){Copy();Editing=true;Message=Error="";}
+private void CancelEdit(){Copy();Editing=false;Error="";}
+private async Task Save(){if(Busy||!Editing)return;Busy=true;Error=Message="";try{Account=await Api.Save<CustomerAccountDto>("PUT","customer/account",new UpdateProfileRequest(FirstName,LastName,Mobile));Copy();Editing=false;await Session.LoadAsync();Message="Profile updated.";}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to save profile. Refresh before retrying.";}finally{Busy=false;}}
+private Task UploadPhoto()=>Upload(PhotoInput);
+private Task UploadSecondPhoto()=>Upload(SecondPhotoInput);
+private async Task Upload(ElementReference input){if(Busy)return;Busy=true;Error=Message="";try{var response=await JS.InvokeAsync<UiResponse>("elvorysaUploadAvatar",input);if(response.Status<200||response.Status>=300){Error=response.Status==401?"Sign in again.":response.Body;return;}Account=await Api.Get<CustomerAccountDto>("customer/account");AvatarVersion=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();Message="Profile photo updated.";}catch{Error="Unable to upload photo. Choose a valid image or retry.";}finally{Busy=false;}}
+private async Task RemovePhoto(){if(Busy)return;Busy=true;Error=Message="";try{Account=await Api.Send<CustomerAccountDto>("DELETE","backend/customer/account/avatar");ConfirmPhoto=false;AvatarVersion=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();Message="Profile photo removed.";}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to remove photo.";}finally{Busy=false;}}
+}

@@ -1,7 +1,7 @@
 @inject UiSession Session
 @inject NavigationManager Nav
 <aside class="panel-box account-menu">
-@if(Session.User is {} u){<div class="avatar">@u.FirstName.FirstOrDefault()</div><strong>@u.FirstName @u.LastName</strong><p>@u.Email</p>}
+@if(Session.User is {} u){<div class="account-menu-identity"><div class="avatar account-menu-avatar">@if(HasAvatar){<img src="@("/account-avatar?v="+AvatarVersion)" alt=""/>}else{@u.FirstName.FirstOrDefault()}</div><div><strong>@u.FirstName @u.LastName</strong><p>@u.Email</p></div></div>}
 <NavLink href="/account" Match="NavLinkMatch.All">Personal information</NavLink>
 <NavLink href="/account/orders" Match="NavLinkMatch.Prefix">My orders</NavLink>
 <NavLink href="/account/addresses">Saved addresses</NavLink>
@@ -10,4 +10,4 @@
 <button class="text-link" @onclick="Logout">Sign out</button>
 @if(Error!=""){<p role="alert">@Error</p>}
 </aside>
-@code{private string Error="";private async Task Logout(){try{await Session.SignOutAsync();Nav.NavigateTo("/login");}catch{Error="Sign out failed.";}}}
+@code{[Parameter]public bool HasAvatar{get;set;}[Parameter]public long AvatarVersion{get;set;}private string Error="";private async Task Logout(){try{await Session.SignOutAsync();Nav.NavigateTo("/login");}catch{Error="Sign out failed.";}}}

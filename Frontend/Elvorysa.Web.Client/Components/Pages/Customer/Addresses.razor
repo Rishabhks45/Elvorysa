@@ -1,6 +1,7 @@
 @page "/account/addresses"
 @inject UiSession Session
 <PageTitle>Saved addresses | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / Saved addresses</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>Saved addresses</h1><p>Manage delivery addresses.</p></div></div>
-@if(!Session.Ready){<p>Loading account…</p>}else if(Session.User is null){<a class="black-btn" href="/login">Sign in</a>}else{<div class="account-grid"><CustomerAccountMenu/><section class="panel-box account-content form-grid"><h2>Saved addresses</h2><p class="muted">Saved address integration is pending. You can enter a delivery address at checkout.</p><label>New address<textarea disabled placeholder="Name, street, city and PIN"/></label><button class="black-btn" disabled>Add address</button></section></div>}</main><StoreFooter/>
-@code{protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender&&!Session.Ready){try{await Session.LoadAsync();}catch{}StateHasChanged();}}}
+<StoreHeader/><main class="shell inner-page account-profile-page"><div class="breadcrumb"><a href="/">Home</a> / Saved addresses</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>Saved addresses</h1><p>Manage your delivery and billing details.</p></div></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}
+@if(!Ready){<p>Loading account…</p>}else if(Session.User is null){<a class="black-btn" href="/login">Sign in</a>}else if(Session.Staff){<p>Customer account required.</p>}else{<div class="account-grid"><CustomerAccountMenu/><div class="account-content-stack"><AddressBook Profile="@Session.User"/></div></div>}</main><StoreFooter/>
+@code{private bool Ready;private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{await Session.LoadAsync();}catch{Error="Could not load account.";}finally{Ready=true;StateHasChanged();}}}}

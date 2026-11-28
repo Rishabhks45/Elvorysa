@@ -73,3 +73,32 @@ window.elvorysaOpenRazorpay = async function(session) {
     } catch(e){reject(new Error('Unable to open payment checkout'));}
   });
 };
+
+window.elvorysaUploadAvatar = async function(input) {
+  const file = input?.files?.[0];
+  try {
+    if (!file || file.size > 5 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(file.type))
+      return {status:400,body:'Choose a JPG, PNG or WebP image up to 5 MB.'};
+    const bitmap = await createImageBitmap(file);
+    let blob;
+    try {
+      if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 40000000)
+        return {status:400,body:'Image dimensions are too large.'};
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 384;
+      const ctx = canvas.getContext('2d', {alpha:false});
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,384,384);
+      const side = Math.min(bitmap.width,bitmap.height);
+      ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,384,384);
+      blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+    } finally { bitmap.close(); }
+    if (!blob || blob.size > 1024 * 1024) return {status:400,body:'Unable to prepare profile photo.'};
+    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+    const result=await elvorysaFetch('PUT','backend/customer/account/avatar',JSON.stringify({png:encoded}));
+    if(result.status>=200&&result.status<300)return {status:result.status,body:''};
+    let message='Photo upload failed.';
+    try {message=JSON.parse(result.body).message||message;} catch {}
+    return {status:result.status,body:message};
+  } catch {return {status:400,body:'Unable to read this image.'};}
+  finally {if(input)input.value='';}
+};
