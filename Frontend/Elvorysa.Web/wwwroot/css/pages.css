@@ -123,3 +123,6 @@
 
 .elv-avatar-crop-dialog{margin:auto;inset:0}
 .elv-category-popup{top:var(--elv-popup-top,100%)}
+
+/* Approved ELVORYSA SVG identity: scoped sizes; no changes to menus or layout logic. */
+.elv-brand-link{display:inline-flex;align-items:center;max-width:100%;text-decoration:none}.elvorysa-brand-image{display:block;object-fit:contain;height:auto;max-width:100%;flex:none}.elv-store-logo{width:clamp(150px,17vw,238px)}.elv-footer-logo{width:min(190px,100%);margin-bottom:12px}.elv-checkout-logo{width:clamp(135px,18vw,214px)}.elv-admin-brand{justify-content:center;margin:0 6px;min-height:42px}.elv-admin-logo{width:184px}.elv-admin-icon{width:42px;height:42px}.elv-auth-logo{width:124px;margin:0 auto 8px}.auth-form>.elv-brand-link{justify-content:center}.elv-main-header{grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(12px,2.5vw,36px)}@media(max-width:760px){.elv-main-header{grid-template-columns:minmax(0,1fr) auto;gap:12px}.elv-store-logo{width:min(165px,100%)}.elv-checkout-logo{width:130px}.elv-auth-logo{width:108px}}

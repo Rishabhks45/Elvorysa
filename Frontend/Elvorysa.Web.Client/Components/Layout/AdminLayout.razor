@@ -15,7 +15,7 @@ else
 {
     <div class="portal-layout glow-admin @(Collapsed?"collapsed":"")">
         <aside class="portal-sidebar" aria-label="Admin navigation">
-            <a class="logo" href="/admin/dashboard">@(Collapsed?"e.":"elvorysa.")</a>
+            <a class="elv-brand-link elv-admin-brand" href="/admin/dashboard" aria-label="ELVORYSA dashboard"><BrandLogo Variant="@(Collapsed?"icon":"horizontal")" CssClass="@(Collapsed?"elv-admin-icon":"elv-admin-logo")"/></a>
             @if(!Collapsed){<div class="portal-role">@Role </div>}
             <nav class="admin-menu-scroll" aria-label="Management modules" tabindex="0">
                 <NavLink href="/admin/dashboard" Match="NavLinkMatch.All" title="Dashboard"><Icon Name="dashboard" Size="19" />@if(!Collapsed){<span>Dashboard</span>}</NavLink>

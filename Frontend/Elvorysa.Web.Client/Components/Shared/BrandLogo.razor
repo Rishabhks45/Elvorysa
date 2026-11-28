@@ -1,0 +1,9 @@
+<img class="elvorysa-brand-image @CssClass" src="@Source" alt="@Alt" width="@Width" height="@Height"/>
+@code {
+    [Parameter] public string Variant{get;set;}="horizontal";
+    [Parameter] public string CssClass{get;set;}="";
+    [Parameter] public string Alt{get;set;}="ELVORYSA Cosmetics";
+    private string Source=>"/images/brand/elvorysa-"+(Variant=="icon"?"icon":Variant=="vertical"?"logo":"horizontal")+".svg";
+    private int Width=>Variant=="icon"?394:Variant=="vertical"?578:820;
+    private int Height=>Variant=="icon"?394:Variant=="vertical"?432:220;
+}

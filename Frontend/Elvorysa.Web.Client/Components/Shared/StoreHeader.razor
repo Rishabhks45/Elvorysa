@@ -6,7 +6,7 @@
 <header class="site-header elv-store-header">
 <div class="elv-utility"><div class="shell elv-utility-inner"><span>Discover your beauty</span><div><a href="/track-order">Track order</a><a href="/help">Help Centre</a>@if(Session.User is not null&&!Session.Staff){<a href="/account/orders">My orders</a>}</div></div></div>
 <div class="shell elv-main-header">
-<a class="logo elv-brand" href="/" aria-label="ELVORYSA home">elvorysa<span>.</span></a>
+<a class="elv-brand elv-brand-link" href="/" aria-label="ELVORYSA home"><BrandLogo CssClass="elv-store-logo"/></a>
 <form class="elv-search" @onsubmit="Search" @onsubmit:preventDefault><Icon Name="search" Size="19"/><input placeholder="Search products, brands and beauty essentials" aria-label="Search" @bind="Query"/><button type="submit" aria-label="Submit search"><Icon Name="chevron" Size="18"/></button></form>
 <div class="elv-header-actions">
 <details class="elv-header-disclosure elv-account-disclosure"><summary class="elv-header-action" aria-label="Account menu">@if(HasAvatar){<img class="elv-header-avatar" src="@("/account-avatar?v="+AvatarVersion)" alt=""/>}else{<Icon Name="user" Size="22"/>}<span>@(Session.User is null?"Account":Session.User.FirstName)</span></summary>

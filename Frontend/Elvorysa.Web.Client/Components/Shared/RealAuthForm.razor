@@ -5,7 +5,7 @@
 <main class="shell inner-page"><div class="breadcrumb"><a href="/">← Back to ELVORYSA</a></div>
 <div class="auth-layout"><div class="auth-art"><p class="eyebrow">THE GOOD BEAUTY CLUB</p><h2>Beauty begins with you.</h2><img src="/images/hero-skin.svg" alt="Beauty essentials"/></div>
 <form class="auth-form form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
-<p class="eyebrow">WELCOME TO ELVORYSA</p><h1>@Title</h1>
+<a class="elv-brand-link" href="/" aria-label="ELVORYSA home"><BrandLogo Variant="vertical" CssClass="elv-auth-logo"/></a><p class="eyebrow">WELCOME TO ELVORYSA</p><h1>@Title</h1>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Notice!=""){<p class="notice" role="status">@Notice</p>}
 @if(Kind=="register"){
