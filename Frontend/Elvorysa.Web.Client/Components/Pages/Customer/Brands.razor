@@ -2,5 +2,8 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>Brands | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><h1>Brands</h1>@if(Error!=""){<p class="catalog-error">@Error</p>}<div class="grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var b in BrandItems){<a class="panel-box" href="@("/shop?brandId="+b.Id)">@b.Name</a>}</div>@if(Loaded&&BrandItems.Length==0){<div class="empty-state">No brands available yet.</div>}</main><StoreFooter/>
-@code{private BrandDto[] BrandItems=[];private string Error="";private bool Loaded;protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{BrandItems=await Api.Get<BrandDto[]>("brands");Loaded=true;}catch{Error="Could not load brands.";}StateHasChanged();}}}
+<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / Brands</div><div class="page-heading"><div><p class="eyebrow">DISCOVER MORE</p><h1>Brands</h1><p>Discover the ELVORYSA collection.</p></div></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}
+<div class="promo-grid">@foreach(var b in BrandItems){<a class="promo-tile" href="@("/shop?brandId="+b.Id)"><div><p class="eyebrow">THE BEAUTY EDIT</p><h2>@b.Name</h2><p>Discover the collection</p><strong>Shop now →</strong></div>@if(Products.FirstOrDefault(x=>x.Brand==b.Name&&x.ImageUrl!=null)?.ImageUrl is {} image){<img src="@image" alt="" loading="lazy"/>}</a>}</div>
+@if(Loaded&&BrandItems.Length==0){<div class="empty-state">No brands available yet.</div>}</main><StoreFooter/>
+@code{private BrandDto[] BrandItems=[];private IReadOnlyList<ProductDto> Products=[];private string Error="";private bool Loaded;protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{var brands=Api.Get<BrandDto[]>("brands");var products=Api.Get<PageResult<ProductDto>>("products?pageSize=24");await Task.WhenAll(brands,products);BrandItems=await brands;Products=(await products).Items;Loaded=true;}catch{Error="Could not load brands.";}StateHasChanged();}}}

@@ -7,9 +7,9 @@
 <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var p in Data.Items){<LiveProductCard @key="p.Id" Item="@p"/>}</div>
 <div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button></div></div></div></main><StoreFooter/>
 @code{
-[Parameter]public string? InitialQuery{get;set;} [Parameter]public Guid? CategoryId{get;set;} [Parameter]public Guid? BrandId{get;set;} [Parameter]public string? CategoryName{get;set;}
+[Parameter]public string? InitialQuery{get;set;} [Parameter]public Guid? CategoryId{get;set;} [Parameter]public Guid? BrandId{get;set;} [Parameter]public string? CategoryName{get;set;} [Parameter]public decimal? InitialMaxPrice{get;set;}
 private CategoryDto[] Categories=[];private BrandDto[] Brands=[];private PageResult<ProductDto> Data=new([],0,1,24);private string Query="",Error="";private Guid? SelectedCategory,SelectedBrand;private decimal? MinPrice,MaxPrice;private int Page=1;private bool Busy=true,NeedsLoad=true,MasterLoaded;
-protected override void OnParametersSet(){Query=InitialQuery??"";SelectedCategory=CategoryId;SelectedBrand=BrandId;Page=1;NeedsLoad=true;}
+protected override void OnParametersSet(){Query=InitialQuery??"";SelectedCategory=CategoryId;SelectedBrand=BrandId;MaxPrice=InitialMaxPrice;Page=1;NeedsLoad=true;}
 private async Task LoadMasters()
 {
     if(MasterLoaded)return;

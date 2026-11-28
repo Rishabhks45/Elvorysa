@@ -1,9 +1,10 @@
 @page "/shop"
 <PageTitle>Products | ELVORYSA</PageTitle>
-<LiveStoreCatalog InitialQuery="@Query" CategoryId="@CategoryId" BrandId="@BrandId" />
+<LiveStoreCatalog InitialQuery="@Query" CategoryId="@CategoryId" BrandId="@BrandId" InitialMaxPrice="@MaxPrice" />
 @code {
 [SupplyParameterFromQuery(Name="q")] public string? Query{get;set;}
 [SupplyParameterFromQuery(Name="categoryId")] public Guid? CategoryId{get;set;}
 [SupplyParameterFromQuery(Name="brandId")] public Guid? BrandId{get;set;}
+[SupplyParameterFromQuery(Name="maxPrice")] public decimal? MaxPrice{get;set;}
 
 }
