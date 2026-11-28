@@ -34,7 +34,7 @@ public sealed class ShoppingService(ElvorysaDbContext db,TimeProvider clock):ISh
         {
             var v=await db.ProductVariants.AsNoTracking().Include(x=>x.Product).ThenInclude(x=>x.Brand).Include(x=>x.Inventory).SingleOrDefaultAsync(x=>x.Id==variantId&&x.IsActive&&x.Product.Status==ProductStatus.Active&&x.Product.Brand.IsActive,ct);
             if(v is null||v.Inventory is null||v.Inventory.AvailableQuantity<quantity||!await db.ProductCategories.AnyAsync(x=>x.ProductId==v.ProductId&&x.IsPrimary&&x.Category.IsActive,ct))throw new GatewayConfigurationException("Product or requested stock is unavailable.",409);
-            if(cart is null){cart=new Cart{UserId=actor,CreatedAt=Now};db.Carts.Add(cart);}
+            if(cart is null){cart=new Elvorysa.Domain.Shopping.Cart{UserId=actor,CreatedAt=Now};db.Carts.Add(cart);}
         }
         if(cart is null){await tx.CommitAsync(ct);return new(null,[],0);}
         var row=await db.CartItems.SingleOrDefaultAsync(x=>x.CartId==cart.Id&&x.ProductVariantId==variantId,ct);
@@ -66,7 +66,7 @@ public sealed class ShoppingService(ElvorysaDbContext db,TimeProvider clock):ISh
         {
             if(!await db.Products.AnyAsync(x=>x.Id==productId&&x.Status==ProductStatus.Active&&x.Brand.IsActive,ct))throw new GatewayConfigurationException("Product unavailable.",404);
             if(await db.Wishlists.CountAsync(x=>x.UserId==actor,ct)>=200)throw new GatewayConfigurationException("Maximum 200 wishlist products.");
-            db.Wishlists.Add(new Wishlist{UserId=actor,ProductId=productId,CreatedAt=Now});
+            db.Wishlists.Add(new Elvorysa.Domain.Shopping.Wishlist{UserId=actor,ProductId=productId,CreatedAt=Now});
         }
         else if(!add&&row is not null)db.Wishlists.Remove(row);
         await db.SaveChangesAsync(ct);var result=await Wishlist(actor,ct);await tx.CommitAsync(ct);return result;

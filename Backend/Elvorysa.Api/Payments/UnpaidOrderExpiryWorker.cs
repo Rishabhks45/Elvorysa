@@ -16,7 +16,7 @@ public sealed class UnpaidOrderExpiryWorker(IServiceScopeFactory scopes,IConfigu
                 await using(var scope=scopes.CreateAsyncScope())
                 {
                     var db=scope.ServiceProvider.GetRequiredService<ElvorysaDbContext>();var cutoff=clock.GetUtcNow().AddMinutes(-minutes);
-                    ids=await db.Orders.AsNoTracking().Where(x=>x.OrderStatus=="Confirmed"&&x.PaymentStatus=="Pending"&&x.PlacedAt<=cutoff&&!db.Payments.Any(p=>p.OrderId==x.Id)).OrderBy(x=>x.PlacedAt).Take(50).Select(x=>x.Id).ToListAsync(ct);
+                    ids=await db.Orders.AsNoTracking().Where(x=>x.OrderNumber.StartsWith("EL-")&&x.OrderStatus=="Confirmed"&&x.PaymentStatus=="Pending"&&x.PlacedAt<=cutoff&&!db.Payments.Any(p=>p.OrderId==x.Id)).OrderBy(x=>x.PlacedAt).Take(50).Select(x=>x.Id).ToListAsync(ct);
                 }
                 foreach(var id in ids)
                 {

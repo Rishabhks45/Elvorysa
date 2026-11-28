@@ -133,7 +133,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
         var o=await db.Orders.SingleOrDefaultAsync(x=>x.Id==orderId,ct);
         // Never expire a provider order or an uncertain create intent. A late capture could still arrive.
-        if(o is null||o.OrderStatus!="Confirmed"||o.PaymentStatus!="Pending"||await db.Payments.AnyAsync(x=>x.OrderId==orderId,ct)){await tx.CommitAsync(ct);return false;}
+        if(o is null||o.OrderNumber!="EL-"+o.Id.ToString("N")||o.OrderStatus!="Confirmed"||o.PaymentStatus!="Pending"||await db.Payments.AnyAsync(x=>x.OrderId==orderId,ct)){await tx.CommitAsync(ct);return false;}
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==o.Id).ToListAsync(ct);
         foreach(var item in items)
         {
