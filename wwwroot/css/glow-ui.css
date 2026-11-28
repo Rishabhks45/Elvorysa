@@ -8,3 +8,100 @@
 
 /* Storefront preview action */
 .glow-home-preview{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;font-size:13px}.glow-home-preview svg{flex-shrink:0}.glow-home-preview:focus-visible{outline:2px solid #a64e58;outline-offset:2px}.admin-top-actions{flex-shrink:0}.glow-home-preview:hover{border-color:#a64e58;color:#a64e58}@media(max-width:760px){.compact-preview .glow-preview-label,.compact-preview svg:last-child,.admin-top-actions .demo-tag{display:none}.admin-top-actions{gap:6px}.compact-preview{min-width:42px;padding-inline:10px}.glow-admin .portal-top{flex-wrap:wrap}}
+
+/* Hide vertical scrollbar chrome while retaining native scrolling.
+   Keep table scrollbars available for wide data grids. */
+html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+html::-webkit-scrollbar {
+    width: 0;
+}
+.glow-admin .admin-menu-scroll,
+.glow-admin .portal-content,
+.glow-admin .portal-mobile-links,
+.glow-admin .drawer-body {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.glow-admin .admin-menu-scroll::-webkit-scrollbar,
+.glow-admin .portal-content::-webkit-scrollbar,
+.glow-admin .portal-mobile-links::-webkit-scrollbar,
+.glow-admin .drawer-body::-webkit-scrollbar {
+    width: 0;
+}
+/* The admin workspace occupies the available viewport, not the document height. */
+html:has(.glow-admin) {
+    overflow: hidden;
+}
+body:has(.glow-admin) {
+    margin: 0;
+    overflow: hidden;
+}
+.glow-admin {
+    box-sizing: border-box;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+.glow-admin .portal-sidebar {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+.glow-admin .portal-sidebar > .logo,
+.glow-admin .portal-sidebar > .portal-role,
+.glow-admin .portal-sidebar > .portal-switch {
+    flex: 0 0 auto;
+}
+.glow-admin .portal-sidebar > .admin-menu-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+}
+.glow-admin .portal-switch {
+    margin-top: 0;
+}
+.glow-admin .portal-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    height: 100%;
+}
+.glow-admin .portal-top {
+    position: relative;
+    flex: 0 0 auto;
+}
+.glow-admin .portal-content {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    margin: 0 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+}
+.glow-admin .admin-menu-scroll:focus-visible,
+.glow-admin .portal-content:focus-visible,
+.glow-admin .portal-mobile-links:focus-visible {
+    outline: 2px solid #a64e58;
+    outline-offset: -2px;
+}
+@media(max-width:760px) {
+    .glow-admin .portal-mobile-links {
+        flex: 0 1 auto;
+        max-height: 42dvh;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+    }
+}

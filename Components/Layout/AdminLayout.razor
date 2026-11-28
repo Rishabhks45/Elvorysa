@@ -13,7 +13,7 @@ else
         <aside class="portal-sidebar" aria-label="Admin navigation">
             <a class="logo" href="/admin/dashboard">@(Collapsed?"g.":"glow.")</a>
             @if(!Collapsed){<div class="portal-role">@Shop.Role <span>DEMO</span></div>}
-            <nav>
+            <nav class="admin-menu-scroll" aria-label="Management modules" tabindex="0">
                 <NavLink href="/admin/dashboard" Match="NavLinkMatch.All" title="Dashboard"><Icon Name="dashboard" Size="19" />@if(!Collapsed){<span>Dashboard</span>}</NavLink>
                 @foreach(var group in Groups)
                 {
@@ -30,8 +30,8 @@ else
             </header>
             @if(Notifications){<div class="admin-popover panel-box"><strong>Notifications</strong><p class="muted">Demo: 3 products have low stock.</p><a href="/admin/low-stock">View low stock</a></div>}
             @if(ProfileOpen){<div class="admin-popover panel-box"><strong>@Shop.Name</strong><p>@Shop.Email</p><button class="text-link" @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></div>}
-            @if(MobileOpen){<nav class="portal-mobile-links"><a href="/admin/dashboard"><Icon Name="dashboard" Size="17" /> Dashboard</a>@foreach(var s in PortalData.Admin.Where(s=>DemoAccess.CanAccess(Shop.Role,s.Key))){<a href="@("/admin/"+s.Key)"><Icon Name="@MenuIcon(s.Key)" Size="17" /> @s.Label</a>}<button @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></nav>}
-            <main class="portal-content">
+            @if(MobileOpen){<nav class="portal-mobile-links" aria-label="Mobile management navigation" tabindex="0"><a href="/admin/dashboard"><Icon Name="dashboard" Size="17" /> Dashboard</a>@foreach(var s in PortalData.Admin.Where(s=>DemoAccess.CanAccess(Shop.Role,s.Key))){<a href="@("/admin/"+s.Key)"><Icon Name="@MenuIcon(s.Key)" Size="17" /> @s.Label</a>}<button @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></nav>}
+            <main class="portal-content" tabindex="0" aria-label="Management content">
                 @if(DemoAccess.CanAccess(Shop.Role,Section)){@Body}
                 else{<div class="empty-state"><h1>Access restricted</h1><p>Your demo role cannot access this module.</p><a href="/admin/dashboard" class="black-btn">Dashboard</a></div>}
             </main>
