@@ -6,9 +6,9 @@
     @if(!string.IsNullOrWhiteSpace(Label)){<label for="@ButtonId">@Label @if(Required){<span class="glow-required">*</span>}</label>}
     <div class="glow-select-trigger">
         <button id="@ButtonId" type="button" class="glow-select-button" aria-haspopup="listbox" aria-expanded="@Open.ToString().ToLowerInvariant()" aria-label="@(Label ?? Placeholder)" disabled="@(Disabled || ReadOnly || Loading)" @onclick="Toggle" @ref="Trigger">
-            <span>@(HasSelection ? SelectedText : Placeholder)</span><span aria-hidden="true">⌄</span>
+            <span>@(HasSelection ? SelectedText : Placeholder)</span><Icon Name="@(Open ? "up" : "down")" Size="17" />
         </button>
-        @if(Clearable && HasSelection && !Disabled && !ReadOnly && !Loading){<button type="button" class="glow-select-clear" aria-label="Clear selection" @onclick="Clear">×</button>}
+        @if(Clearable && HasSelection && !Disabled && !ReadOnly && !Loading){<button type="button" class="glow-select-clear" aria-label="Clear selection" @onclick="Clear"><Icon Name="close" Size="15" /></button>}
     </div>
     @if(Open)
     {
@@ -21,7 +21,7 @@
                     var option=entry.item;var index=entry.index;var selected=EqualityComparer<TValue>.Default.Equals(Value,ValueSelector(option));
                     <button type="button" role="option" aria-selected="@selected.ToString().ToLowerInvariant()" class="glow-select-option @(selected?"selected":"") @(index==Highlight?"highlight":"")" @onclick="()=>Choose(option)">
                         @if(OptionTemplate is not null){@OptionTemplate(option)}else{<span>@TextSelector(option)</span>}
-                        @if(selected){<span aria-hidden="true">✓</span>}
+                        @if(selected){<Icon Name="check" Size="17" />}
                     </button>
                 }
             </div>
