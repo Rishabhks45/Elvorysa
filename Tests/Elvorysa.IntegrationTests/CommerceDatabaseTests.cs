@@ -93,6 +93,20 @@ public sealed class CommerceDatabaseTests
         var matched=await reader.ProductsAsync(new ProductSearch(CategoryId:category,Sort:"low",Filters:[option.Key]),ct);
         Assert.Equal(product,Assert.Single(matched.Items).Id);
         Assert.Empty((await reader.ProductsAsync(new ProductSearch(CategoryId:category,Filters:[attribute.ToString("D")+":n:30"]),ct)).Items);
+        // Legacy duplicate masters remain physically separate, but their storefront
+        // links must resolve the same underlying catalog without losing products.
+        var aliasCategory=new Category{Name="CI category "+suffix,Slug="ci-category-alias-"+suffix,CreatedBy=admin.Id};
+        var aliasBrand=new Brand{Name="CI brand "+suffix,Slug="ci-brand-alias-"+suffix,CreatedBy=admin.Id};
+        db.Categories.Add(aliasCategory);db.Brands.Add(aliasBrand);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        var publicCategory=Assert.Single((await reader.CategoriesAsync(ct)).Where(x=>x.Name=="CI category "+suffix));
+        var publicBrand=Assert.Single((await reader.BrandsAsync(ct)).Where(x=>x.Name=="CI brand "+suffix));
+        Assert.Contains(category,new[]{publicCategory.Id}.Concat(publicCategory.AliasIds??[]));
+        Assert.Contains(aliasCategory.Id,new[]{publicCategory.Id}.Concat(publicCategory.AliasIds??[]));
+        Assert.Contains(brand,new[]{publicBrand.Id}.Concat(publicBrand.AliasIds??[]));
+        Assert.Contains(aliasBrand.Id,new[]{publicBrand.Id}.Concat(publicBrand.AliasIds??[]));
+        var aliasMatches=await reader.ProductsAsync(new ProductSearch(CategoryId:aliasCategory.Id,BrandId:aliasBrand.Id,Filters:[option.Key]),ct);
+        Assert.Equal(product,Assert.Single(aliasMatches.Items).Id);
+        Assert.Equal(100m,(await reader.FiltersAsync(aliasCategory.Id,ct)).MaxPrice);
         var stock=new InventoryService(db,clock);var creds=new TestCredentials();var gateway=new TestGateway();
         var options=Options.Create(new RazorpayCheckoutOptions{Enabled=true,Mode="Test"});
         var checkout=new CheckoutService(db,stock,creds,options,clock);
