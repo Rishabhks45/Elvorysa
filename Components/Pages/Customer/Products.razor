@@ -1,0 +1,12 @@
+@page "/shop"
+@inherits GlowBeauty.Components.PageLogic.StorePageBase
+
+<PageTitle>@Heading | GLOW</PageTitle>
+<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count"/>
+<main class="shell inner-page">
+    <div class="breadcrumb"><a href="/">Home</a> / @Heading</div>
+    @if(Message!=""){<div class="notice" role="status">@Message <button @onclick='()=>Message=""'>×</button></div>}
+    
+        <div class="page-heading"><div><p class="eyebrow">THE BEAUTY EDIT</p><h1>@Heading</h1><p>@Items.Count() products to discover</p></div><a href="/shop" class="outline-btn">Explore all beauty</a></div>
+        <div class="catalog-layout"><aside class="filter-panel"><h3>Filters</h3><label>Category<select @bind="FilterCategory"><option value="">All categories</option>@foreach(var c in Catalog.Categories){<option>@c.Name</option>}</select></label><label>Brand<select @bind="FilterBrand"><option value="">All brands</option>@foreach(var b in Catalog.Products.Select(x=>x.Brand).Distinct()){<option>@b</option>}</select></label><label>Maximum price ₹@MaxPrice<input type="range" min="199" max="2000" step="50" @bind="MaxPrice" @bind:event="oninput"/></label><button class="outline-btn" @onclick="Reset">Clear filters</button></aside><div><div class="catalog-toolbar"><span>@Items.Count() results</span><label>Sort by <select @bind="Sort"><option value="featured">Featured</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="rating">Top rated</option></select></label></div>@if(!Items.Any()){<div class="empty-state"><Icon Name="search" Size="48"/><h2>No products found</h2><a class="black-btn" href="/shop">Continue shopping</a></div>}else{<div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var p in Items){<ProductCard @key="p.Id" Item="p" IsWished="@Shop.Wishes.Contains(p.Id)" Wish="Wish" Add="Add" View="View"/>}</div>}</div></div>
+    </main><StoreFooter/>

@@ -1,0 +1,8 @@
+@page "/privacy"
+@inherits GlowBeauty.Components.PageLogic.AccountPageBase
+
+<PageTitle>@Title | GLOW</PageTitle>
+<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count"/>
+<main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / @Title</div>
+@if(Notice!=""){<div class="notice" role="status">@Notice <button @onclick='()=>Notice=""'>×</button></div>}
+<div class="panel-box prose-page"><p class="eyebrow">ABOUT GLOW</p><h1>@Title</h1><p>@(Page=="about"?"GLOW is a beauty marketplace concept bringing skincare, makeup, haircare and fragrance together in one shopping experience.":"This is a placeholder policy screen for the UI prototype. Final legal and operational policies must be supplied by the business before launch.")</p><a class="outline-btn" href="/help">Contact support</a></div></main><StoreFooter/>

@@ -42,3 +42,8 @@ Vendor/admin tables have searching, status filters and local edit drawers. Add/r
 ## Verification status
 
 The project was statically inspected and packaged. No .NET SDK is installed in the authoring environment, so build and runtime tests were not executed. Tailwind stylesheet inherited from the original project; new layout CSS is bundled. Validate locally before relying on the application.
+
+
+## Dedicated Razor pages
+
+The UI is organized under `Components/Pages/Customer` (25 pages), `Components/Pages/Vendor` (8 pages), and `Components/Pages/Admin` (15 pages). Shared UI state and page behavior are in `Components/PageLogic`. Existing routes are retained for the listed screens; `/category/{CategoryName}` is also available. The project is a UI prototype only, with in-memory demo data.
