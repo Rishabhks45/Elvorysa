@@ -3,6 +3,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddScoped<GlowBeauty.Models.ShopState>();
 builder.Services.AddScoped<GlowBeauty.Models.PortalState>();
+builder.Services.AddScoped<GlowBeauty.Models.CatalogManagement>();
 var app = builder.Build();
 app.UseStaticFiles();
 app.UseAntiforgery();
