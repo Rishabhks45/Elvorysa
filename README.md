@@ -23,10 +23,11 @@ Set your actual local PostgreSQL password using user secrets. Do not commit cred
 ```powershell
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres;Password=YOUR_LOCAL_PASSWORD" --project Backend/Elvorysa.Api
 ```
-The first EF model covers six catalogue tables only. No migrations have been generated or applied. Do not apply a migration to an existing database without reviewing it.
+The EF model now covers 63 business tables. The initial PostgreSQL migration and frozen snapshot are committed but not executed. Review the SQL and verify model differences on a disposable database; do not apply to an existing schema without reconciliation. See [database guide](docs/DATABASE.md).
 ```powershell
 dotnet tool install --global dotnet-ef --version 10.0.0
-dotnet ef migrations add InitialCatalog --project Backend/Elvorysa.Persistence --startup-project Backend/Elvorysa.Api
+dotnet ef migrations has-pending-model-changes --project Backend/Elvorysa.Persistence --startup-project Backend/Elvorysa.Api
+# Review migration script before applying
 dotnet ef database update --project Backend/Elvorysa.Persistence --startup-project Backend/Elvorysa.Api
 ```
 The API health endpoint does not check database connectivity. Catalog endpoints require migrated tables and data.
