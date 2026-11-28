@@ -1,6 +1,6 @@
 # ELVORYSA database foundation
 
-PostgreSQL database: `elvorysa_db`. EF Core 10, UUID client-generated PKs, snake_case, UTC timestamptz, INR numeric(18,2), measurement and rates numeric(18,4), JSONB for selected flexible or snapshot data. All 63 business tables are mapped. Four read-only reporting views are created by the initial migration; EF migration history is additional infrastructure. No vendor tables, batches or warehouses.
+PostgreSQL database: `elvorysa_db`. EF Core 10, UUID client-generated PKs, snake_case, UTC timestamptz, INR numeric(18,2), measurement and rates numeric(18,4), JSONB for selected flexible or snapshot data. The original 63 business tables and the separate payment_gateway_configurations table are mapped (64 business tables total). Four read-only reporting views are created by the initial migration; EF migration history is additional infrastructure. No vendor tables, batches or warehouses.
 
 ## Table inventory
 
@@ -69,6 +69,7 @@ PostgreSQL database: `elvorysa_db`. EF Core 10, UUID client-generated PKs, snake
 | Settings | `shipping_methods` | ShippingMethod | 2 |
 | Settings | `notification_templates` | NotificationTemplate | 2 |
 | Settings | `notifications` | Notification | 1 |
+| Settings | `payment_gateway_configurations` | PaymentGatewayConfiguration | 1 |
 
 ## Setup on a new empty development database
 
@@ -99,6 +100,8 @@ dotnet ef database update --project Backend/Elvorysa.Persistence --startup-proje
 ## Validation checklist
 
 1. Restore/build/test Core solution; inspect EF model and verify no unexpected model differences. Tests added but not executed in the authoring environment.
-2. Create a disposable empty PostgreSQL database and override the connection string; apply migration, confirm 63 business tables and four views, inspect constraints, seed rows, run catalog GET endpoints (empty lists initially).
+2. Create a disposable empty PostgreSQL database and override the connection string; apply migration, confirm 64 business tables and four views after both migrations, inspect constraints, seed rows, run catalog GET endpoints (empty lists initially).
 3. Validate invalid FK, duplicate email/SKU, negative stock, reserve > quantity, invalid review rating, duplicate idempotency keys, mismatched attribute value and variant image ownership against PostgreSQL.
 4. Test rollback and re-apply ONLY on a disposable database. Down destroys schema and data; never run it on production without a reviewed recovery plan.
+
+The second migration 20261129000100_AddPaymentGatewayConfigurations stores separate encrypted Razorpay Test/Live settings. See [Razorpay configuration](RAZORPAY_CONFIGURATION.md). Initial migration remains unchanged.
