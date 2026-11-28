@@ -3,11 +3,17 @@
 @inject UiSession Session
 @inject NavigationManager Nav
 @implements IDisposable
-<header class="site-header">
-<div class="shell top-links flex justify-end gap-4 text-xs"><a href="/help">Help Centre</a>@if(Session.User is not null&&!Session.Staff){<a href="/account/orders">My orders</a>}</div>
-<div class="shell main-header"><a class="logo" href="/">elvorysa<span>.</span></a><a class="welcome" href="@(Session.User is null?"/login":"/account")">Welcome @(Session.User?.FirstName??"")<br/>@(Session.User is null?"Login / Sign Up":"My account")</a><div class="primary-links"><a href="/brands">Brands</a></div>
-<form class="search-wrap" @onsubmit="Search" @onsubmit:preventDefault><div class="search-bar flex items-center gap-3"><Icon Name="search"/><input placeholder="Search beauty essentials" aria-label="Search" @bind="Query"/><button type="submit" aria-label="Search"><Icon Name="chevron"/></button></div></form><a class="icon-btn" href="/wishlist" aria-label="Wishlist"><Icon Name="heart"/></a><a class="icon-btn" href="/cart" aria-label="Bag"><Icon Name="bag"/></a><a class="icon-btn account-icon" href="/account" aria-label="Account"><Icon Name="user"/></a></div>
-<div class="nav-border"><nav class="shell category-nav store-nav"><a href="/shop">All beauty</a>@foreach(var c in Categories.Where(x=>x.ParentId is null)){<a href="@("/shop?categoryId="+c.Id)">@c.Name</a>}</nav></div>
+<header class="site-header elv-store-header">
+<div class="elv-utility"><div class="shell elv-utility-inner"><span>Discover your beauty</span><div><a href="/help">Help Centre</a>@if(Session.User is not null&&!Session.Staff){<a href="/account/orders">My orders</a>}</div></div></div>
+<div class="shell elv-main-header">
+<a class="logo elv-brand" href="/" aria-label="ELVORYSA home">elvorysa<span>.</span></a>
+<form class="elv-search" @onsubmit="Search" @onsubmit:preventDefault><Icon Name="search" Size="19"/><input placeholder="Search products, brands and beauty essentials" aria-label="Search" @bind="Query"/><button type="submit" aria-label="Submit search"><Icon Name="chevron" Size="18"/></button></form>
+<div class="elv-header-actions">
+<a class="elv-header-action" href="@(Session.User is null?"/login":"/account")"><Icon Name="user" Size="22"/><span>@(Session.User is null?"Account":Session.User.FirstName)</span></a>
+<a class="elv-header-action" href="/wishlist" aria-label="Wishlist"><Icon Name="heart" Size="22"/><span>Wishlist</span></a>
+<a class="elv-header-action" href="/cart" aria-label="Shopping bag"><Icon Name="bag" Size="22"/><span>Bag</span></a>
+</div></div>
+<div class="nav-border"><nav class="shell elv-category-nav" aria-label="Shop categories"><NavLink href="/shop" Match="NavLinkMatch.All">All beauty</NavLink><NavLink href="/brands">Brands</NavLink>@foreach(var c in Categories.Where(x=>x.ParentId is null)){<a href="@("/shop?categoryId="+c.Id)">@c.Name</a>}</nav></div>
 </header>
 @code {
 private CategoryDto[] Categories=[];private string Query="";
