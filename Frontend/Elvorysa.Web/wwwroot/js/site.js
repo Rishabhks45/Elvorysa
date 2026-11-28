@@ -167,3 +167,5 @@ window.elvorysaUploadAvatar = async function(input) {
     if(e.key==='Escape'){const d=document.activeElement?.closest?.(selector+'[open]');closeOthers(null);if(d){d.querySelector('summary')?.focus();e.preventDefault();}}
   });
 })();
+
+window.elvorysaProductPreview=(dialog,open)=>{if(!dialog)return;if(open&&!dialog.open)dialog.showModal();else if(!open&&dialog.open)dialog.close();};
