@@ -234,18 +234,34 @@ public sealed class AuthService(ElvorysaDbContext db, IPasswordService passwords
         await tx.CommitAsync(ct);
     }
 
+    public async Task RevokeUserSessionsAsync(Guid actorId, Guid targetUserId, string? ip, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var target = await LockUserAsync(targetUserId, ct);
+        if (target is null) return;
+        var now = Now;
+        await RevokeAllAsync(targetUserId, now, ip, ct);
+        db.UserActivityLogs.Add(new UserActivityLog
+        {
+            UserId = actorId, EntityId = targetUserId, EntityName = "User",
+            Action = "AdminRevokedUserSessions", IpAddress = ip, CreatedAt = now
+        });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
     public async Task<UserProfileDto?> GetProfileAsync(Guid userId, CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, ct);
         return Enabled(user) && user is not null ? Profile(user) : null;
     }
 
-    public async Task<bool> ValidateSessionAsync(Guid userId, Guid sessionId, string role, CancellationToken ct)
+    public async Task<bool> ValidateSessionAsync(Guid userId, Guid sessionId, string role, bool emailVerified, CancellationToken ct)
     {
         if (!Enum.TryParse<Role>(role, false, out var parsed) || parsed.ToString() != role) return false;
         var now = Now;
         return await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && !u.IsDeleted && !u.TwoFactorEnabled
-            && u.Role == parsed && (u.LockoutEnd == null || u.LockoutEnd <= now)
+            && u.Role == parsed && u.EmailVerified == emailVerified && (u.LockoutEnd == null || u.LockoutEnd <= now)
             && db.RefreshTokens.Any(t => t.Id == sessionId && t.UserId == u.Id && t.RevokedAt == null && t.ExpiresAt > now), ct);
     }
 }

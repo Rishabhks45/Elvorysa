@@ -60,10 +60,11 @@ public static class AuthSetup
                         var principal = context.Principal;
                         if (!Guid.TryParse(principal?.FindFirst("sub")?.Value, out var uid) ||
                             !Guid.TryParse(principal?.FindFirst("sid")?.Value, out var sid) ||
-                            principal?.FindFirst("role")?.Value is not { } role)
+                            principal?.FindFirst("role")?.Value is not { } role ||
+                            !bool.TryParse(principal.FindFirst("email_verified")?.Value, out var verified))
                         { context.Fail("Invalid session."); return; }
                         var auth = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
-                        if (!await auth.ValidateSessionAsync(uid, sid, role, context.HttpContext.RequestAborted))
+                        if (!await auth.ValidateSessionAsync(uid, sid, role, verified, context.HttpContext.RequestAborted))
                             context.Fail("Invalid session.");
                     }
                 };

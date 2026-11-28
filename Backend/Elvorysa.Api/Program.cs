@@ -6,7 +6,8 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
-var builder=WebApplication.CreateBuilder(args);
+var bootstrap = args.Contains("--bootstrap-admin", StringComparer.Ordinal);
+var builder=WebApplication.CreateBuilder(args.Where(x => x != "--bootstrap-admin").ToArray());
 builder.Host.UseSerilog((context,services,log)=>log.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
 builder.Services.AddProblemDetails();
 builder.Services.AddElvorysaAuth(builder.Configuration);
@@ -18,7 +19,7 @@ builder.Services.AddMediatR(x=>x.RegisterServicesFromAssemblyContaining<ListProd
 var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
 builder.Services.AddCors(options=>options.AddPolicy("Web",policy=>policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
 var app=builder.Build();
-if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
+if (bootstrap)
 {
     await AdminBootstrap.RunAsync(app.Services, app.Configuration);
     return;
@@ -29,8 +30,18 @@ app.UseRouting();
 app.UseCors("Web");
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api/v1/auth"))
+    var isAuth = context.Request.Path.StartsWithSegments("/api/v1/auth") ||
+        context.Request.Path.StartsWithSegments("/api/v1/admin/auth");
+    if (isAuth || context.Request.Headers.ContainsKey("Authorization"))
+    {
         context.Response.Headers.CacheControl = "no-store";
+        if (!app.Environment.IsDevelopment() && !context.Request.IsHttps)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new MessageResponse("HTTPS is required."));
+            return;
+        }
+    }
     await next(context);
 });
 app.UseRateLimiter();

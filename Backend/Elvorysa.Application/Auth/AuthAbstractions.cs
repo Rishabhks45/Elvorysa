@@ -35,6 +35,7 @@ public interface IAuthService
     Task<AuthResult> ResetAsync(ResetPasswordRequest request, CancellationToken ct);
     Task LogoutAsync(Guid userId, Guid sessionId, string? ip, CancellationToken ct);
     Task LogoutAllAsync(Guid userId, string? ip, CancellationToken ct);
+    Task RevokeUserSessionsAsync(Guid actorId, Guid targetUserId, string? ip, CancellationToken ct);
     Task<UserProfileDto?> GetProfileAsync(Guid userId, CancellationToken ct);
-    Task<bool> ValidateSessionAsync(Guid userId, Guid sessionId, string role, CancellationToken ct);
+    Task<bool> ValidateSessionAsync(Guid userId, Guid sessionId, string role, bool emailVerified, CancellationToken ct);
 }

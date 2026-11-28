@@ -1,6 +1,6 @@
 # ELVORYSA — architecture foundation
 
-.NET 10 modular monolith, separate ASP.NET Core API, PostgreSQL, Blazor Web App (Interactive Auto with default prerendering), MAUI Blazor Hybrid foundation. Admin and Customer remain in one web application. Existing 69 routed Razor page files and assets are migrated as a demo; their internal GlowBeauty namespace and many GLOW UI labels remain for compatibility. No real authentication, shared backend state, or production checkout yet.
+.NET 10 modular monolith, separate ASP.NET Core API, PostgreSQL, Blazor Web App (Interactive Auto with default prerendering), MAUI Blazor Hybrid foundation. Admin and Customer remain in one web application. Existing 69 routed Razor page files and assets are migrated as a demo; their internal GlowBeauty namespace and many GLOW UI labels remain for compatibility. Backend JWT authentication source is implemented; the migrated UI still uses demo authentication/data and no production checkout.
 
 ## Run on Windows (without MAUI workloads)
 ```powershell
@@ -8,6 +8,8 @@ dotnet restore Elvorysa.Core.slnx
 dotnet build Elvorysa.Core.slnx
 dotnet test Elvorysa.Core.slnx --no-build
 ```
+Set the JWT signing key before starting the API; see [authentication setup](docs/AUTHENTICATION.md).
+
 In two terminals:
 ```powershell
 dotnet run --project Backend/Elvorysa.Api
@@ -33,7 +35,7 @@ dotnet ef database update --project Backend/Elvorysa.Persistence --startup-proje
 The API health endpoint does not check database connectivity. Catalog endpoints require migrated tables and data.
 
 ## Frontend
-Both Web hosts register the same demo services and API client. Interactive Auto chooses server or WebAssembly for a rendering session; it does not live-migrate state. API status uses PersistentState for public response data only. Existing catalogue, cart, admin records and demo identity are still scoped to the current runtime. Do not put secrets or production authorization in Web.Client. Production API authorization and DTO-based data integration are pending.
+Both Web hosts register the same demo services and API client. Interactive Auto chooses server or WebAssembly for a rendering session; it does not live-migrate state. API status uses PersistentState for public response data only. Existing catalogue, cart, admin records and demo identity are still scoped to the current runtime. Do not put secrets or production authorization in Web.Client. Backend JWT policies exist; browser/mobile secure token storage, UI authentication and DTO-based data integration are pending.
 Demo staff: admin@glowbeauty.com / Admin@123; backoffice@glowbeauty.com / Backoffice@123. Fictional demo details only.
 Tailwind: run npm install and npm run css:watch from Frontend/Elvorysa.Web. Update API base URL in both Web/appsettings.json and Web.Client/wwwroot/appsettings.json when deploying; configure CORS for actual origin.
 

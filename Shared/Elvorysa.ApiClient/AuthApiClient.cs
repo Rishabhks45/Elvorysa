@@ -27,6 +27,13 @@ public sealed class AuthApiClient(HttpClient http)
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
     }
+    public async Task RevokeUserSessionsAsync(Guid userId, string accessToken, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/admin/auth/users/{userId:D}/revoke-sessions");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+    }
     private async Task<TResponse> PostAsync<TRequest, TResponse>(string path, TRequest value, CancellationToken ct)
     {
         using var response = await http.PostAsJsonAsync("api/v1/auth/" + path, value, ct);

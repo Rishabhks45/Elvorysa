@@ -69,6 +69,18 @@ public static class AuthEndpoints
             await sender.Send(new LogoutCommand(UserId(principal), SessionId(principal), Ip(context), true), ct);
             return Results.NoContent();
         }).RequireAuthorization();
+        var staff = api.MapGroup("/admin/auth").WithTags("Staff authentication").RequireAuthorization(AuthPolicies.StaffOnly);
+        staff.MapGet("/me", async (ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+        {
+            var user = await sender.Send(new GetProfileQuery(UserId(principal)), ct);
+            return user is null ? Results.Unauthorized() : Results.Ok(user);
+        });
+        staff.MapPost("/users/{userId:guid}/revoke-sessions", async (Guid userId, ClaimsPrincipal principal, HttpContext context, ISender sender, CancellationToken ct) =>
+        {
+            await sender.Send(new RevokeUserSessionsCommand(UserId(principal), userId, Ip(context)), ct);
+            return Results.NoContent();
+        }).RequireAuthorization(AuthPolicies.AdminOnly);
+
         return api;
     }
 }

@@ -21,7 +21,7 @@ public sealed class JwtTokenIssuer(IOptions<JwtSettings> options) : IAuthTokenIs
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new("sid", sessionId.ToString()),
             new("role", user.Role.ToString()),
-            new("email_verified", user.EmailVerified ? "true" : "false", ClaimValueTypes.Boolean),
+            new("email_verified", user.EmailVerified ? "true" : "false"),
             new(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
         };
         var key = new SymmetricSecurityKey(Convert.FromBase64String(_settings.SigningKey));

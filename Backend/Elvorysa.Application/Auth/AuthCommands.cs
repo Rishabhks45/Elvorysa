@@ -9,6 +9,7 @@ public sealed record RefreshCommand(RefreshTokenRequest Request, string? Ip) : I
 public sealed record ForgotPasswordCommand(ForgotPasswordRequest Request) : IRequest<AuthResult>;
 public sealed record ResetPasswordCommand(ResetPasswordRequest Request) : IRequest<AuthResult>;
 public sealed record LogoutCommand(Guid UserId, Guid SessionId, string? Ip, bool AllSessions = false) : IRequest;
+public sealed record RevokeUserSessionsCommand(Guid ActorId, Guid TargetUserId, string? Ip) : IRequest;
 public sealed record GetProfileQuery(Guid UserId) : IRequest<UserProfileDto?>;
 
 public sealed class AuthHandlers(IAuthService auth) :
@@ -18,6 +19,7 @@ public sealed class AuthHandlers(IAuthService auth) :
     IRequestHandler<ForgotPasswordCommand, AuthResult>,
     IRequestHandler<ResetPasswordCommand, AuthResult>,
     IRequestHandler<LogoutCommand>,
+    IRequestHandler<RevokeUserSessionsCommand>,
     IRequestHandler<GetProfileQuery, UserProfileDto?>
 {
     public Task<AuthResult> Handle(RegisterCommand x, CancellationToken ct) => auth.RegisterAsync(x.Request, x.Ip, ct);
@@ -26,5 +28,6 @@ public sealed class AuthHandlers(IAuthService auth) :
     public Task<AuthResult> Handle(ForgotPasswordCommand x, CancellationToken ct) => auth.ForgotAsync(x.Request, ct);
     public Task<AuthResult> Handle(ResetPasswordCommand x, CancellationToken ct) => auth.ResetAsync(x.Request, ct);
     public Task Handle(LogoutCommand x, CancellationToken ct) => x.AllSessions ? auth.LogoutAllAsync(x.UserId, x.Ip, ct) : auth.LogoutAsync(x.UserId, x.SessionId, x.Ip, ct);
+    public Task Handle(RevokeUserSessionsCommand x, CancellationToken ct) => auth.RevokeUserSessionsAsync(x.ActorId, x.TargetUserId, x.Ip, ct);
     public Task<UserProfileDto?> Handle(GetProfileQuery x, CancellationToken ct) => auth.GetProfileAsync(x.UserId, ct);
 }
