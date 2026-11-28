@@ -1,0 +1,8 @@
+@inject ShopState Shop
+@inject NavigationManager Nav
+@if(Shop.RecentProducts.Any())
+{
+    <section class="section"><div class="section-head"><h2>Recently viewed</h2><button type="button" class="text-link" @onclick="Clear">Clear history</button></div>
+    <div class="recent-grid">@foreach(var p in Shop.RecentProducts.Take(6)){<a href="@($"/product/{p.Id}")" class="recent-product"><img src="@p.ImageUrl" alt="" loading="lazy" /><strong>@p.Name</strong><span>₹@p.Price</span></a>}</div></section>
+}
+@code { private void Clear()=>Shop.RecentlyViewed.Clear(); }
