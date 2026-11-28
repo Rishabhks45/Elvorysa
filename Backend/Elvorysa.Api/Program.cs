@@ -45,6 +45,7 @@ builder.Services.AddScoped<IRazorpayPayments>(sp=>sp.GetRequiredService<Razorpay
 builder.Services.AddScoped<IRazorpayRefunds>(sp=>sp.GetRequiredService<RazorpayPayments>());
 builder.Services.AddHostedService<Elvorysa.Api.Payments.RazorpayReconciliationWorker>();
 builder.Services.AddScoped<ICheckoutService,CheckoutService>();
+builder.Services.AddScoped<IStoreConfiguration,StoreConfiguration>();
 builder.Services.AddScoped<IInventoryManagement>(sp => sp.GetRequiredService<InventoryService>());
 builder.Services.AddScoped<IOrderStockService>(sp => sp.GetRequiredService<InventoryService>());
 builder.Services.AddScoped<IValidator<InventorySearch>,InventorySearchValidator>();

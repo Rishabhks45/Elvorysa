@@ -1,0 +1,24 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+<div class="page-heading"><div><h1>@(Tax?"Tax rates":"Shipping methods")</h1><p>Configure actual business-approved values before enabling checkout.</p></div><button class="black-btn" disabled="@Busy" @onclick="New">Add</button></div>
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+<section class="panel-box"><div class="table-wrap"><table><thead><tr><th>Name</th><th>@(Tax?"Rate (%)":"Charge (INR)")</th><th>Status</th><th>Action</th></tr></thead><tbody>
+@if(Tax){@foreach(var x in Taxes){<tr><td>@x.Name</td><td>@x.Rate</td><td>@(x.IsActive?"Active":"Inactive")</td><td><button class="outline-btn" @onclick="()=>EditTax(x)">Edit</button></td></tr>}}
+else{@foreach(var x in Shipping){<tr><td>@x.Name</td><td>@x.Charge.ToString("N2")</td><td>@(x.IsActive?"Active":"Inactive")</td><td><button class="outline-btn" @onclick="()=>EditShipping(x)">Edit</button></td></tr>}}
+</tbody></table></div>@if(!Busy&&(Tax?Taxes.Length==0:Shipping.Length==0)){<p>No configured records.</p>}</section>
+@if(Editing){<div class="overlay" @onclick="Close"></div><aside class="drawer portal-drawer"><div class="drawer-header"><h2>@(Id.HasValue?"Edit":"Add")</h2><button class="icon-btn" @onclick="Close"><Icon Name="close"/></button></div><form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
+<label>Name<input required maxlength="100" @bind="Name"/></label><label>@(Tax?"Tax rate (%)":"Delivery charge (INR)")<input type="number" required min="0" step="@(Tax?"0.0001":"0.01")" @bind="Amount"/></label>
+@if(!Tax){<label>Free shipping threshold (optional)<input type="number" min="0" step="0.01" @bind="Threshold"/></label><label>Estimated days (optional)<input type="number" min="0" @bind="Days"/></label>}
+<label><input type="checkbox" @bind="Active"/> Active</label>@if(Error!=""){<p class="catalog-error">@Error</p>}<button type="submit" class="black-btn" disabled="@Busy">Save</button></form></aside>}
+@code{
+[Parameter]public bool Tax{get;set;}
+private TaxRateDto[] Taxes=[];private ShippingMethodDto[] Shipping=[];private bool Busy,Editing,Active=true;private Guid? Id;private decimal Amount;private decimal? Threshold;private int? Days;private string Name="",Error="";
+private string Path=>"admin/store-configuration/"+(Tax?"tax-rates":"shipping-methods");
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}
+private async Task Load(){Busy=true;Error="";try{if(Tax)Taxes=await Api.Get<TaxRateDto[]>(Path);else Shipping=await Api.Get<ShippingMethodDto[]>(Path);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load settings.";}finally{Busy=false;}}
+private void New(){Id=null;Name=Error="";Amount=0;Threshold=null;Days=null;Active=true;Editing=true;}
+private void EditTax(TaxRateDto x){New();Id=x.Id;Name=x.Name;Amount=x.Rate;Active=x.IsActive;}
+private void EditShipping(ShippingMethodDto x){New();Id=x.Id;Name=x.Name;Amount=x.Charge;Threshold=x.FreeShippingThreshold;Days=x.EstimatedDays;Active=x.IsActive;}
+private void Close(){if(!Busy)Editing=false;}
+private async Task Save(){if(Busy)return;Busy=true;Error="";try{var path=Path+(Id.HasValue?"/"+Id:"");var method=Id.HasValue?"PUT":"POST";if(Tax)await Api.Save<TaxRateDto>(method,path,new TaxRateInput(Name,Amount,Active));else await Api.Save<ShippingMethodDto>(method,path,new ShippingMethodInput(Name,Amount,Threshold,Days,Active));Editing=false;await Load();}catch(UiApiException e){Error=e.Message;}catch{Error="Save failed.";}finally{Busy=false;}}
+}
