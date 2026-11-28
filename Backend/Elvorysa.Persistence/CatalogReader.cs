@@ -8,15 +8,11 @@ namespace Elvorysa.Persistence;
 
 public sealed class CatalogReader(ElvorysaDbContext db) : ICatalogReader
 {
-    public async Task<IReadOnlyList<CategoryDto>> CategoriesAsync(CancellationToken ct) =>
-        await db.Categories.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ThenBy(x => x.Name).Select(x => new CategoryDto(x.Id,x.ParentId,x.Name,x.Slug,x.ImageUrl)).ToListAsync(ct);
-    public async Task<IReadOnlyList<BrandDto>> BrandsAsync(CancellationToken ct) =>
-        await db.Brands.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.Name).Select(x=>new BrandDto(x.Id,x.Name,x.Slug)).ToListAsync(ct);
-
-    private sealed record FilterScope(Guid[] CategoryIds,Dictionary<Guid,Dictionary<Guid,CategoryAttribute>> Mappings);
-    private async Task<FilterScope> Scope(Guid? categoryId,CancellationToken ct)
+    // Same normalized name at the same full category path is one storefront group.
+    // IDs and physical records remain intact; aliases are expanded in product queries.
+    private static string Normalize(string value)=>string.Join(" ",value.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+    private static Dictionary<Guid,Guid[]> Chains(Dictionary<Guid,Category> categories)
     {
-        var categories=await db.Categories.AsNoTracking().Where(x=>x.IsActive).ToDictionaryAsync(x=>x.Id,ct);
         var valid=new Dictionary<Guid,Guid[]>();
         foreach(var id in categories.Keys)
         {
@@ -24,7 +20,30 @@ public sealed class CatalogReader(ElvorysaDbContext db) : ICatalogReader
             while(current is Guid key&&categories.TryGetValue(key,out var c)&&!chain.Contains(key)){chain.Add(key);current=c.ParentId;}
             if(current is null)valid[id]=chain.ToArray();
         }
-        var ids=valid.Where(x=>categoryId is null||x.Value.Contains(categoryId.Value)).Select(x=>x.Key).ToArray();
+        return valid;
+    }
+    private static string PathKey(Guid[] chain,Dictionary<Guid,Category> categories)=>string.Concat(chain.Reverse().Select(id=>{var name=Normalize(categories[id].Name);return name.Length+":"+name;}));
+    public async Task<IReadOnlyList<CategoryDto>> CategoriesAsync(CancellationToken ct)
+    {
+        var rows=await db.Categories.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Name).ThenBy(x=>x.Id).ToListAsync(ct);
+        var byId=rows.ToDictionary(x=>x.Id);
+        var chains=Chains(byId);
+        var groups=rows.Where(x=>chains.ContainsKey(x.Id)).GroupBy(x=>PathKey(chains[x.Id],byId)).Select(g=>g.ToArray()).ToArray();
+        var canonical=groups.SelectMany(g=>g.Select(x=>(x.Id,Canonical:g[0].Id))).ToDictionary(x=>x.Id,x=>x.Canonical);
+        return groups.Select(g=>{var c=g[0];return new CategoryDto(c.Id,c.ParentId.HasValue?canonical[c.ParentId.Value]:null,c.Name,c.Slug,g.Select(x=>x.ImageUrl).FirstOrDefault(x=>!string.IsNullOrWhiteSpace(x)),g.Skip(1).Select(x=>x.Id).ToArray());}).ToArray();
+    }
+    public async Task<IReadOnlyList<BrandDto>> BrandsAsync(CancellationToken ct)
+    {
+        var rows=await db.Brands.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.Name).ThenBy(x=>x.Id).ToListAsync(ct);
+        return rows.GroupBy(x=>Normalize(x.Name)).Select(g=>{var x=g.First();return new BrandDto(x.Id,x.Name,x.Slug,g.Select(b=>b.LogoUrl).FirstOrDefault(v=>!string.IsNullOrWhiteSpace(v)),g.Skip(1).Select(b=>b.Id).ToArray());}).ToArray();
+    }
+    private sealed record FilterScope(Guid[] CategoryIds,Dictionary<Guid,Dictionary<Guid,CategoryAttribute>> Mappings);
+    private async Task<FilterScope> Scope(Guid? categoryId,CancellationToken ct)
+    {
+        var categories=await db.Categories.AsNoTracking().Where(x=>x.IsActive).ToDictionaryAsync(x=>x.Id,ct);
+        var valid=Chains(categories);
+        var equivalent=categoryId.HasValue&&valid.TryGetValue(categoryId.Value,out var chain)?valid.Where(x=>PathKey(x.Value,categories)==PathKey(chain,categories)).Select(x=>x.Key).ToHashSet():new HashSet<Guid>();
+        var ids=valid.Where(x=>categoryId is null||x.Value.Any(equivalent.Contains)).Select(x=>x.Key).ToArray();
         var maps=await db.CategoryAttributes.AsNoTracking().ToListAsync(ct);
         var lookup=maps.ToLookup(x=>x.CategoryId);
         var effective=ids.ToDictionary(id=>id,id=>valid[id].SelectMany(c=>lookup[c]).GroupBy(x=>x.AttributeId).Select(g=>g.First()).Where(x=>x.IsFilterable).ToDictionary(x=>x.AttributeId));
@@ -74,7 +93,13 @@ public sealed class CatalogReader(ElvorysaDbContext db) : ICatalogReader
     public async Task<PageResult<ProductDto>> ProductsAsync(ProductSearch search,CancellationToken ct)
     {
         var q=ActiveProducts();
-        if(search.BrandId is Guid brand)q=q.Where(x=>x.BrandId==brand);
+        if(search.BrandId is Guid brand)
+        {
+            var brands=await db.Brands.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.Id,x.Name}).ToListAsync(ct);
+            var selected=brands.FirstOrDefault(x=>x.Id==brand);
+            var ids=selected is null?Array.Empty<Guid>():brands.Where(x=>Normalize(x.Name)==Normalize(selected.Name)).Select(x=>x.Id).ToArray();
+            q=q.Where(x=>ids.Contains(x.BrandId));
+        }
         var filters=search.Filters??[];
         FilterScope? scope=null;
         if(search.CategoryId.HasValue||filters.Count>0)
