@@ -1,0 +1,7 @@
+namespace Elvorysa.Contracts;
+public sealed record FulfillmentOrderDto(Guid Id,string OrderNumber,string OrderStatus,string PaymentStatus,decimal Total,string? Courier,string? TrackingNumber,DateTimeOffset CreatedAt);
+public sealed record FulfillmentTransitionRequest(string Status,string? Courier=null,string? TrackingNumber=null);
+public sealed record ReturnableItemDto(Guid Id,string ProductName,string Sku,int PurchasedQuantity,int ReturnableQuantity);
+public sealed record RequestReturnInput(Guid RequestId,Guid OrderId,Guid OrderItemId,int Quantity,string Reason);
+public sealed record ReturnRecordDto(Guid Id,string ReturnNumber,string OrderNumber,string ProductName,string Sku,int Quantity,string Reason,string Status,decimal RefundAmount,bool Restock,string? Condition);
+public sealed record ReturnTransitionInput(string Status,string? Condition=null);
