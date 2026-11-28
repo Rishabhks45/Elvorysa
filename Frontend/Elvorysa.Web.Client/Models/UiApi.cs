@@ -30,7 +30,9 @@ public sealed class UiApi(IJSRuntime js)
             throw new UiApiException(response.Status, message);
         }
         if (typeof(T) == typeof(bool) && string.IsNullOrWhiteSpace(response.Body)) return (T)(object)true;
-        return JsonSerializer.Deserialize<T>(response.Body, Json) ?? throw new UiApiException(502, "Invalid API response.");
+        var envelope = JsonSerializer.Deserialize<ApiResponse<T>>(response.Body, Json);
+        if (envelope is null || !envelope.Success || envelope.Data is null) throw new UiApiException(502, "Invalid API response.");
+        return envelope.Data;
     }
     public Task<T> Get<T>(string path) => Send<T>("GET", "backend/" + path);
     public Task<T> Save<T>(string method, string path, object body) => Send<T>(method, "backend/" + path, body);

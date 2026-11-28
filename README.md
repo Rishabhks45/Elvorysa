@@ -55,3 +55,5 @@ SKU quantities, idempotent manual adjustments, thresholds, low-stock listing, le
 Separate encrypted Test/Live credentials in payment_gateway_configurations. See [setup](docs/RAZORPAY_CONFIGURATION.md). Added migration and webhook inbox migration increase business table count to 65; no real keys or payment processing configured.
 
 Razorpay webhook ingestion and event history are available in source; see [webhook setup](docs/RAZORPAY_WEBHOOKS.md). Reconciliation and live checkout remain pending.
+
+Business APIs now use attribute-routed MVC controllers and a common response envelope. See [Controller API](docs/CONTROLLER_API.md).

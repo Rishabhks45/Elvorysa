@@ -19,7 +19,7 @@ public sealed class AuthApiClient(HttpClient http)
         using var request = Authorized(HttpMethod.Get, "me", accessToken);
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<UserProfileDto>(cancellationToken: ct) ?? throw new InvalidOperationException("Empty API response.");
+        return await response.ReadDataAsync<UserProfileDto>(ct);
     }
     public async Task LogoutAsync(string accessToken, bool allSessions = false, CancellationToken ct = default)
     {
@@ -38,7 +38,7 @@ public sealed class AuthApiClient(HttpClient http)
     {
         using var response = await http.PostAsJsonAsync("api/v1/auth/" + path, value, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: ct) ?? throw new InvalidOperationException("Empty API response.");
+        return await response.ReadDataAsync<TResponse>(ct);
     }
     private static HttpRequestMessage Authorized(HttpMethod method, string path, string accessToken)
     {

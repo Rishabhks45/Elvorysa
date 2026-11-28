@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Elvorysa.Contracts;
+using Elvorysa.ApiClient;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Elvorysa.Web.Security;
@@ -51,13 +52,18 @@ public static class WebSessionEndpoints
         }
         return Results.Empty;
     }
+    private static async Task<AuthResponse> ReadAuth(HttpResponseMessage response, CancellationToken ct)
+    {
+        try { return await response.ReadDataAsync<AuthResponse>(ct); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException) { throw new HttpRequestException("Invalid authentication response."); }
+    }
     private static async Task<bool> RefreshIfNeeded(WebSessions.Entry entry, HttpClient http, CancellationToken ct)
     {
         if (entry.Revoked || entry.Auth.RefreshTokenExpiresAt <= DateTimeOffset.UtcNow) return false;
         if (entry.Auth.AccessTokenExpiresAt > DateTimeOffset.UtcNow.AddSeconds(45)) return true;
         using var response = await http.PostAsJsonAsync("api/v1/auth/refresh-token", new RefreshTokenRequest(entry.Auth.RefreshToken), ct);
         if (!response.IsSuccessStatusCode) { if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest) return false; throw new HttpRequestException("Refresh unavailable."); }
-        entry.Auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: ct) ?? throw new HttpRequestException("Invalid refresh response.");
+        entry.Auth = await ReadAuth(response, ct);
         return true;
     }
     private static async Task<IResult> SignIn(HttpContext c, IHttpClientFactory factory, WebSessions sessions, string action, object input, CancellationToken ct)
@@ -66,8 +72,7 @@ public static class WebSessionEndpoints
         using var http = Backend(factory);
         using var response = await http.PostAsJsonAsync("api/v1/auth/" + action, input, ct);
         if (!response.IsSuccessStatusCode) return await CopyResponse(response, c, ct);
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: ct);
-        if (auth is null) return Results.StatusCode(502);
+        var auth = await ReadAuth(response, ct);
         var oldId = Id(c); var old = sessions.Find(oldId);
         if (old is not null)
         {
@@ -77,7 +82,7 @@ public static class WebSessionEndpoints
         }
         var id = sessions.Add(auth);
         c.Response.Cookies.Append(Cookie, id, Options(c, auth.RefreshTokenExpiresAt));
-        return Results.Ok(auth.User);
+        return Results.Ok(ApiResponse<UserProfileDto>.Ok(auth.User));
     }
     private static async Task<IResult> Forward(HttpContext c, IHttpClientFactory factory, WebSessions sessions, string path, CancellationToken ct)
     {

@@ -88,7 +88,7 @@ public static class AuthSetup
                 context.HttpContext.Response.Headers.CacheControl = "no-store";
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
                     context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retry.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                await context.HttpContext.Response.WriteAsJsonAsync(new MessageResponse("Too many requests. Try again later."), ct);
+                await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("Too many requests. Try again later."), ct);
             };
         });
         return services;

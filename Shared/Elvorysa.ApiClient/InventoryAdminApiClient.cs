@@ -41,6 +41,6 @@ public sealed class InventoryAdminApiClient(HttpClient http)
         using var request = Request(method, path, token, input);
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct) ?? throw new InvalidOperationException("Empty API response.");
+        return await response.ReadDataAsync<T>(ct);
     }
 }

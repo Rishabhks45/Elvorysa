@@ -1,9 +1,8 @@
 using Elvorysa.Application.Catalog;
 using Elvorysa.Api.Auth;
-using Elvorysa.Api.Catalog;
-using Elvorysa.Api.Inventory;
-using Elvorysa.Api.Payments;
 using Elvorysa.Application.Payments;
+using Elvorysa.Api.Middleware;
+using Microsoft.AspNetCore.Mvc;
 using Elvorysa.Infrastructure.Payments;
 using Elvorysa.Persistence.Payments;
 using Elvorysa.Application.Inventory;
@@ -19,6 +18,14 @@ var bootstrap = args.Contains("--bootstrap-admin", StringComparer.Ordinal);
 var builder=WebApplication.CreateBuilder(args.Where(x => x != "--bootstrap-admin").ToArray());
 builder.Host.UseSerilog((context,services,log)=>log.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
+{
+    options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(
+        ApiResponse<object>.Fail("Validation failed.", context.ModelState.Where(x => x.Value?.Errors.Count > 0)
+            .ToDictionary(x => x.Key, x => x.Value!.Errors.Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid value." : e.ErrorMessage).ToArray())));
+    options.SuppressMapClientErrors = true;
+});
 builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
@@ -48,6 +55,18 @@ if (bootstrap)
     return;
 }
 app.UseExceptionHandler();
+app.UseStatusCodePages(async context =>
+{
+    var response = context.HttpContext.Response;
+    if (!context.HttpContext.Request.Path.StartsWithSegments("/api/v1")) return;
+    var message = response.StatusCode switch
+    {
+        400 => "Invalid request.", 401 => "Authentication required.", 403 => "Access denied.",
+        404 => "Resource not found.", 405 => "Method not allowed.", 413 => "Request too large.",
+        415 => "Unsupported media type.", 429 => "Too many requests.", _ => "Request failed."
+    };
+    await response.WriteAsJsonAsync(ApiResponse<object>.Fail(message));
+});
 app.UseSerilogRequestLogging();
 app.UseRouting();
 app.UseCors("Web");
@@ -61,7 +80,7 @@ app.Use(async (context, next) =>
         if (!app.Environment.IsDevelopment() && !context.Request.IsHttps)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new MessageResponse("HTTPS is required."));
+            await context.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("HTTPS is required."));
             return;
         }
     }
@@ -71,20 +90,6 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 if(app.Environment.IsDevelopment())app.MapOpenApi().AllowAnonymous();
-var api=app.MapGroup("/api/v1");
-api.MapElvorysaAuth();
-api.MapCatalogManagement();
-api.MapInventoryManagement();
-api.MapGatewayConfiguration();
-api.MapRazorpayWebhooks();
-api.MapGet("/health",()=>new ApiHealth("Healthy","Elvorysa.Api")).AllowAnonymous();
-api.MapGet("/categories",(ICatalogReader r,CancellationToken ct)=>r.CategoriesAsync(ct)).AllowAnonymous();
-api.MapGet("/brands",(ICatalogReader r,CancellationToken ct)=>r.BrandsAsync(ct)).AllowAnonymous();
-api.MapGet("/products",async (string? q,int? page,int? pageSize,Guid? brandId,Guid? categoryId,decimal? minPrice,decimal? maxPrice,IValidator<ProductSearch> validator,ISender sender,CancellationToken ct)=>{
-    var request=new ProductSearch(q,page??1,pageSize??24,brandId,categoryId,minPrice,maxPrice);
-    var result=await validator.ValidateAsync(request,ct);
-    if(!result.IsValid)return (IResult)Results.ValidationProblem(result.Errors.GroupBy(e=>e.PropertyName).ToDictionary(g=>g.Key,g=>g.Select(e=>e.ErrorMessage).ToArray()));
-    return Results.Ok(await sender.Send(new ListProductsQuery(request),ct));
-}).AllowAnonymous();
+app.MapControllers();
 app.Run();
 public partial class Program {}
