@@ -122,7 +122,9 @@ public static class WebSessionEndpoints
                     request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
                 }
             }
+            var timing=System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            c.Response.Headers["Server-Timing"]="backend;dur="+timing.Elapsed.TotalMilliseconds.ToString("F1",System.Globalization.CultureInfo.InvariantCulture);
             if (entry is not null && (response.StatusCode == HttpStatusCode.Unauthorized || isLogout))
             {
                 entry.Revoked = true; Clear(c, sessions, id);
