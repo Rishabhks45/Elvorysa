@@ -40,6 +40,13 @@ public sealed class CatalogEndpointTests(AuthTestFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
     [Fact]
+    public async Task PublicInvalidSortReturnsBadRequest()
+    {
+        using var client=factory.CreateClient();
+        using var response=await client.GetAsync("/api/v1/products?sort=unknown");
+        Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);
+    }
+    [Fact]
     public async Task PublicInvalidPriceRangeReturnsBadRequest()
     {
         using var client = factory.CreateClient();
