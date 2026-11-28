@@ -74,31 +74,93 @@ window.elvorysaOpenRazorpay = async function(session) {
   });
 };
 
+// Native modal: editing stays local until the user explicitly saves.
+function elvorysaCropAvatar(bitmap) {
+  return new Promise((resolve,reject)=>{
+    const dialog=document.createElement('dialog');
+    dialog.className='elv-avatar-crop-dialog';
+    dialog.setAttribute('aria-label','Crop profile photo');
+    dialog.innerHTML=`<div class="elv-crop-head"><div><h2>Crop profile photo</h2><p>Move and zoom the image to fit the circle.</p></div><button type="button" class="elv-crop-close" aria-label="Cancel crop">×</button></div>
+      <div class="elv-crop-grid"><div class="elv-crop-stage"><canvas width="384" height="384" tabindex="0" aria-label="Drag photo or use arrow keys to reposition"></canvas></div><div class="elv-crop-side"><span>Profile preview</span><canvas class="elv-crop-preview" width="112" height="112" aria-hidden="true"></canvas><small>The circular area will be visible on your profile.</small></div></div>
+      <label class="elv-crop-zoom">Zoom <output>100%</output><input aria-label="Zoom photo" type="range" min="1" max="4" step=".01" value="1"></label>
+      <div class="elv-crop-foot"><button type="button" class="outline-btn elv-crop-reset">Reset</button><div><button type="button" class="outline-btn elv-crop-cancel">Cancel</button><button type="button" class="black-btn elv-crop-save">Crop &amp; save</button></div></div>`;
+    document.body.appendChild(dialog);
+    const canvas=dialog.querySelector('.elv-crop-stage canvas');
+    const ctx=canvas.getContext('2d',{alpha:false});
+    const preview=dialog.querySelector('.elv-crop-preview');
+    const pctx=preview.getContext('2d',{alpha:false});
+    const slider=dialog.querySelector('input');
+    const output=dialog.querySelector('output');
+    const save=dialog.querySelector('.elv-crop-save');
+    let zoom=1,cx=bitmap.width/2,cy=bitmap.height/2,drag=null,saving=false,settled=false;
+    const cropSide=()=>Math.min(bitmap.width,bitmap.height)/zoom;
+    const clamp=()=>{const half=cropSide()/2;cx=Math.max(half,Math.min(bitmap.width-half,cx));cy=Math.max(half,Math.min(bitmap.height-half,cy));};
+    const draw=()=>{
+      clamp();const side=cropSide();
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,384,384);
+      ctx.drawImage(bitmap,cx-side/2,cy-side/2,side,side,0,0,384,384);
+      pctx.drawImage(canvas,0,0,112,112);
+      output.textContent=Math.round(zoom*100)+'%';
+    };
+    const finish=(value,error)=>{if(settled)return;settled=true;dialog.close();dialog.remove();if(error)reject(error);else resolve(value);};
+    slider.addEventListener('input',()=>{zoom=Number(slider.value);draw();});
+    canvas.addEventListener('pointerdown',e=>{if(saving||drag!==null)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const scale=cropSide()/canvas.getBoundingClientRect().width;cx-=(e.clientX-drag.x)*scale;cy-=(e.clientY-drag.y)*scale;drag.x=e.clientX;drag.y=e.clientY;draw();});
+    const endDrag=e=>{if(drag?.id===e.pointerId)drag=null;};
+    canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('lostpointercapture',endDrag);
+    canvas.addEventListener('keydown',e=>{const delta=cropSide()/30;const moves={ArrowLeft:[delta,0],ArrowRight:[-delta,0],ArrowUp:[0,delta],ArrowDown:[0,-delta]};if(!moves[e.key])return;e.preventDefault();cx+=moves[e.key][0];cy+=moves[e.key][1];draw();});
+    dialog.querySelector('.elv-crop-reset').onclick=()=>{zoom=1;slider.value='1';cx=bitmap.width/2;cy=bitmap.height/2;draw();};
+    dialog.querySelector('.elv-crop-close').onclick=dialog.querySelector('.elv-crop-cancel').onclick=()=>{if(!saving)finish(null);};
+    dialog.addEventListener('cancel',e=>{e.preventDefault();if(!saving)finish(null);});
+    save.onclick=()=>{if(saving)return;saving=true;save.disabled=true;canvas.toBlob(blob=>blob?finish(blob):finish(null,new Error('Unable to crop image.')),'image/png');};
+    try{draw();dialog.showModal();slider.focus();}catch(error){finish(null,error);}
+  });
+}
 window.elvorysaUploadAvatar = async function(input) {
-  const file = input?.files?.[0];
+  const file=input?.files?.[0];
   try {
-    if (!file || file.size > 5 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(file.type))
+    if(!file||file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))
       return {status:400,body:'Choose a JPG, PNG or WebP image up to 5 MB.'};
-    const bitmap = await createImageBitmap(file);
+    const bitmap=await createImageBitmap(file);
     let blob;
     try {
-      if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 40000000)
-        return {status:400,body:'Image dimensions are too large.'};
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 384;
-      const ctx = canvas.getContext('2d', {alpha:false});
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,384,384);
-      const side = Math.min(bitmap.width,bitmap.height);
-      ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,384,384);
-      blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
-    } finally { bitmap.close(); }
-    if (!blob || blob.size > 1024 * 1024) return {status:400,body:'Unable to prepare profile photo.'};
+      if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>40000000)return {status:400,body:'Image dimensions are too large.'};
+      blob=await elvorysaCropAvatar(bitmap);
+    } finally {bitmap.close();}
+    if(!blob)return {status:0,body:''};
+    if(blob.size>1024*1024)return {status:400,body:'Unable to prepare profile photo.'};
     const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
     const result=await elvorysaFetch('PUT','backend/customer/account/avatar',JSON.stringify({png:encoded}));
     if(result.status>=200&&result.status<300)return {status:result.status,body:''};
-    let message='Photo upload failed.';
-    try {message=JSON.parse(result.body).message||message;} catch {}
+    let message='Photo upload failed.';try{message=JSON.parse(result.body).message||message;}catch{}
     return {status:result.status,body:message};
-  } catch {return {status:400,body:'Unable to read this image.'};}
-  finally {if(input)input.value='';}
+  }catch{return {status:400,body:'Unable to read or crop this image.'};}
+  finally{if(input)input.value='';}
 };
+
+// Native details gives touch and keyboard support; desktop pointer hover opens the
+// same disclosure. Keep it open while moving from the trigger into its popup.
+(() => {
+  const selector='details.elv-header-disclosure';
+  const closeOthers=keep=>document.querySelectorAll(selector+'[open]').forEach(d=>{if(d!==keep)d.open=false;});
+  document.addEventListener('pointerover',e=>{
+    if(e.pointerType!=='mouse'||!matchMedia('(hover: hover)').matches)return;
+    const d=e.target.closest?.(selector);
+    if(d&&!d.contains(e.relatedTarget)){closeOthers(d);d.open=true;}
+  });
+  document.addEventListener('pointerout',e=>{
+    if(e.pointerType!=='mouse'||!matchMedia('(hover: hover)').matches)return;
+    const d=e.target.closest?.(selector);
+    if(d&&!d.contains(e.relatedTarget)&&!d.querySelector('.elv-header-popup')?.contains(document.activeElement))d.open=false;
+  });
+  document.addEventListener('click',e=>{
+    const d=e.target.closest?.(selector);
+    if(!d){closeOthers(null);return;}
+    if(e.target.closest('a')){d.open=false;return;}
+    if(e.target.closest('summary'))closeOthers(d);
+  });
+  document.addEventListener('focusin',e=>{const d=e.target.closest?.(selector);closeOthers(d||null);});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){const d=document.activeElement?.closest?.(selector+'[open]');closeOthers(null);if(d){d.querySelector('summary')?.focus();e.preventDefault();}}
+  });
+})();
