@@ -2,22 +2,22 @@
 @using System.Text.Json
 @inject UiApi Api
 <PageTitle>@Title | ELVORYSA</PageTitle>
-<div class="page-heading"><div><p class="eyebrow">CATALOG</p><h1>@Title</h1><p>Manage database-backed catalog master data.</p></div><button class="black-btn" @onclick="New" disabled="@Busy"><Icon Name="plus" Size="18"/> Add</button></div>
+<div class="page-heading"><div><p class="eyebrow">CATALOG</p><h1>@Title</h1><p>Manage database-backed catalog master data.</p></div><button class="black-btn" @onclick="New" disabled="@Busy"><Icon Name="plus" Size="18"/> Add @Singular</button></div>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice">@Message</p>}
-<section class="panel-box">
+<section class="panel-box"><div class="portal-toolbar"><div class="search-bar flex items-center gap-3"><Icon Name="search" Size="18"/><input aria-label="Search records" placeholder="Search..." @bind="Search" @bind:event="oninput"/></div><span class="muted">@Visible.Count() records</span></div>
 @if(Busy){<p>Loading…</p>}
-<div class="table-wrap"><table><thead><tr><th>Name / value</th><th>Code / mapping</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-@foreach(var row in Rows){<tr @key="row.Id"><td>@Label(row)</td><td>@Detail(row)</td><td>@(Kind=="category-attributes"?"Mapped":ReadBool(row.Data,"isActive",true)?"Active":"Inactive")</td><td><button class="icon-btn" aria-label="Edit" @onclick="()=>Edit(row)"><Icon Name="edit"/></button><button class="icon-btn" aria-label="Archive" @onclick="()=>ArchiveId=row.Id"><Icon Name="trash"/></button></td></tr>}
-</tbody></table>@if(Rows.Length==0&&!Busy){<p class="empty-state">No records yet.</p>}</div></section>
+<div class="table-wrap"><table><thead><tr>@foreach(var c in Columns){<th>@c</th>}<th>Actions</th></tr></thead><tbody>
+@foreach(var row in Visible){<tr @key="row.Id">@foreach(var cell in Cells(row)){<td>@cell</td>}<td><div class="catalog-row-actions"><button class="icon-btn" aria-label="Edit" @onclick="()=>Edit(row)"><Icon Name="edit" Size="17"/></button><button class="icon-btn catalog-delete" aria-label="Archive" @onclick="()=>ArchiveId=row.Id"><Icon Name="trash" Size="17"/></button></div></td></tr>}
+</tbody></table>@if(!Visible.Any()&&!Busy){<p class="empty-state">No matching records.</p>}</div></section>
 @if(Editing){
 <div class="overlay" @onclick="Close"></div><aside class="drawer portal-drawer" role="dialog" aria-modal="true">
-<div class="drawer-header"><h2>@(Id.HasValue?"Edit":"Add") @Title</h2><button class="icon-btn" @onclick="Close" aria-label="Close"><Icon Name="close"/></button></div>
+<div class="drawer-header"><h2>@(Id.HasValue?"Edit":"Add") @Singular</h2><button class="icon-btn" @onclick="Close" aria-label="Close"><Icon Name="close"/></button></div>
 <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
 @if(Error!=""){<p class="catalog-error">@Error</p>}
 @if(Kind is "categories" or "brands" or "attributes"){<label>Name<input required @bind="Name"/></label>}
 @if(Kind is "categories" or "brands"){<label>Slug<input required @bind="Slug"/></label><label>Description<textarea @bind="Description"/></label><label>Image / logo HTTPS URL<input @bind="Url"/></label>}
-@if(Kind=="categories"){<GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories.Where(x=>x.Id!=Id)" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Parent category" Placeholder="Root"/>}
+@if(Kind=="categories"){<GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories.Where(x=>x.Id!=Id)" TextSelector="@(x=>CategoryPath(x.Id))" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Parent category" Placeholder="Root"/>}
 @if(Kind=="brands"){<label><input type="checkbox" @bind="Featured"/> Featured</label>}
 @if(Kind=="attributes"){<label>Code<input required @bind="Code"/></label><GlowSelect TItem="CatalogAttributeType" TValue="CatalogAttributeType" Items="@(Enum.GetValues<CatalogAttributeType>())" TextSelector="@(x=>x.ToString())" ValueSelector="@(x=>x)" @bind-Value="Type" EmptyValue="@((CatalogAttributeType)(-1))" Label="Input type" Clearable="false"/><label>Unit<input @bind="Unit"/></label>}
 @if(Kind is "attribute-values" or "category-attributes"){<GlowSelect TItem="AttributeAdminDto" TValue="Guid?" Items="@Attributes" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Attribute" Label="Attribute" Required="true" ShowValidation="true"/>}
@@ -25,14 +25,22 @@
 @if(Kind=="category-attributes"){<GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Category" Required="true" ShowValidation="true"/><label><input type="checkbox" @bind="Required"/> Required</label><label><input type="checkbox" @bind="Filterable"/> Filterable</label><label><input type="checkbox" @bind="Axis"/> Variant axis</label>}
 @if(Kind is "categories" or "attribute-values" or "category-attributes"){<label>Display order<input type="number" min="0" @bind="Order"/></label>}
 @if(Kind!="category-attributes"){<label><input type="checkbox" @bind="Active"/> Active</label>}
-<button class="black-btn" type="submit" disabled="@Busy">Save</button></form></aside>}
+<button class="black-btn" type="submit" disabled="@Busy"><Icon Name="save" Size="17"/> Save @Singular</button><button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button></form></aside>}
 @if(ArchiveId.HasValue){<div class="overlay"></div><section class="catalog-confirm panel-box"><h2>Archive record?</h2><p>Referenced records cannot be archived.</p><div class="action-row"><button class="outline-btn" @onclick="()=>ArchiveId=null">Cancel</button><button class="black-btn" disabled="@Busy" @onclick="Archive">Archive</button></div></section>}
 @code{
     [Parameter] public string Kind{get;set;}="";
+    private string Singular=>Kind switch{"categories"=>"category","brands"=>"brand","attributes"=>"attribute","attribute-values"=>"value",_=>"mapping"};
     private string Path=>"admin/catalog/"+Kind;
     private string Title=>Kind switch{"attribute-values"=>"Attribute values","category-attributes"=>"Category attribute mapping",_=>CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Kind)};
     private sealed record MasterRow(Guid Id,JsonElement Data);
     private MasterRow[] Rows=[];
+    private string Search="";
+    private string[] Columns=>Kind switch{"categories"=>["Category path","Parent","Status"],"brands"=>["Brand","Slug","Status"],"attributes"=>["Name","Code","Input type","Status"],"attribute-values"=>["Attribute","Value","Order"],_=>["Category","Attribute","Required","Variant","Filterable","Order"]};
+    private IEnumerable<MasterRow> Visible=>Rows.Where(row=>Cells(row).Any(c=>c.Contains(Search,StringComparison.OrdinalIgnoreCase)));
+    private string CategoryPath(Guid? id){if(id is null)return "Root";var names=new List<string>();var visited=new HashSet<Guid>();while(id.HasValue&&visited.Add(id.Value)&&Categories.FirstOrDefault(x=>x.Id==id.Value) is {} c){names.Insert(0,c.Data.Name);id=c.Data.ParentId;}return names.Count==0?"—":string.Join(" / ",names);}
+    private static string YesNo(bool value)=>value?"Yes":"No";
+    private string[] Cells(MasterRow row){var d=row.Data;var status=ReadBool(d,"isActive",true)?"Active":"Inactive";return Kind switch{"categories"=>[CategoryPath(row.Id),CategoryPath(ReadGuid(d,"parentId")),status],"brands"=>[Label(row),Read(d,"slug"),status],"attributes"=>[Label(row),Read(d,"code"),Enum.TryParse<CatalogAttributeType>(Read(d,"inputType"),out var type)?type.ToString():Read(d,"inputType"),status],"attribute-values"=>[Detail(row),Label(row),Read(d,"displayOrder")],_=>[CategoryPath(ReadGuid(d,"categoryId")),Detail(row),YesNo(ReadBool(d,"isRequired")),YesNo(ReadBool(d,"isVariantAxis")),YesNo(ReadBool(d,"isFilterable")),Read(d,"displayOrder")]};}
+
     private CategoryAdminDto[] Categories=[];
     private AttributeAdminDto[] Attributes=[];
     private Guid? Id,ArchiveId,Category,Attribute;

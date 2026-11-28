@@ -23,7 +23,7 @@ public sealed partial class CatalogManagementService
         }
         var total = await q.CountAsync(ct);
         var rows = await q.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip((search.Page - 1) * search.PageSize).Take(search.PageSize)
-            .Select(p => new ProductAdminSummary(p.Id, p.Name, p.Slug, p.BrandId, (CatalogProductStatus)(int)p.Status, p.Variants.Count)).ToListAsync(ct);
+            .Select(p => new ProductAdminSummary(p.Id, p.Name, p.Slug, p.BrandId, (CatalogProductStatus)(int)p.Status, p.Variants.Count,p.Categories.Where(c=>c.IsPrimary).Select(c=>(Guid?)c.CategoryId).FirstOrDefault(),db.ProductImages.Where(i=>i.ProductId==p.Id&&i.ProductVariantId==null).OrderByDescending(i=>i.IsPrimary).ThenBy(i=>i.DisplayOrder).Select(i=>i.ImageUrl).FirstOrDefault(),p.Variants.Min(v=>(decimal?)v.SellingPrice),p.Variants.Max(v=>(decimal?)v.SellingPrice),p.Variants.Sum(v=>v.Inventory==null?0:v.Inventory.Quantity))).ToListAsync(ct);
         return new(rows, total, search.Page, search.PageSize);
     }
 
