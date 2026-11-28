@@ -1,0 +1,42 @@
+name: ELVORYSA commerce CI
+on:
+  push:
+    branches: [feature/elvorysa-architecture, master, main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: elvorysa_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d elvorysa_ci_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ELVORYSA_TEST_DB_CONNECTION: Host=localhost;Port=5432;Database=elvorysa_ci_test;Username=postgres;Password=ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore Elvorysa.Core.slnx
+      - run: dotnet build Elvorysa.Core.slnx --no-restore
+      - run: dotnet test Elvorysa.Core.slnx --no-build --logger "trx;LogFileName=commerce.trx"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commerce-test-results
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore

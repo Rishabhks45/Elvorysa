@@ -1,0 +1,118 @@
+using System.Security.Cryptography;
+using System.Text;
+using Elvorysa.Application.Payments;
+using Elvorysa.Contracts;
+using Elvorysa.Domain.Catalog;
+using Elvorysa.Domain.Fulfillment;
+using Elvorysa.Domain.Identity;
+using Elvorysa.Persistence;
+using Elvorysa.Persistence.Catalog;
+using Elvorysa.Persistence.Inventory;
+using Elvorysa.Persistence.Payments;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using Xunit;
+using Role=Elvorysa.Domain.Identity.UserRole;
+
+namespace Elvorysa.IntegrationTests;
+
+public sealed class CommerceDatabaseTests
+{
+    // Test-only provider double. Never sends an HTTP payment or refund request.
+    private sealed class TestCredentials:IRazorpayCredentialReader
+    {
+        public Task<RazorpayCredentials> ReadAsync(PaymentGatewayMode mode,CancellationToken ct)=>Task.FromResult(new RazorpayCredentials("rzp_test_fixture","fixture-api-secret","fixture-webhook-secret"));
+    }
+    private sealed class TestGateway:IRazorpayApi
+    {
+        private GatewayOrder? order;
+        private GatewayRefund? refund;
+        private readonly string paymentId="pay_"+Guid.NewGuid().ToString("N");
+        public bool Captured{get;set;}
+        public int OrderCreates,RefundCreates;
+        public Task<GatewayOrder> CreateOrderAsync(RazorpayCredentials keys,long amount,string receipt,CancellationToken ct)
+        {OrderCreates++;order=new("order_"+Guid.NewGuid().ToString("N"),amount,"INR",receipt,"created");return Task.FromResult(order);}
+        public Task<GatewayOrder> GetOrderAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(order! with{Status=Captured?"paid":"created"});
+        public Task<GatewayPayment> GetPaymentAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(new GatewayPayment(paymentId,order!.Id,order.Amount,"INR",Captured?"captured":"authorized",Captured,refund?.Status=="processed"?refund.Amount:0));
+        public async Task<IReadOnlyList<GatewayPayment>> GetOrderPaymentsAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>[await GetPaymentAsync(keys,paymentId,ct)];
+        public Task<GatewayRefund> CreateRefundAsync(RazorpayCredentials keys,string id,long amount,string receipt,CancellationToken ct)
+        {RefundCreates++;refund=new("rfnd_"+Guid.NewGuid().ToString("N"),paymentId,amount,"INR",receipt,"pending");return Task.FromResult(refund);}
+        public Task<GatewayRefund> GetRefundAsync(RazorpayCredentials keys,string id,string refundId,CancellationToken ct)
+        {refund=refund! with{Status="processed"};return Task.FromResult(refund);}
+    }
+    [Fact]
+    public async Task CartPaymentDispatchReturnRefundAndExpiryUseRealPostgres()
+    {
+        var connection=Environment.GetEnvironmentVariable("ELVORYSA_TEST_DB_CONNECTION");
+        if(string.IsNullOrWhiteSpace(connection))return; // Optional DB suite; CI always supplies isolated database.
+        var parsed=new NpgsqlConnectionStringBuilder(connection);
+        Assert.Equal("elvorysa_ci_test",parsed.Database);
+        await using var db=new ElvorysaDbContext(new DbContextOptionsBuilder<ElvorysaDbContext>().UseNpgsql(connection).UseSnakeCaseNamingConvention().Options);
+        await db.Database.MigrateAsync();
+        var ct=CancellationToken.None;var clock=TimeProvider.System;
+        var suffix=Guid.NewGuid().ToString("N");
+        var admin=new User{FirstName="CI",LastName="Admin",Email=$"admin-{suffix}@example.invalid",NormalizedEmail=$"ADMIN-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Admin};
+        var customer=new User{FirstName="CI",LastName="Customer",Email=$"customer-{suffix}@example.invalid",NormalizedEmail=$"CUSTOMER-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Customer};
+        db.Users.AddRange(admin,customer);await db.SaveChangesAsync(ct);
+        var config=new StoreConfiguration(db,clock);
+        var tax=await config.SaveTax(null,new TaxRateInput("CI tax "+suffix,10),admin.Id,ct);
+        var shipping=await config.SaveShipping(null,new ShippingMethodInput("CI shipping "+suffix,0,null,2),admin.Id,ct);
+        var catalog=new CatalogManagementService(db,clock);
+        var category=await catalog.SaveCategoryAsync(null,new CategoryInput("CI category "+suffix,"ci-category-"+suffix),admin.Id,ct);
+        var brand=await catalog.SaveBrandAsync(null,new BrandInput("CI brand "+suffix,"ci-brand-"+suffix),admin.Id,ct);
+        var product=await catalog.SaveProductAsync(null,new ProductInput("CI product "+suffix,"ci-product-"+suffix,brand,"Test fixture",category,[category],[],[new VariantInput(null,"CI-"+suffix,120,100,50,[],OpeningQuantity:10)],[],CatalogProductStatus.Active,TaxRateId:tax.Id),admin.Id,true,ct);
+        db.ChangeTracker.Clear();
+        var variant=await db.ProductVariants.AsNoTracking().SingleAsync(x=>x.ProductId==product,ct);
+        var stock=new InventoryService(db,clock);var creds=new TestCredentials();var gateway=new TestGateway();
+        var options=Options.Create(new RazorpayCheckoutOptions{Enabled=true,Mode="Test"});
+        var checkout=new CheckoutService(db,stock,creds,options,clock);
+        var shopping=new ShoppingService(db,clock);var fulfillment=new FulfillmentService(db,stock,clock);
+        var payments=new RazorpayPayments(db,creds,gateway,options,clock);
+        var cart=await shopping.SetItem(customer.Id,variant.Id,2,ct);Assert.Single(cart.Items);
+        Assert.Single(await shopping.SetWish(customer.Id,product,true,ct));
+        var items=new[]{new CheckoutLine(variant.Id,2)};
+        var quote=await checkout.Quote(new(items,shipping.Id),ct);Assert.Equal(220m,quote.Total);
+        var address=new CheckoutAddress("CI customer","9999999999","Test address",null,"Delhi","Delhi","110001");
+        var request=new PlaceCheckoutOrderRequest(Guid.NewGuid(),items,shipping.Id,address,quote.Total,cart.Id);
+        var order=await checkout.Place(customer.Id,request,ct);db.ChangeTracker.Clear();
+        Assert.Equal(order.OrderId,(await checkout.Place(customer.Id,request,ct)).OrderId);db.ChangeTracker.Clear();
+        Assert.Empty((await shopping.Cart(customer.Id,ct)).Items);db.ChangeTracker.Clear();
+        Assert.Equal(2,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
+        var session=await payments.CreateAsync(order.OrderId,customer.Id,ct);db.ChangeTracker.Clear();
+        Assert.Equal(session.GatewayOrderId,(await payments.CreateAsync(order.OrderId,customer.Id,ct)).GatewayOrderId);Assert.Equal(1,gateway.OrderCreates);db.ChangeTracker.Clear();
+        // Created provider intent prevents unsafe stock release.
+        Assert.False(await fulfillment.CancelUnstarted(order.OrderId,ct));db.ChangeTracker.Clear();
+        gateway.Captured=true;
+        var remote=Assert.Single(await gateway.GetOrderPaymentsAsync(await creds.ReadAsync(PaymentGatewayMode.Test,ct),session.GatewayOrderId,ct));
+        var signature=Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes("fixture-api-secret"),Encoding.UTF8.GetBytes(session.GatewayOrderId+"|"+remote.Id)));
+        Assert.Equal("Paid",(await payments.VerifyAsync(order.OrderId,customer.Id,new(session.GatewayOrderId,remote.Id,signature),ct)).Status);db.ChangeTracker.Clear();
+        var evt=new PaymentWebhookEvent{Provider="Razorpay",Mode="Test",EventId="evt-"+suffix,EventType="payment.captured",PayloadHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(suffix))),GatewayOrderId=session.GatewayOrderId,GatewayPaymentId=remote.Id,AmountMinor=22000,Currency="INR",ReceivedAt=clock.GetUtcNow(),Status="Pending"};
+        db.PaymentWebhookEvents.Add(evt);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        await payments.ReconcilePaymentEvent(evt.Id,ct);db.ChangeTracker.Clear();
+        Assert.Equal("Processed",(await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==evt.Id,ct)).Status);
+        await fulfillment.Transition(order.OrderId,admin.Id,new("Processing"),ct);db.ChangeTracker.Clear();
+        await fulfillment.Transition(order.OrderId,admin.Id,new("Packed"),ct);db.ChangeTracker.Clear();
+        await fulfillment.Transition(order.OrderId,admin.Id,new("Shipped","CI courier","CI-"+suffix),ct);db.ChangeTracker.Clear();
+        await fulfillment.Transition(order.OrderId,admin.Id,new("Delivered"),ct);db.ChangeTracker.Clear();
+        var shipped=await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct);
+        Assert.Equal(8,shipped.Quantity);Assert.Equal(0,shipped.ReservedQuantity);
+        var line=Assert.Single(await fulfillment.Returnable(customer.Id,order.OrderId,ct));
+        var rr=await fulfillment.RequestReturn(customer.Id,new(Guid.NewGuid(),order.OrderId,line.Id,1,"CI return"),ct);db.ChangeTracker.Clear();
+        await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Approved"),ct);db.ChangeTracker.Clear();
+        await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Received"),ct);db.ChangeTracker.Clear();
+        var inspected=await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Inspected","Sellable"),ct);db.ChangeTracker.Clear();
+        Assert.Equal(110m,inspected.RefundAmount);
+        Assert.Equal(9,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).Quantity);
+        var refund=await payments.Create(rr.Id,admin.Id,110m,ct);db.ChangeTracker.Clear();
+        Assert.Equal("Processing",refund.Status);Assert.NotNull(refund.GatewayRefundId);
+        var final=await payments.Recover(refund.Id,refund.GatewayRefundId!,ct);db.ChangeTracker.Clear();
+        Assert.Equal("Succeeded",final.Status);Assert.Equal(1,gateway.RefundCreates);
+        Assert.Equal("PartiallyRefunded",(await checkout.Get(customer.Id,order.OrderId,ct)).PaymentStatus);
+        var unpaid=await checkout.Place(customer.Id,new(Guid.NewGuid(),[new(variant.Id,1)],shipping.Id,address,110m),ct);db.ChangeTracker.Clear();
+        Assert.True(await fulfillment.CancelUnstarted(unpaid.OrderId,ct));db.ChangeTracker.Clear();
+        Assert.False(await fulfillment.CancelUnstarted(unpaid.OrderId,ct));
+        Assert.Equal("Cancelled",(await checkout.Get(customer.Id,unpaid.OrderId,ct)).OrderStatus);
+        Assert.Equal(0,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
+    }
+}
