@@ -1,11 +1,61 @@
 @page "/product/{Id:int}"
 @inherits GlowBeauty.Components.PageLogic.StorePageBase
-
 <PageTitle>@Heading | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count"/>
+<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count" />
 <main class="shell inner-page">
     <div class="breadcrumb"><a href="/">Home</a> / @Heading</div>
-    @if(Message!=""){if(BagMessage){<GlowBagAlert Message="@Message" OnDismiss="DismissMessage" />}else{<div class="notice" role="status">@Message <button type="button" aria-label="Dismiss message" @onclick="DismissMessage"><Icon Name="close" Size="18" /></button></div>}}
-    
-        @if(Product is {} p){<div class="detail-layout"><div class="detail-gallery"><img src="images/@(p.Image).svg" alt="@p.Name"/><div class="gallery-caption">GLOW BEAUTY · PRODUCT EDIT</div></div><div class="detail-info"><p class="eyebrow">@p.Brand</p><h1>@p.Name</h1><p>★ @p.Rating · @p.Reviews reviews</p><div class="detail-price">₹@p.Price <del>₹@p.Mrp</del> <span class="discount">@p.Discount% OFF</span></div><p>Inclusive of all taxes · Demo product</p><div class="field-row"><label>Quantity <select @bind="Qty">@for(int i=1;i<=5;i++){<option value="@i">@i</option>}</select></label></div><div class="action-row"><button class="black-btn" @onclick="()=>AddMany(p)">Add to Bag</button><button class="outline-btn" @onclick="()=>Wish(p)"><Icon Name="heart"/> @(Shop.Wishes.Contains(p.Id)?"Saved":"Wishlist")</button></div><label>Check delivery PIN <input placeholder="6-digit PIN" maxlength="6" @bind="Pin"/></label><button class="text-link" @onclick="CheckPin">Check delivery</button><details open><summary>Product details</summary><p>A curated @p.Category.ToLowerInvariant() essential from @p.Brand. Product descriptions, ingredients and claims are sample content.</p></details><details><summary>How to use & ingredients</summary><p>Refer to the manufacturer's packaging for instructions.</p></details><details><summary>Shipping & returns</summary><p>Shipping estimates and return eligibility are not connected.</p></details></div></div><section class="section"><h2>You may also like</h2><div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var item in Catalog.Products.Where(x=>x.Id!=p.Id).Take(4)){<ProductCard Item="item" IsWished="@Shop.Wishes.Contains(item.Id)" Wish="Wish" Add="Add" View="View"/>}</div></section>}else{<h1>Product not found</h1><a href="/shop">Back to shop</a>}
-    </main><StoreFooter/>
+    @if(Message!=""){if(BagMessage){<GlowBagAlert Message="@Message" OnDismiss="DismissMessage" />}else{<div class="notice" role="status">@Message <button type="button" @onclick="DismissMessage" aria-label="Dismiss"><Icon Name="close" Size="18" /></button></div>}}
+    @if(Shop.Find(Id) is {} item && Product is {} p)
+    {
+        <div class="detail-layout">
+            <div class="product-gallery"><div class="detail-gallery"><img src="@GalleryImage(item)" alt="@p.Name" /></div><div class="gallery-thumbnails">@foreach(var image in item.Images){<button type="button" class="@(SelectedImage==image?"selected":"")" aria-label="View product image" @onclick="()=>SelectedImage=image"><img src="@image" alt="" /></button>}</div></div>
+            <div class="detail-info">
+                <p class="eyebrow">@p.Brand</p><h1>@p.Name</h1><p class="customer-rating"><Icon Name="star" Size="16" /> @p.Rating · @p.Reviews reviews</p>
+                <div class="detail-price">₹@(CurrentVariant?.Price??p.Price) <del>₹@(CurrentVariant?.Mrp??p.Mrp)</del></div>
+                <p class="muted">Inclusive of taxes · Demo product</p>
+                @foreach(var axis in Shop.CatalogState.EffectiveMappings(item.CategoryId).Where(m=>m.Variant))
+                {
+                    <div class="variant-choice" @key="axis.AttributeId"><p class="catalog-field-label">@Shop.CatalogState.AttributeName(axis.AttributeId)</p><div class="catalog-option-list">
+                        @foreach(var option in item.Variants.Where(v=>v.Options.ContainsKey(axis.AttributeId)).Select(v=>v.Options[axis.AttributeId]).Distinct())
+                        {
+                            <button type="button" class="variant-option @(Chosen.GetValueOrDefault(axis.AttributeId)==option?"selected":"")" aria-pressed="@(Chosen.GetValueOrDefault(axis.AttributeId)==option)" @onclick="()=>Choose(axis.AttributeId,option)">@Shop.CatalogState.ValueName(option)</button>
+                        }
+                    </div></div>
+                }
+                @if(CurrentVariant is {} variant){<p class="muted">SKU: @variant.Sku · @(variant.Quantity>0?$"{variant.Quantity} in stock":"Out of stock")</p>}else{<p class="catalog-error">Select an available variant combination.</p>}
+                <GlowSelect TItem="int" TValue="int" Items="@(Enumerable.Range(1,Math.Max(1,Math.Min(CurrentVariant?.Quantity??1,10))))" TextSelector="@(x=>x.ToString())" ValueSelector="@(x=>x)" @bind-Value="Qty" Clearable="false" Searchable="false" Label="Quantity" />
+                <div class="action-row"><button type="button" class="black-btn" disabled="@(CurrentVariant is null||CurrentVariant.Quantity<Qty)" @onclick="AddSelected"><Icon Name="bag" Size="18" /> Add to Bag</button><button type="button" class="outline-btn" @onclick="()=>Wish(p)"><Icon Name="heart" Size="18" /> @(Shop.Wishes.Contains(p.Id)?"Saved":"Wishlist")</button></div>
+                <button type="button" class="outline-btn" @onclick="ToggleComparison"><Icon Name="layers" Size="17" /> @(Shop.Compare.Contains(Id)?"Remove comparison":"Add to comparison")</button>
+                <label>Check delivery PIN<input maxlength="6" @bind="Pin" placeholder="6-digit PIN" /></label><button type="button" class="text-link" @onclick="CheckPin">Check delivery</button>
+                <details open><summary>Product details</summary><p>@item.Description</p></details>
+                <details open><summary>Specifications</summary><dl class="customer-specs">@foreach(var map in Shop.CatalogState.EffectiveMappings(item.CategoryId).Where(m=>!m.Variant)){<dt>@Shop.CatalogState.AttributeName(map.AttributeId)</dt><dd>@(Shop.SpecText(item,map.AttributeId)==""?"Not specified":Shop.SpecText(item,map.AttributeId))</dd>}</dl></details>
+                <details><summary>Shipping & returns</summary><p>Delivery estimates and actual return eligibility are not connected.</p></details>
+            </div>
+        </div>
+        <section class="section panel-box customer-review-section"><div class="section-head"><h2>Customer reviews</h2><span>@p.Rating / 5</span></div>
+            <p class="muted">Original catalogue rating is demo data. New reviews below are submitted during this session.</p>
+            @foreach(var review in Shop.Reviews.Where(r=>r.ProductId==Id)){<article class="review-entry"><div class="customer-rating"><Icon Name="star" Size="16" /> @review.Rating / 5 <span class="muted">@review.CreatedAt.ToString("dd MMM yyyy")</span></div><p>@review.Comment</p></article>}
+            @if(Shop.IsCustomer)
+            {
+                <form class="form-grid review-form" @onsubmit="SubmitReview" @onsubmit:preventDefault><h3>Write a review</h3><GlowSelect TItem="int" TValue="int" Items="@(Enumerable.Range(1,5).Reverse())" TextSelector="@(x=>$"{x} / 5")" ValueSelector="@(x=>x)" @bind-Value="Rating" Label="Rating" Clearable="false" Searchable="false" /><label>Your review<textarea required maxlength="1000" @bind="Comment"></textarea></label><button type="submit" class="black-btn">Submit review</button></form>
+            }
+            else{<a href="/login" class="outline-btn">Sign in as a customer to review</a>}
+            @if(ReviewMessage!=""){<p role="status" class="muted">@ReviewMessage</p>}
+        </section>
+        <section class="section"><h2>You may also like</h2><div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var related in Shop.Products.Where(x=>x.Id!=Id).Take(4)){<ProductCard Item="related" IsWished="@Shop.Wishes.Contains(related.Id)" Wish="Wish" Add="Add" View="View" />}</div></section>
+        <RecentlyViewed />
+    }
+    else{<div class="empty-state"><h1>Product not available</h1><a class="black-btn" href="/shop">Back to shop</a></div>}
+</main><StoreFooter />
+@code {
+    private Dictionary<int,int> Chosen=new();
+    private string SelectedImage="",Comment="",ReviewMessage="";
+    private int Rating=5;
+    private CatalogVariant? CurrentVariant=>Shop.Find(Id)?.Variants.FirstOrDefault(v=>v.Options.Count==Chosen.Count&&v.Options.All(o=>Chosen.GetValueOrDefault(o.Key)==o.Value));
+    protected override void OnParametersSet(){base.OnParametersSet();Chosen=new();SelectedImage=Comment=ReviewMessage="";Rating=5;if(Shop.Find(Id) is {} p){Shop.ViewProduct(Id);var first=p.Variants.FirstOrDefault(v=>v.Quantity>0)??p.Variants.First();Chosen=new(first.Options);}}
+    private string GalleryImage(CatalogProduct p)=>SelectedImage!=""?SelectedImage:CurrentVariant is {} v&&v.Image!=""?v.Image:p.Images.FirstOrDefault()??"/images/serum.svg";
+    private void Choose(int axis,int value){Chosen[axis]=value;SelectedImage="";Qty=1;}
+    private void AddSelected(){if(CurrentVariant is {} v)AddVariant(Id,v.Sku,Qty);}
+    private void ToggleComparison(){Message=Shop.ToggleCompare(Id)?"Comparison updated.":"Compare up to four products.";}
+    private void SubmitReview(){ReviewMessage=Shop.SubmitReview(Id,Rating,Comment)??"Review submitted for this demo session.";if(ReviewMessage.StartsWith("Review submitted"))Comment="";}
+}

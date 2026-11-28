@@ -1,0 +1,24 @@
+@inject ShopState Shop
+<aside class="panel-box summary-box">
+    <h2>Order summary</h2>
+    @if(Checkout){@foreach(var l in Shop.Lines){<div><span>@l.Name (@l.Quantity)<small class="muted"> · @l.Variant</small></span><strong>₹@(l.Price*l.Quantity)</strong></div>}}
+    <div><span>Subtotal (@Shop.Count items)</span><strong>₹@Shop.Total.ToString("0.00")</strong></div>
+    <div><span>Shipping</span><strong>@(Shop.Shipping==0?"FREE":$"₹{Shop.Shipping:0.00}")</strong></div>
+    <div><span>Coupon discount</span><strong>−₹@Shop.Discount.ToString("0.00")</strong></div>
+    <form class="coupon-row" @onsubmit="Apply" @onsubmit:preventDefault><input placeholder="Coupon code" aria-label="Coupon" @bind="Coupon" /><button type="submit" class="outline-btn">Apply</button></form>
+    <p class="muted" role="status">@(Notice!=""?Notice:Shop.CouponApplied?"GLOW10 applied":"Try GLOW10 for a demo discount.")</p>
+    @if(Shop.CouponApplied){<button type="button" class="text-link" @onclick="Clear">Remove coupon</button>}
+    @if(Shop.PointsCredit>0){<div><span>Loyalty credit</span><strong>−₹@Shop.PointsCredit.ToString("0.00")</strong></div>}
+    @if(Shop.WalletCredit>0){<div><span>Wallet credit</span><strong>−₹@Shop.WalletCredit.ToString("0.00")</strong></div>}
+    <div class="summary-total"><span>Total</span><strong>₹@Shop.GrandTotal.ToString("0.00")</strong></div>
+    @if(Checkout){<a href="/cart" class="text-link">Edit shopping bag</a>}
+    else if(Shop.Lines.All(x=>x.Valid)){<a href="/checkout" class="black-btn">Proceed to checkout</a>}
+    else{<p class="catalog-error">Resolve unavailable items before checkout.</p>}
+</aside>
+@code {
+    [Parameter] public bool Checkout {get;set;}
+    [Parameter] public EventCallback OnChanged {get;set;}
+    private string Coupon="",Notice="";
+    private async Task Apply(){Shop.CouponApplied=Coupon.Trim().Equals("GLOW10",StringComparison.OrdinalIgnoreCase);Notice=Shop.CouponApplied?"Demo coupon applied.":"Invalid demo coupon.";await OnChanged.InvokeAsync();}
+    private async Task Clear(){Shop.CouponApplied=false;Coupon=Notice="";await OnChanged.InvokeAsync();}
+}
