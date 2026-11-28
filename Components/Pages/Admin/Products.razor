@@ -41,7 +41,7 @@
                 <p class="muted">Use one row per SKU. For variants, use the same name, category and brand on each row. Optional Specifications and VariantOptions columns use attribute-code=value; separate attributes by semicolon, multiple specification values by pipe.</p>
                 <InputFile OnChange="ReadImport" accept=".csv,.xlsx" disabled="@Busy" />
                 @if(FileName!=""){<p class="muted">Selected: @FileName</p>}
-                <label>CSV content<textarea rows="7" @bind="CsvText" @bind:event="oninput" placeholder="Paste CSV here or upload a file." disabled="@Busy" /></label>
+                <label>CSV content<textarea rows="7" @bind="CsvText" @bind:event="oninput" placeholder="Paste CSV here or upload a file." disabled="@Busy"></textarea></label>
                 <button type="button" class="black-btn" disabled="@(Busy||string.IsNullOrWhiteSpace(CsvText))" @onclick="Import"><Icon Name="save" Size="17" /> Import products</button>
                 <p class="muted">All rows are validated before saving. Existing SKUs cannot be overwritten.</p>
             }
@@ -76,7 +76,7 @@
     private void OpenImport(){Modal="import";Error=CsvText=FileName="";}
     private void OpenPrice(){Modal="price";Error="";Percent=0;}
     private void Close(){if(Busy)return;Modal="";Error="";}
-    private decimal NewPrice(CatalogVariant v)=>decimal.Round(v.Price*(1+Percent/100),2,MidpointRounding.AwayFromZero);
+    private decimal NewPrice(CatalogVariant v){if(Percent is < -100 or > 1000)return v.Price;try{return decimal.Round(v.Price*(1+Percent/100),2,MidpointRounding.AwayFromZero);}catch(OverflowException){return v.Price;}}
     private async Task ReadImport(InputFileChangeEventArgs e)
     {
         Busy=true;Error=CsvText=FileName="";

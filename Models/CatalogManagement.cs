@@ -123,7 +123,7 @@ public sealed class CatalogManagement
         if(m.Variant&&(!CanVariant(a.InputType)||!Values.Any(x=>x.AttributeId==a.Id)))throw new InvalidOperationException("Variant attributes need predefined values.");
         if(Mappings.Any(x=>x.Id!=m.Id&&x.CategoryId==m.CategoryId&&x.AttributeId==m.AttributeId))throw new InvalidOperationException("This attribute is already mapped to the category.");
         var old=Mappings.FirstOrDefault(x=>x.Id==m.Id);
-        if((old is null||old.CategoryId!=m.CategoryId||old.AttributeId!=m.AttributeId||old.Variant!=m.Variant||old.Required!=m.Required)&&Products.Any(p=>IsAncestor(m.CategoryId,p.CategoryId)||(old is not null&&IsAncestor(old.CategoryId,p.CategoryId))))throw new InvalidOperationException("Move affected products before changing required or variant mappings.");
+        if((old is null?(m.Variant||m.Required):(old.CategoryId!=m.CategoryId||old.AttributeId!=m.AttributeId||old.Variant!=m.Variant||(!old.Required&&m.Required)))&&Products.Any(p=>IsAncestor(m.CategoryId,p.CategoryId)||(old is not null&&IsAncestor(old.CategoryId,p.CategoryId))))throw new InvalidOperationException("Move affected products before changing required or variant mappings.");
         Put(Mappings,m with{Id=m.Id==0?Next(Mappings.Select(x=>x.Id)):m.Id},m.Id,x=>x.Id);
     }
     public void Delete(string kind,int id)
@@ -142,6 +142,7 @@ public sealed class CatalogManagement
             case "attribute-values":
                 var value=Values.FirstOrDefault(x=>x.Id==id);
                 if(value is not null&&Products.Any(p=>p.Variants.Any(v=>v.Options.Values.Contains(id))||(p.Specifications.TryGetValue(value.AttributeId,out var s)&&s.Split(';').Contains(id.ToString(CultureInfo.InvariantCulture)))))throw new InvalidOperationException("Value is used by a product.");
+                if(value is not null&&Mappings.Any(x=>x.AttributeId==value.AttributeId&&x.Variant)&&!Values.Any(x=>x.AttributeId==value.AttributeId&&x.Id!=id))throw new InvalidOperationException("A mapped variant axis must retain at least one option.");
                 Values.RemoveAll(x=>x.Id==id);break;
             case "category-attributes":
                 var m=Mappings.FirstOrDefault(x=>x.Id==id);
@@ -208,7 +209,9 @@ public sealed class CatalogManagement
         var targets=Products.Where(p=>ids.Contains(p.Id)).SelectMany(p=>p.Variants).ToList();
         if(targets.Count==0)throw new InvalidOperationException("Select products first.");
         if(percent < -100 || percent > 1000)throw new InvalidOperationException("Enter a percentage from -100 to 1000.");
-        var changes=targets.Select(v=>(Variant:v,Price:decimal.Round(v.Price*(1+percent/100),2,MidpointRounding.AwayFromZero))).ToList();
+        List<(CatalogVariant Variant,decimal Price)> changes;
+        try{changes=targets.Select(v=>(Variant:v,Price:decimal.Round(v.Price*(1+percent/100),2,MidpointRounding.AwayFromZero))).ToList();}
+        catch(OverflowException){throw new InvalidOperationException("Price calculation exceeds the supported range. No prices changed.");}
         if(changes.Any(x=>x.Price>x.Variant.Mrp))throw new InvalidOperationException("At least one new price exceeds MRP. No prices changed.");
         foreach(var x in changes)x.Variant.Price=x.Price;
         return changes.Count;

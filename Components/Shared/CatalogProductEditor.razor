@@ -19,7 +19,7 @@ else
                 <GlowSelect TItem="CatalogCategory" TValue="int" Items="@CategoryOptions" TextSelector="@(x=>State.CategoryPath(x.Id))" ValueSelector="@(x=>x.Id)" Value="@Draft.CategoryId" ValueChanged="ChangeCategory" Label="Category / product type" Required="true" />
                 <GlowSelect TItem="string" TValue="string" Items="@CatalogManagement.Statuses" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Draft.Status" Label="Status" Clearable="false" Searchable="false" />
             </div>
-            <label>Description<textarea @bind="Draft.Description" maxlength="8000" placeholder="Product details..." /></label>
+            <label>Description<textarea @bind="Draft.Description" maxlength="8000" placeholder="Product details..."></textarea></label>
         </section>
         <section class="panel-box form-grid">
             <h2>Dynamic specifications</h2>
@@ -28,29 +28,29 @@ else
             <div class="catalog-fields">
                 @foreach(var map in Mappings.Where(x=>!x.Variant))
                 {
-                    var attribute=State.Attributes.First(x=>x.Id==map.AttributeId);var id=attribute.Id;
+                    var definition=State.Attributes.First(x=>x.Id==map.AttributeId);var id=definition.Id;
                     <div @key="id" class="catalog-spec">
-                    @if(attribute.InputType is "Dropdown" or "Color")
+                    @if(definition.InputType is "Dropdown" or "Color")
                     {
-                        <GlowSelect TItem="CatalogAttributeValue" TValue="int" Items="@Options(id)" TextSelector="@(x=>x.Value)" ValueSelector="@(x=>x.Id)" Value="@SpecOption(id)" ValueChanged="@(v=>SetSpec(id,v==0?"":v.ToString(CultureInfo.InvariantCulture)))" Label="@attribute.Name" Required="@map.Required" />
+                        <GlowSelect TItem="CatalogAttributeValue" TValue="int" Items="@Options(id)" TextSelector="@(x=>x.Value)" ValueSelector="@(x=>x.Id)" Value="@SpecOption(id)" ValueChanged="@(v=>SetSpec(id,v==0?"":v.ToString(CultureInfo.InvariantCulture)))" Label="@definition.Name" Required="@map.Required" />
                     }
-                    else if(attribute.InputType=="MultiSelect")
+                    else if(definition.InputType=="MultiSelect")
                     {
-                        <p class="catalog-field-label">@attribute.Name @if(map.Required){<span class="glow-required">*</span>}</p>
+                        <p class="catalog-field-label">@definition.Name @if(map.Required){<span class="glow-required">*</span>}</p>
                         <div class="catalog-option-list">@foreach(var option in Options(id)){<label class="catalog-checkbox"><input type="checkbox" checked="@HasSpecOption(id,option.Id)" @onchange="e=>ToggleSpec(id,option.Id,e.Value is true)" /> @option.Value</label>}</div>
                     }
-                    else if(attribute.InputType=="Boolean")
+                    else if(definition.InputType=="Boolean")
                     {
-                        <GlowSelect TItem="string" TValue="string" Items="@(new[]{"Yes","No"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" Value="@Spec(id)" ValueChanged="@(v=>SetSpec(id,v))" EmptyValue="@string.Empty" Label="@attribute.Name" Required="@map.Required" Searchable="false" />
+                        <GlowSelect TItem="string" TValue="string" Items="@(new[]{"Yes","No"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" Value="@Spec(id)" ValueChanged="@(v=>SetSpec(id,v))" EmptyValue="@string.Empty" Label="@definition.Name" Required="@map.Required" Searchable="false" />
                     }
-                    else if(attribute.InputType=="Textarea")
+                    else if(definition.InputType=="Textarea")
                     {
-                        <label>@attribute.Name @if(map.Required){<span class="glow-required">*</span>}<textarea required="@map.Required" value="@Spec(id)" @onchange="e=>SetSpec(id,e.Value?.ToString()??string.Empty)" /></label>
+                        <label>@definition.Name @if(map.Required){<span class="glow-required">*</span>}<textarea required="@map.Required" value="@Spec(id)" @onchange="e=>SetSpec(id,e.Value?.ToString()??string.Empty)"></textarea></label>
                     }
                     else
                     {
-                        <label>@attribute.Name @if(map.Required){<span class="glow-required">*</span>}
-                            <input type="@(attribute.InputType=="Number"?"number":"text")" step="@(attribute.InputType=="Number"?"any":null)" required="@map.Required" value="@Spec(id)" @onchange="e=>SetSpec(id,e.Value?.ToString()??string.Empty)" />
+                        <label>@definition.Name @if(map.Required){<span class="glow-required">*</span>}
+                            <input type="@(definition.InputType=="Number"?"number":"text")" step="@(definition.InputType=="Number"?"any":null)" required="@map.Required" value="@Spec(id)" @onchange="e=>SetSpec(id,e.Value?.ToString()??string.Empty)" />
                         </label>
                     }
                     </div>
