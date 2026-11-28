@@ -44,6 +44,7 @@ public sealed class CatalogManagement
     public List<CatalogAttributeValue> Values {get;}=[];
     public List<CatalogMapping> Mappings {get;}=[];
     public List<CatalogProduct> Products {get;}=[];
+    private int _nextProductId=13;
     public CatalogManagement()
     {
         foreach(var c in Catalog.Categories) Categories.Add(new(Next(Categories.Select(x=>x.Id)),c.Name,0));
@@ -55,6 +56,11 @@ public sealed class CatalogManagement
         Values.AddRange([new(1,1,"Rose",1),new(2,1,"Nude",2),new(3,2,"30 ml",1),new(4,2,"50 ml",2),new(5,3,"Matte",1),new(6,3,"Glossy",2)]);
         Mappings.AddRange([new(1,Categories.First(x=>x.Name=="Lipstick").Id,1,true,true,true,1),new(2,Categories.First(x=>x.Name=="Lipstick").Id,3,false,false,true,2),new(3,Categories.First(x=>x.Name=="Serums").Id,2,true,true,true,1),new(4,Categories.First(x=>x.Name=="Sunscreen").Id,4,true,false,true,1)]);
         foreach(var p in Catalog.Products)Products.Add(new(){Id=p.Id,Name=p.Name,CategoryId=Categories.First(x=>x.Name==p.Category).Id,BrandId=Brands.First(x=>x.Name==p.Brand).Id,Status="Active",Description="Demo catalogue product.",Images=[$"/images/{p.Image}.svg"],Variants=[new(){Sku=$"GL-{p.Id:D3}",Price=p.Price,Mrp=p.Mrp,Quantity=20}]});
+        var lipstick=Products.First(p=>p.Id==2);lipstick.CategoryId=Categories.First(x=>x.Name=="Lipstick").Id;lipstick.Specifications[3]="5";
+        lipstick.Variants=[new(){Sku="GL-002-ROSE",Mrp=799,Price=499,Quantity=20,Options=new(){{1,1}}},new(){Sku="GL-002-NUDE",Mrp=799,Price=529,Quantity=15,Options=new(){{1,2}}}];
+        var serum=Products.First(p=>p.Id==1);serum.CategoryId=Categories.First(x=>x.Name=="Serums").Id;
+        serum.Variants=[new(){Sku="GL-001-30",Mrp=999,Price=699,Quantity=20,Options=new(){{2,3}}},new(){Sku="GL-001-50",Mrp=1299,Price=899,Quantity=12,Options=new(){{2,4}}}];
+        var sunscreen=Products.First(p=>p.Id==7);sunscreen.CategoryId=Categories.First(x=>x.Name=="Sunscreen").Id;sunscreen.Specifications[4]="50";
     }
     public static int Next(IEnumerable<int> ids)=>ids.DefaultIfEmpty(0).Max()+1;
     private static bool Eq(string a,string b)=>string.Equals(a.Trim(),b.Trim(),StringComparison.OrdinalIgnoreCase);
@@ -201,7 +207,7 @@ public sealed class CatalogManagement
         ValidateProduct(p);var copy=p.Copy();copy.Name=copy.Name.Trim();foreach(var v in copy.Variants)v.Sku=v.Sku.Trim();
         var allowed=EffectiveMappings(copy.CategoryId).Where(x=>!x.Variant).Select(x=>x.AttributeId).ToHashSet();
         copy.Specifications=copy.Specifications.Where(x=>allowed.Contains(x.Key)).ToDictionary(x=>x.Key,x=>x.Value);
-        if(copy.Id==0)copy.Id=Next(Products.Select(x=>x.Id));
+        if(copy.Id==0)copy.Id=_nextProductId++;
         Put(Products,copy,copy.Id,x=>x.Id);p.Id=copy.Id;
     }
     public int BulkPrice(IEnumerable<int> ids,decimal percent)

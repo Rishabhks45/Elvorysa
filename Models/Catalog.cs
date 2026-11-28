@@ -1,7 +1,8 @@
 namespace GlowBeauty.Models;
-public record Product(int Id, string Brand, string Name, string Category, int Price, int Mrp, string Rating, int Reviews, string Image, string Concern, string Badge)
+public record Product(int Id, string Brand, string Name, string Category, decimal Price, decimal Mrp, string Rating, int Reviews, string Image, string Concern, string Badge)
 {
-    public int Discount => (Mrp - Price) * 100 / Mrp;
+    public int Discount => Mrp > 0 ? (int)((Mrp - Price) * 100 / Mrp) : 0;
+    public string ImageUrl => Image.StartsWith("data:",StringComparison.Ordinal)||Image.StartsWith('/') ? Image : $"/images/{Image}.svg";
 }
 public record Category(string Name, string Image, string Color);
 public record Hero(string Eyebrow, string Title, string Subtitle, string Image, string Color, string Footer, string Category);
