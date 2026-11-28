@@ -18,10 +18,27 @@ public abstract class AccountPageBase : ComponentBase
  protected readonly (string Label,string Path)[] AccountLinks=[("Profile","/account"),("My orders","/account/orders"),("Saved addresses","/account/addresses"),("Wishlist","/wishlist"),("Returns & refunds","/returns")];protected readonly string[] Steps=["Confirmed","Packed","Shipped","Delivered"];
  protected readonly (string Q,string A)[] Faqs=[("How do I track an order?","Use the order number from your account. This prototype uses demo orders."),("How do I request a return?","Open the returns page and choose an order. No real request is sent."),("Which payment methods are available?","Checkout shows UPI, card and cash on delivery as UI examples.")];
  protected override void OnParametersSet(){Name=Page=="register"?"":Shop.Name;Email=IsAuth?"":Shop.Email;Phone=Shop.Phone;Password="";Notice="";Tracked=null;ResetReady=false;}
- protected void SubmitAuth(){Password="";if(Page=="forgot-password"){ResetReady=true;Notice="Demo reset link available below. No email sent.";return;}if(Page=="reset-password"){Nav.NavigateTo("/login");return;}Shop.SignedIn=true;Shop.Email=Email;if(Page=="register")Shop.Name=Name;Nav.NavigateTo("/account");}
+ protected void SubmitAuth()
+ {
+     if(Page=="forgot-password"){Password="";ResetReady=true;Notice="Demo reset link available below. No email sent.";return;}
+     if(Page=="reset-password"){Password="";Nav.NavigateTo("/login");return;}
+     var email=Email.Trim().ToLowerInvariant();
+     var role=UserRole.Customer;
+     if(Page=="login" && (email=="admin@glowbeauty.com" || email=="backoffice@glowbeauty.com"))
+     {
+         var expected=email.StartsWith("admin")?"Admin@123":"Backoffice@123";
+         if(Password!=expected){Password="";Notice="Invalid demo staff credentials.";return;}
+         role=email.StartsWith("admin")?UserRole.Admin:UserRole.BackofficeUser;
+     }
+     if(Page=="register" && (email=="admin@glowbeauty.com" || email=="backoffice@glowbeauty.com"))
+     {Password="";Notice="This email is reserved for a demo staff account.";return;}
+     Password="";Shop.SignedIn=true;Shop.Role=role;Shop.Email=Email;
+     Shop.Name=role==UserRole.Admin?"Administrator":role==UserRole.BackofficeUser?"Backoffice User":Page=="register"?Name:"Demo Customer";
+     Nav.NavigateTo(DemoAccess.IsStaff(role)?"/admin/dashboard":"/");
+ }
  protected void SaveProfile(){Shop.Name=Name;Shop.Email=Email;Shop.Phone=Phone;Notice="Profile updated for this demo session.";}
  protected void AddAddress(){if(!string.IsNullOrWhiteSpace(Address)){Shop.Addresses.Add(Address.Trim());Address="";Notice="Address added.";}}
- protected void SignOut(){Shop.SignedIn=false;Nav.NavigateTo("/login");}
+ protected void SignOut(){Shop.SignedIn=false;Shop.Role=null;Nav.NavigateTo("/login");}
  protected void Track(){Tracked=Shop.Orders.FirstOrDefault(x=>x.Id.Equals(Lookup.Trim().TrimStart('#'),StringComparison.OrdinalIgnoreCase));Notice=Tracked is null?"Demo order not found.":"";}
  protected void SendRequest(){Notice="Demo request submitted locally. No ticket or email was sent.";Description="";}
 

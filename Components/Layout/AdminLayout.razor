@@ -1,0 +1,57 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ShopState Shop
+@inject NavigationManager Nav
+
+@if(!Shop.SignedIn || !DemoAccess.IsStaff(Shop.Role))
+{
+    <main class="shell inner-page"><div class="empty-state"><h1>Staff sign in required</h1><p>Use a fictional demo staff account. No real authentication is connected.</p><a class="black-btn" href="/login">Sign in</a><a href="/">Return to store</a></div></main>
+}
+else
+{
+    <div class="portal-layout glow-admin @(Collapsed?"collapsed":"")">
+        <aside class="portal-sidebar" aria-label="Admin navigation">
+            <a class="logo" href="/admin/dashboard">@(Collapsed?"g.":"glow.")</a>
+            @if(!Collapsed){<div class="portal-role">@Shop.Role <span>DEMO</span></div>}
+            <nav>
+                <NavLink href="/admin/dashboard" Match="NavLinkMatch.All" title="Dashboard"><span>▦</span>@if(!Collapsed){<span>Dashboard</span>}</NavLink>
+                @foreach(var group in Groups)
+                {
+                    var visible=PortalData.Admin.Where(s=>group.Keys.Contains(s.Key)&&DemoAccess.CanAccess(Shop.Role,s.Key)).ToArray();
+                    @if(visible.Length>0){<p class="portal-nav-label">@(Collapsed?"—":group.Label)</p>@foreach(var s in visible){<NavLink href="@("/admin/"+s.Key)" Match="NavLinkMatch.Prefix" title="@s.Label"><span>◇</span>@if(!Collapsed){<span>@s.Label</span>}</NavLink>}}
+                }
+            </nav>
+            <div class="portal-switch"><a href="/" title="Storefront">← @if(!Collapsed){<span>Storefront</span>}</a><button type="button" @onclick="Logout">@(Collapsed?"↪":"Sign out")</button></div>
+        </aside>
+        <div class="portal-main">
+            <header class="portal-top">
+                <div class="flex items-center gap-3"><button type="button" class="outline-btn admin-collapse" aria-label="Toggle sidebar" @onclick="()=>Collapsed=!Collapsed">☰</button><button type="button" class="outline-btn portal-mobile" @onclick="()=>MobileOpen=!MobileOpen">Menu</button><span class="muted">GLOW / @PageLabel</span></div>
+                <div class="flex items-center gap-3"><span class="demo-tag">UI only</span><button type="button" class="outline-btn" aria-label="Notifications" @onclick="()=>Notifications=!Notifications">♢</button><button type="button" class="avatar" aria-label="Account menu" @onclick="()=>ProfileOpen=!ProfileOpen">@(Shop.Role==UserRole.Admin?"A":"B")</button></div>
+            </header>
+            @if(Notifications){<div class="admin-popover panel-box"><strong>Notifications</strong><p class="muted">Demo: 3 products have low stock.</p><a href="/admin/low-stock">View low stock</a></div>}
+            @if(ProfileOpen){<div class="admin-popover panel-box"><strong>@Shop.Name</strong><p>@Shop.Email</p><button class="text-link" @onclick="Logout">Sign out</button></div>}
+            @if(MobileOpen){<nav class="portal-mobile-links"><a href="/admin/dashboard">Dashboard</a>@foreach(var s in PortalData.Admin.Where(s=>DemoAccess.CanAccess(Shop.Role,s.Key))){<a href="@("/admin/"+s.Key)">@s.Label</a>}<button @onclick="Logout">Sign out</button></nav>}
+            <main class="portal-content">
+                @if(DemoAccess.CanAccess(Shop.Role,Section)){@Body}
+                else{<div class="empty-state"><h1>Access restricted</h1><p>Your demo role cannot access this module.</p><a href="/admin/dashboard" class="black-btn">Dashboard</a></div>}
+            </main>
+        </div>
+    </div>
+}
+@code {
+    private bool Collapsed,MobileOpen,Notifications,ProfileOpen;
+    private string? Section=>Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/').Split('/').ElementAtOrDefault(1);
+    private string PageLabel=>PortalData.Admin.FirstOrDefault(x=>x.Key==Section)?.Label??"Dashboard";
+    private static readonly (string Label,string[] Keys)[] Groups=[
+        ("CATALOG",["products","categories","brands","attributes","attribute-values","category-attributes","collections","product-bundles","media-library"]),
+        ("INVENTORY",["inventory","stock-transactions","low-stock"]),
+        ("SALES",["orders","returns","payments","shipping","invoices","abandoned-carts"]),
+        ("MARKETING",["homepage-builder","banners","coupons","promotions","reviews","loyalty","gift-cards"]),
+        ("USERS",["customers","backoffice-users"]),
+        ("ANALYTICS",["reports","sales-reports","product-reports","inventory-reports","customer-reports"]),
+        ("CONFIGURATION",["settings","seo-settings","payment-settings","shipping-settings","tax-settings","notification-settings","activity-logs"])];
+    protected override void OnInitialized()=>Nav.LocationChanged+=LocationChanged;
+    private void LocationChanged(object? sender,LocationChangedEventArgs e){MobileOpen=false;Notifications=false;ProfileOpen=false;_ = InvokeAsync(StateHasChanged);}
+    private void Logout(){Shop.SignedIn=false;Shop.Role=null;Nav.NavigateTo("/login");}
+    public void Dispose()=>Nav.LocationChanged-=LocationChanged;
+}

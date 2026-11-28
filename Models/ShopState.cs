@@ -9,6 +9,7 @@ public sealed class ShopState
     public string Email { get; set; } = "alex@example.com";
     public string Phone { get; set; } = "";
     public bool SignedIn { get; set; }
+    public UserRole? Role { get; set; }
     public int Count => Cart.Values.Sum();
     public int Total => Cart.Sum(x => Catalog.Products.First(p => p.Id == x.Key).Price*x.Value);
     public void Add(Product p) => Change(p.Id,1);
