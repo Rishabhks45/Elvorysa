@@ -8,7 +8,7 @@ namespace Elvorysa.Persistence;
 public sealed class CatalogReader(ElvorysaDbContext db) : ICatalogReader
 {
     public async Task<IReadOnlyList<CategoryDto>> CategoriesAsync(CancellationToken ct) =>
-        await db.Categories.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ThenBy(x => x.Name).Select(x => new CategoryDto(x.Id, x.ParentId, x.Name, x.Slug)).ToListAsync(ct);
+        await db.Categories.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ThenBy(x => x.Name).Select(x => new CategoryDto(x.Id, x.ParentId, x.Name, x.Slug,x.ImageUrl)).ToListAsync(ct);
     public async Task<IReadOnlyList<BrandDto>> BrandsAsync(CancellationToken ct) =>
         await db.Brands.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => new BrandDto(x.Id, x.Name, x.Slug)).ToListAsync(ct);
     public async Task<PageResult<ProductDto>> ProductsAsync(ProductSearch search, CancellationToken ct)

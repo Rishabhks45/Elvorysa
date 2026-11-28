@@ -15,7 +15,9 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 var bootstrap = args.Contains("--bootstrap-admin", StringComparer.Ordinal);
-var builder=WebApplication.CreateBuilder(args.Where(x => x != "--bootstrap-admin").ToArray());
+var seedDemo = args.Contains("--seed-demo-catalog", StringComparer.Ordinal);
+if(bootstrap&&seedDemo)throw new InvalidOperationException("Choose one CLI operation.");
+var builder=WebApplication.CreateBuilder(args.Where(x => x != "--bootstrap-admin" && x != "--seed-demo-catalog").ToArray());
 builder.Host.UseSerilog((context,services,log)=>log.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -66,7 +68,15 @@ if (bootstrap)
     await AdminBootstrap.RunAsync(app.Services, app.Configuration);
     return;
 }
+if(seedDemo)
+{
+    await Elvorysa.Api.Catalog.DemoCatalogSeeder.RunAsync(app.Services,app.Environment,app.Configuration);
+    return;
+}
 app.UseExceptionHandler();
+var demoImageRoot=Path.Combine(app.Environment.WebRootPath??Path.Combine(app.Environment.ContentRootPath,"wwwroot"),"uploads","catalog-demo");
+if(Directory.Exists(demoImageRoot))
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(demoImageRoot), RequestPath="/uploads/catalog-demo", OnPrepareResponse=ctx=> {ctx.Context.Response.Headers["X-Content-Type-Options"]="nosniff";ctx.Context.Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";} });
 app.UseStatusCodePages(async context =>
 {
     var response = context.HttpContext.Response;

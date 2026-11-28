@@ -23,6 +23,7 @@ public static class CatalogRules
     public static string? ImageUrl(string? value)
     {
         var url = Optional(value, 2048, "Image URL");
+        if (url is not null && Regex.IsMatch(url, @"^/uploads/catalog-demo/(serum|lipstick|cream|oil|perfume|wash|sunscreen|blush|clarify|cleanser|baby|sponge)\.svg$", RegexOptions.CultureInvariant)) return url;
         if (url is not null && (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || parsed.Scheme != "https" || !string.IsNullOrEmpty(parsed.UserInfo)))
             throw new CatalogException("Image URLs must be absolute HTTPS URLs.");
         return url;

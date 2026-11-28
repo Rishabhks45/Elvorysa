@@ -90,8 +90,8 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         {
             cart=await db.Carts.SingleOrDefaultAsync(x=>x.Id==request.CartId&&x.UserId==actor&&x.Status=="Active",ct)??throw Error("Cart no longer active.",409);
             if(cart.CouponId.HasValue)throw Error("Coupon checkout is not available.",409);
-            var items=await db.CartItems.AsNoTracking().Where(x=>x.CartId==cart.Id).Select(x=>new CheckoutLine(x.ProductVariantId,x.Quantity)).ToListAsync(ct);
-            if(request.Items is null||!items.OrderBy(x=>x.VariantId).SequenceEqual(request.Items.OrderBy(x=>x.VariantId)))throw Error("Cart changed. Refresh checkout.",409);
+            var cartLines=await db.CartItems.AsNoTracking().Where(x=>x.CartId==cart.Id).Select(x=>new CheckoutLine(x.ProductVariantId,x.Quantity)).ToListAsync(ct);
+            if(request.Items is null||!cartLines.OrderBy(x=>x.VariantId).SequenceEqual(request.Items.OrderBy(x=>x.VariantId)))throw Error("Cart changed. Refresh checkout.",409);
         }
         var quote=await Calculate(new(request.Items,request.ShippingMethodId),ct);
         if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);

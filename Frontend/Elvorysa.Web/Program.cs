@@ -22,6 +22,19 @@ if(!app.Environment.IsDevelopment()){app.UseExceptionHandler("/error");app.UseHs
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapWebSessions();
+app.MapGet("/uploads/catalog-demo/{file}",async Task<IResult> (string file,IHttpClientFactory factory,HttpContext context,CancellationToken ct)=>
+{
+    if(!System.Text.RegularExpressions.Regex.IsMatch(file,@"^(serum|lipstick|cream|oil|perfume|wash|sunscreen|blush|clarify|cleanser|baby|sponge)\.svg$"))return Results.NotFound();
+    using var client=factory.CreateClient("BackendBff");
+    using var response=await client.GetAsync("uploads/catalog-demo/"+file,HttpCompletionOption.ResponseHeadersRead,ct);
+    if(!response.IsSuccessStatusCode||response.Content.Headers.ContentType?.MediaType!="image/svg+xml"||response.Content.Headers.ContentLength is >65536)return Results.NotFound();
+    await using var stream=await response.Content.ReadAsStreamAsync(ct);
+    using var buffer=new MemoryStream();var chunk=new byte[4096];int n;
+    while((n=await stream.ReadAsync(chunk.AsMemory(),ct))!=0){if(buffer.Length+n>65536)return Results.NotFound();await buffer.WriteAsync(chunk.AsMemory(0,n),ct);}
+    context.Response.Headers["X-Content-Type-Options"]="nosniff";
+    context.Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";
+    return Results.File(buffer.ToArray(),"image/svg+xml");
+});
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddInteractiveWebAssemblyRenderMode()

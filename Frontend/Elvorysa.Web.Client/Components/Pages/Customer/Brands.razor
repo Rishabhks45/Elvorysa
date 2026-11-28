@@ -2,5 +2,5 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>Brands | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><h1>Brands</h1>@if(Error!=""){<p class="catalog-error">@Error</p>}<div class="grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var b in Brands){<a class="panel-box" href="@("/shop?brandId="+b.Id)">@b.Name</a>}</div>@if(Loaded&&Brands.Length==0){<div class="empty-state">No brands available yet.</div>}</main><StoreFooter/>
-@code{private BrandDto[] Brands=[];private string Error="";private bool Loaded;protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{Brands=await Api.Get<BrandDto[]>("brands");Loaded=true;}catch{Error="Could not load brands.";}StateHasChanged();}}}
+<StoreHeader/><main class="shell inner-page"><h1>Brands</h1>@if(Error!=""){<p class="catalog-error">@Error</p>}<div class="grid grid-cols-2 md:grid-cols-4 gap-4">@foreach(var b in BrandItems){<a class="panel-box" href="@("/shop?brandId="+b.Id)">@b.Name</a>}</div>@if(Loaded&&BrandItems.Length==0){<div class="empty-state">No brands available yet.</div>}</main><StoreFooter/>
+@code{private BrandDto[] BrandItems=[];private string Error="";private bool Loaded;protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{BrandItems=await Api.Get<BrandDto[]>("brands");Loaded=true;}catch{Error="Could not load brands.";}StateHasChanged();}}}
