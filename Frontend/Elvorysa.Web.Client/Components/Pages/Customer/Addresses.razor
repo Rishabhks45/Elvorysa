@@ -1,4 +1,6 @@
 @page "/account/addresses"
-<PageTitle>Addresses | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><UnavailableFeature Title="Addresses"/><a href="/shop" class="black-btn">Continue shopping</a></main><StoreFooter/>
-
+@inject UiSession Session
+<PageTitle>Saved addresses | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / Saved addresses</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>Saved addresses</h1><p>Manage delivery addresses.</p></div></div>
+@if(!Session.Ready){<p>Loading account…</p>}else if(Session.User is null){<a class="black-btn" href="/login">Sign in</a>}else{<div class="account-grid"><CustomerAccountMenu/><section class="panel-box account-content form-grid"><h2>Saved addresses</h2><p class="muted">Saved address integration is pending. You can enter a delivery address at checkout.</p><label>New address<textarea disabled placeholder="Name, street, city and PIN"/></label><button class="black-btn" disabled>Add address</button></section></div>}</main><StoreFooter/>
+@code{protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender&&!Session.Ready){try{await Session.LoadAsync();}catch{}StateHasChanged();}}}
