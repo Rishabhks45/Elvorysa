@@ -7,6 +7,7 @@ namespace Elvorysa.Application.Payments;
 public sealed class RazorpayCheckoutOptions
 {
     public bool Enabled { get; set; }
+    public bool ReconciliationEnabled { get; set; } = true;
     public string Mode { get; set; } = "Test";
 }
 public sealed record GatewayOrder(string Id, long Amount, string Currency, string Receipt, string Status);

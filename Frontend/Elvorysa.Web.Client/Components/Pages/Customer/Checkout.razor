@@ -41,7 +41,7 @@ private CheckoutAvailability? Availability;private CheckoutQuote? Quote;private 
 private Guid? ShippingId;private Guid RequestId=Guid.NewGuid();private int Quantity=1;private bool Ready,Busy,NeedsLoad=true;
 private string FullName="",Mobile="",Line1="",Line2="",City="",State="",Pin="",Error="",Message="";
 private sealed record CheckoutCallback(bool Completed,string? RazorpayOrderId,string? RazorpayPaymentId,string? RazorpaySignature);
-protected override void OnParametersSet(){NeedsLoad=true;}
+protected override void OnParametersSet(){NeedsLoad=true;if(OrderId is null){Order=null;Quote=null;RequestId=Guid.NewGuid();}}
 protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;Ready=false;try{await Session.LoadAsync();if(Session.User is {} u&&!Session.Staff){FullName=u.FirstName+" "+u.LastName;Mobile=u.Mobile??"";Availability=await Api.Get<CheckoutAvailability>("checkout/availability");if(OrderId.HasValue)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId.Value);}}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load checkout.";}finally{Ready=true;StateHasChanged();}}}
 private void InvalidateQuote(){Quote=null;}
 private IReadOnlyList<CheckoutLine> Lines()=>[new(VariantId!.Value,Quantity)];
@@ -54,7 +54,7 @@ private async Task Refresh(){if(Order is null||Busy)return;Busy=true;Error="";tr
 private async Task Pay(){if(Busy||Order is null)return;Busy=true;Error=Message="";try{
 var path="orders/"+Order.OrderId+"/payments/razorpay";
 var session=await Api.Save<RazorpayCheckoutSession>("POST",path+"/create-order",new {});
-var callback=await JS.InvokeAsync<CheckoutCallback>("elvorysaOpenRazorpay",session);
+var callback=await JS.InvokeAsync<CheckoutCallback>("elvorysaOpenRazorpay",CancellationToken.None,session);
 if(callback.Completed&&callback.RazorpayOrderId is not null&&callback.RazorpayPaymentId is not null&&callback.RazorpaySignature is not null){
 var result=await Api.Save<RazorpayPaymentStatus>("POST",path+"/verify",new VerifyRazorpayPaymentRequest(callback.RazorpayOrderId,callback.RazorpayPaymentId,callback.RazorpaySignature));
 Message=result.Status=="Paid"?"Payment verified successfully.":"Payment received for verification. Current status: "+result.Status;

@@ -22,7 +22,9 @@ public sealed class AuthTestFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Jwt:SigningKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-            ["SmtpReset:Enabled"] = "false"
+            ["SmtpReset:Enabled"] = "false",
+            ["RazorpayCheckout:Enabled"] = "false",
+            ["RazorpayCheckout:ReconciliationEnabled"] = "false"
         }));
         builder.ConfigureTestServices(services =>
         {

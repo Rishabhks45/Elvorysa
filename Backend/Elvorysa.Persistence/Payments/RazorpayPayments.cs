@@ -11,9 +11,17 @@ namespace Elvorysa.Persistence.Payments;
 
 // Existing payment and transaction tables hold a durable create intent before any provider POST.
 // All mutation paths acquire the stock lock first and then the gateway configuration lock.
-public sealed partial class RazorpayPayments(ElvorysaDbContext db, IRazorpayCredentialReader credentials, IRazorpayApi gateway,
-    IOptions<RazorpayCheckoutOptions> options, TimeProvider clock) : IRazorpayPayments
+public sealed partial class RazorpayPayments : IRazorpayPayments
 {
+    private readonly ElvorysaDbContext db;
+    private readonly IRazorpayCredentialReader credentials;
+    private readonly IRazorpayApi gateway;
+    private readonly IOptions<RazorpayCheckoutOptions> options;
+    private readonly TimeProvider clock;
+    public RazorpayPayments(ElvorysaDbContext db, IRazorpayCredentialReader credentials, IRazorpayApi gateway, IOptions<RazorpayCheckoutOptions> options, TimeProvider clock)
+    {
+        this.db=db; this.credentials=credentials; this.gateway=gateway; this.options=options; this.clock=clock;
+    }
     private const string Provider = "Razorpay";
     private const string IntentType = "RazorpayCreateIntent";
     private sealed record Intent(PaymentGatewayMode Mode, string KeyId, string Receipt);

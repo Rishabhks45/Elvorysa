@@ -11,6 +11,7 @@ public sealed class RazorpayReconciliationWorker(IServiceScopeFactory scopes,IOp
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if(!options.Value.ReconciliationEnabled)return;
         var offset=0;
         while(!stoppingToken.IsCancellationRequested)
         {

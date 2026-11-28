@@ -107,7 +107,7 @@ public static class WebSessionEndpoints
             if (entry is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", entry.Auth.AccessToken);
             if (HttpMethods.IsPost(c.Request.Method) || HttpMethods.IsPut(c.Request.Method))
             {
-                if (!isLogout && !path.EndsWith("/create-order",StringComparison.OrdinalIgnoreCase) && !(isAdmin && path.StartsWith("admin/refunds/razorpay/returns/",StringComparison.OrdinalIgnoreCase)))
+                if (!isLogout && !path.EndsWith("/create-order",StringComparison.OrdinalIgnoreCase))
                 {
                     if (c.Request.ContentLength > MaxRequest) return Results.StatusCode(413);
                     if (!c.Request.HasJsonContentType()) return Results.StatusCode(415);

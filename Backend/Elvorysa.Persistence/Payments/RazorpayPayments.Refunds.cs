@@ -35,7 +35,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         }
         var amount=items.Sum(x=>x.RefundAmount);_=RefundMinor(amount);return amount;
     }
-    public async Task<RazorpayRefundDto> Create(Guid returnId,Guid actor,CancellationToken ct)
+    public async Task<RazorpayRefundDto> Create(Guid returnId,Guid actor,decimal expectedAmount,CancellationToken ct)
     {
         if(!options.Value.Enabled)throw new GatewayConfigurationException("Refund submission is disabled.",503);
         Refund refund;Payment payment;Intent intent;RazorpayCredentials keys;decimal priorSucceeded;
@@ -50,6 +50,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
                 await tx.CommitAsync(ct);return RefundDto(existing[0]);
             }
             var amount=await EligibleAmount(request,ct);
+            if(amount!=expectedAmount)throw Conflict("Refund amount changed. Refresh and approve the current amount.");
             payment=await db.Payments.SingleOrDefaultAsync(x=>x.OrderId==request.OrderId&&x.Gateway==Provider&&(x.Status=="Paid"||x.Status=="PartiallyRefunded"),ct)??throw Conflict("Captured Razorpay payment required.");
             if(payment.TransactionId is null||payment.GatewayOrderId is null)throw Conflict("Gateway payment reference required.");
             if(await db.Refunds.AnyAsync(x=>x.PaymentId==payment.Id&&x.Status=="Processing",ct))throw Conflict("Resolve existing in-flight refund first.");
