@@ -14,12 +14,18 @@ public sealed partial class CatalogManagementService
     {
         var q = db.Products.AsNoTracking();
         if (search.BrandId is Guid brand) q = q.Where(p => p.BrandId == brand);
-        if (search.CategoryId is Guid category) q = q.Where(p => p.Categories.Any(c => c.CategoryId == category));
+        if (search.CategoryId is Guid category)
+        {
+            var all=await db.Categories.AsNoTracking().Select(x=>new{x.Id,x.ParentId}).ToListAsync(ct);
+            var ids=new HashSet<Guid>{category};var queue=new Queue<Guid>();queue.Enqueue(category);
+            while(queue.TryDequeue(out var current))foreach(var child in all.Where(x=>x.ParentId==current))if(ids.Add(child.Id))queue.Enqueue(child.Id);
+            q=q.Where(p=>p.Categories.Any(c=>ids.Contains(c.CategoryId)));
+        }
         if (search.Status is CatalogProductStatus status) q = q.Where(p => p.Status == (ProductStatus)(int)status);
         if (!string.IsNullOrWhiteSpace(search.Query))
         {
             var term = "%" + search.Query.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-            q = q.Where(p => EF.Functions.ILike(p.Name, term, "\\") || p.Variants.Any(v => EF.Functions.ILike(v.Sku, term, "\\")));
+            q = q.Where(p => EF.Functions.ILike(p.Name, term, "\\") || EF.Functions.ILike(p.Brand.Name,term,"\\") || p.Variants.Any(v => EF.Functions.ILike(v.Sku, term, "\\")));
         }
         var total = await q.CountAsync(ct);
         var rows = await q.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip((search.Page - 1) * search.PageSize).Take(search.PageSize)
