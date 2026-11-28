@@ -44,3 +44,6 @@ The full Elvorysa.slnx includes MAUI. Install .NET 10 MAUI workloads and Android
 
 ## Status
 Source migration and architecture scaffold only. Build, tests, browser runtime, MAUI and database connectivity have not been executed. The legacy branch remains available. See docs/ARCHITECTURE.md for decisions and remaining work.
+
+## Catalog API
+Product/catalog master management, SKU/product CRUD, opening inventory, typed JSON import, bulk selling-price changes, and public details/list filters are implemented in source. See [catalog API](docs/CATALOG_API.md). Actual database and UI integration tests are pending.

@@ -27,7 +27,7 @@ public sealed class CatalogReader(ElvorysaDbContext db) : ICatalogReader
             q = q.Where(x => x.Categories.Any(c => ids.Contains(c.CategoryId)));
         }
         var min = search.MinPrice ?? 0;
-        var max = search.MaxPrice ?? decimal.MaxValue;
+        var max = search.MaxPrice ?? 9999999999999999.99m;
         q = q.Where(x => x.Variants.Any(v => v.IsActive && v.SellingPrice >= min && v.SellingPrice <= max));
         if (!string.IsNullOrWhiteSpace(search.Query))
         {

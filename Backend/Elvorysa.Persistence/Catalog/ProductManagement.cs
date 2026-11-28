@@ -68,8 +68,8 @@ public sealed partial class CatalogManagementService
 
     public async Task<IReadOnlyList<VariantCombinationDto>> GenerateVariantsAsync(Guid categoryId, GenerateVariantsRequest input, CancellationToken ct)
     {
-        var mappings = (await EffectiveAttributesAsync(categoryId, ct)).Where(x => x.IsVariantAxis).ToDictionary(x => x.AttributeId);
         var combinations = Generate(input.Axes);
+        var mappings = (await EffectiveAttributesAsync(categoryId, ct)).Where(x => x.IsVariantAxis).ToDictionary(x => x.AttributeId);
         Require(mappings.Values.Where(x => x.IsRequired).All(x => input.Axes.Any(a => a.AttributeId == x.AttributeId)), "Required variant axis missing.");
         foreach (var a in input.Axes)
             Require(mappings.TryGetValue(a.AttributeId, out var m) && a.ValueIds.All(v => m.Values.Any(x => x.Id == v)), "Axis or value is not mapped to the primary category.");
@@ -179,6 +179,7 @@ public sealed partial class CatalogManagementService
             if (v.Id.HasValue)
             {
                 Require(row.Sku == sku && row.CombinationKey == key, "Existing SKU and variant combination are immutable.", 409);
+                Require(canChangeCost || v.CostPrice == 0 || v.CostPrice == row.CostPrice, "Only Admin can modify cost prices.", 403);
                 Require(v.OpeningQuantity == 0, "Use inventory adjustments for existing SKUs.");
                 Require(row.Inventory is not null, "Existing SKU has no inventory record.", 409);
                 if (!v.IsActive) Require(row.Inventory!.ReservedQuantity == 0, "SKU with reserved inventory cannot be deactivated.", 409);
