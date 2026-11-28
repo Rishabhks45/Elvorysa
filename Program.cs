@@ -1,0 +1,10 @@
+using GlowBeauty.Components;
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddScoped<GlowBeauty.Models.ShopState>();
+builder.Services.AddScoped<GlowBeauty.Models.PortalState>();
+var app = builder.Build();
+app.UseStaticFiles();
+app.UseAntiforgery();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+app.Run();

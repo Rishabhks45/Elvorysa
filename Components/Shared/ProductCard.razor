@@ -1,0 +1,21 @@
+<article class="product-card group min-w-0">
+    <div class="product-photo relative">
+        <button class="image-button" aria-label="View @Item.Name" @onclick="() => View.InvokeAsync(Item)"><img src="images/@(Item.Image).svg" alt="@Item.Name" loading="lazy" /></button>
+        @if (!string.IsNullOrEmpty(Item.Badge)) { <span class="product-badge">@Item.Badge</span> }
+        <button class="wish-button @(IsWished ? "wished" : "")" aria-label="Toggle wishlist for @Item.Name" aria-pressed="@IsWished" @onclick="() => Wish.InvokeAsync(Item)"><Icon Name="heart" Size="20" /></button>
+    </div>
+    <div class="pt-3">
+        <p class="text-xs font-semibold tracking-widest uppercase">@Item.Brand</p>
+        <button class="product-name text-left" @onclick="() => View.InvokeAsync(Item)">@Item.Name</button>
+        <p class="rating text-xs"><span>★</span> @Item.Rating <span class="text-neutral-500">(@Item.Reviews)</span></p>
+        <div class="flex items-center flex-wrap gap-2 my-2 text-sm"><strong>₹@Item.Price</strong><del class="text-neutral-500">₹@Item.Mrp</del><span class="discount">@Item.Discount% OFF</span></div>
+        <button class="outline-btn w-full" @onclick="() => Add.InvokeAsync(Item)">Add to Bag</button>
+    </div>
+</article>
+@code {
+    [Parameter, EditorRequired] public Product Item {get;set;} = default!;
+    [Parameter] public bool IsWished {get;set;}
+    [Parameter] public EventCallback<Product> Wish {get;set;}
+    [Parameter] public EventCallback<Product> Add {get;set;}
+    [Parameter] public EventCallback<Product> View {get;set;}
+}

@@ -1,0 +1,1 @@
+{"name":"glow-beauty","private":true,"scripts":{"css:build":"tailwindcss -i ./Styles/input.css -o ./wwwroot/css/tailwind.css --minify","css:watch":"tailwindcss -i ./Styles/input.css -o ./wwwroot/css/tailwind.css --watch"},"devDependencies":{"tailwindcss":"4.1.10","@tailwindcss/cli":"4.1.10"}}
