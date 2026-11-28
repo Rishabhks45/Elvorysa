@@ -5,8 +5,8 @@
 <StoreHeader/><main class="shell inner-page"><h1>My returns</h1>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(OrderId.HasValue){<form class="panel-box form-grid" @onsubmit="Submit" @onsubmit:preventDefault><h2>Request return</h2>
-<label>Order item<select required @bind="ItemId"><option value="">Select item</option>@foreach(var line in Returnable){<option value="@line.Id">@line.ProductName · @line.Sku (@line.ReturnableQuantity available to return)</option>}</select></label>
-<label>Quantity<input required type="number" min="1" max="@(Returnable.FirstOrDefault(x=>x.Id==ItemId)?.ReturnableQuantity??1)" @bind="Quantity"/></label><label>Reason<textarea required maxlength="200" @bind="Reason"/></label><button class="black-btn" type="submit" disabled="@(Busy||Returnable.Length==0)">Request return</button></form>}
+<GlowSelect TItem="ReturnableItemDto" TValue="Guid?" Items="@Returnable" TextSelector="@(x=>x.ProductName+" · "+x.Sku+" ("+x.ReturnableQuantity+" available)")" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="ItemId" Label="Order item" Required="true" ShowValidation="true"/>
+<label>Quantity<input required type="number" min="1" max="@(Returnable.FirstOrDefault(x=>x.Id==ItemId)?.ReturnableQuantity??1)" @bind="Quantity"/></label><label>Reason<textarea required maxlength="200" @bind="Reason"/></label><button class="black-btn" type="submit" disabled="@(Busy||Returnable.Length==0||ItemId is null)">Request return</button></form>}
 @foreach(var row in Data.Items){<article class="panel-box"><h3>@row.ReturnNumber</h3><p>@row.ProductName × @row.Quantity</p><p>@row.Status · @row.Reason</p></article>}
 @if(!Busy&&Error==""&&Data.Items.Count==0){<p>No return requests yet.</p>}
 <div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button></div><a href="/account/orders">My orders</a></main><StoreFooter/>
