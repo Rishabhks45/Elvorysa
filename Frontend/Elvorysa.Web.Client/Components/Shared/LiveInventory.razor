@@ -1,0 +1,25 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>@(LowOnly?"Low stock":"Inventory") | ELVORYSA</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">INVENTORY</p><h1>@(LowOnly?"Low stock":"Inventory")</h1><p>SKU-wise database stock and adjustments.</p></div><a class="outline-btn" href="/admin/stock-transactions">Transaction history</a></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}@if(Message!=""){<p class="notice">@Message</p>}
+<section class="panel-box"><div class="portal-toolbar"><input placeholder="Search SKU, product or brand" @bind="Query"/><button class="outline-btn" @onclick="Search" disabled="@Busy">Search</button></div>
+@if(Busy){<p>Loading…</p>}
+<div class="table-wrap"><table><thead><tr><th>SKU / Product</th><th>Total</th><th>Reserved</th><th>Available</th><th>Threshold</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+@foreach(var r in Data.Items){<tr><td><strong>@r.Sku</strong><p>@r.ProductName · @r.BrandName</p></td><td>@r.Quantity</td><td>@r.ReservedQuantity</td><td>@r.AvailableQuantity</td><td>@r.LowStockThreshold</td><td>@(!r.IsActive?"Inactive":r.IsOutOfStock?"Out of stock":r.IsLowStock?"Low stock":"In stock")</td><td><button class="outline-btn" @onclick="()=>Open(r,false)">Adjust</button><button class="outline-btn" @onclick="()=>Open(r,true)">Threshold</button></td></tr>}
+</tbody></table></div><div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>@Data.TotalCount SKUs · Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button></div></section>
+@if(Selected is {} item){<div class="overlay" @onclick="Close"></div><aside class="drawer portal-drawer"><div class="drawer-header"><h2>@item.Sku</h2><button class="icon-btn" @onclick="Close"><Icon Name="close"/></button></div><form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
+@if(Error!=""){<p class="catalog-error">@Error</p>}
+@if(Threshold){<label>Low stock threshold<input type="number" min="0" @bind="Amount"/></label>}
+else{<p>Available: @item.AvailableQuantity</p><label>Operation<select @bind="Operation">@foreach(var x in Enum.GetValues<ManualStockOperation>()){<option value="@x">@x</option>}</select></label><label>Quantity delta<input type="number" @bind="Amount"/></label><label>Reason<textarea required maxlength="1000" @bind="Remarks"/></label>}
+<button class="black-btn" type="submit" disabled="@Busy">Save</button></form></aside>}
+@code{
+    [Parameter]public bool LowOnly{get;set;}
+    private PageResult<InventoryItemDto> Data=new([],0,1,24);private int Page=1,Amount=1;private string Query="",Error="",Message="",Remarks="";private bool Busy,Threshold;private InventoryItemDto? Selected;private Guid RequestId;private StockAdjustmentRequest? LastAttempt;private ManualStockOperation Operation=ManualStockOperation.StockIn;
+    protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}
+    private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<InventoryItemDto>>("admin/inventory"+(LowOnly?"/low-stock":"")+UiApi.Query(("q",Query),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load inventory.";}finally{Busy=false;}}
+    private async Task Search(){Page=1;await Load();}private async Task Move(int by){Page+=by;await Load();}
+    private void Open(InventoryItemDto item,bool threshold){Selected=item;Threshold=threshold;Amount=threshold?item.LowStockThreshold:1;Remarks=Error="";Operation=ManualStockOperation.StockIn;RequestId=Guid.NewGuid();LastAttempt=null;}
+    private void Close(){if(!Busy)Selected=null;}
+    private async Task Save(){if(Busy||Selected is null)return;Busy=true;Error="";try{if(Threshold)await Api.Save<bool>("PUT",$"admin/inventory/{Selected.VariantId}/threshold",new StockThresholdRequest(Amount));else{if(LastAttempt is {} last&&(last.Operation!=Operation||last.Quantity!=Amount||last.Remarks!=Remarks)){Error="Retry the original adjustment unchanged, or close and check transaction history before starting a new adjustment.";return;}LastAttempt=new(RequestId,Operation,Amount,Remarks);await Api.Save<StockMovementDto>("POST",$"admin/inventory/{Selected.VariantId}/adjustments",LastAttempt);}Selected=null;Message="Inventory updated.";await Load();}catch(UiApiException ex){Error=ex.Message;if(ex.Status is 400 or 409)LastAttempt=null;}catch{Error="Request outcome unknown. Retry unchanged or check history before starting a new request.";}finally{Busy=false;}}
+}

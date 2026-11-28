@@ -1,4 +1,28 @@
 @page "/admin/payment-settings"
 @layout AdminLayout
-
-<PortalRecords />
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Razorpay settings | ELVORYSA</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">CONFIGURATION</p><h1>Razorpay settings</h1><p>Separate encrypted Test and Live credentials. Saving does not activate checkout.</p></div></div>
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}@if(Message!=""){<p class="notice">@Message</p>}
+<section class="panel-box form-grid">
+<div class="action-row"><button class="outline-btn" disabled="@Busy" @onclick="()=>Choose(PaymentGatewayMode.Test)">Test mode</button><button class="outline-btn" disabled="@Busy" @onclick="()=>Choose(PaymentGatewayMode.Live)">Live mode</button><strong>@Mode</strong></div>
+<form class="form-grid" @onsubmit="Save" @onsubmit:preventDefault>
+<label>Key ID<input required @bind="KeyId" autocomplete="off"/></label><label>Key Secret @(Current?.HasKeySecret==true?"(configured; leave blank to keep)":"(required)")<input type="password" autocomplete="new-password" @bind="KeySecret"/></label>
+<label>Webhook Secret @(Current?.HasWebhookSecret==true?"(configured; leave blank to keep)":"")<input type="password" autocomplete="new-password" @bind="WebhookSecret"/></label>
+<label>Razorpay Account ID (optional)<input @bind="AccountId"/></label>
+@if(Current?.PreviousWebhookSecretExpiresAt is {} expiry){<p class="muted">Previous secret grace period until @expiry.ToLocalTime().ToString("g")</p>}
+<button class="black-btn" disabled="@Busy" type="submit">Save @Mode configuration</button>
+</form><h3>Webhook setup</h3><p>Use the public backend HTTPS host with this path:</p><code>/api/v1/webhooks/razorpay/@Mode.ToString().ToLowerInvariant()</code><p>Enable these events in Razorpay Dashboard:</p><div>@foreach(var e in RazorpayWebhookEvents.Recommended){<p><code>@e</code></p>}</div></section>
+<section class="panel-box"><div class="page-heading"><h2>Webhook inbox · @Mode</h2><button class="outline-btn" disabled="@Busy" @onclick="LoadEvents">Refresh</button></div><p class="muted">Pending means received, not reconciled. Payments are not activated yet.</p>
+<div class="table-wrap"><table><thead><tr><th>Received</th><th>Event</th><th>Event ID</th><th>Gateway payment</th><th>Status</th></tr></thead><tbody>@foreach(var e in Events.Items){<tr><td>@e.ReceivedAt.ToLocalTime().ToString("g")</td><td>@e.EventType</td><td>@e.EventId</td><td>@e.GatewayPaymentId</td><td>@e.Status</td></tr>}</tbody></table></div><div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>@Events.TotalCount events · Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*50>=Events.TotalCount)" @onclick="()=>Move(1)">Next</button></div></section>
+@code{
+private const string Path="admin/payment-gateways/razorpay";private RazorpayConfigurationDto[] Configs=[];private PaymentGatewayMode Mode=PaymentGatewayMode.Test;private RazorpayConfigurationDto? Current=>Configs.FirstOrDefault(x=>x.Mode==Mode);private string KeyId="",KeySecret="",WebhookSecret="",AccountId="",Error="",Message="";private bool Busy;private int Page=1;private PageResult<RazorpayWebhookEventDto> Events=new([],0,1,50);
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}
+private void Fill(){KeyId=Current?.KeyId??"";AccountId=Current?.WebhookAccountId??"";KeySecret=WebhookSecret="";}
+private async Task Load(){Busy=true;try{Configs=await Api.Get<RazorpayConfigurationDto[]>(Path);Fill();await LoadEvents();}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load Razorpay settings.";}finally{Busy=false;}}
+private async Task Choose(PaymentGatewayMode mode){Mode=mode;Page=1;Error=Message="";Fill();await LoadEvents();}
+private async Task Move(int by){Page+=by;await LoadEvents();}
+private async Task LoadEvents(){try{Events=await Api.Get<PageResult<RazorpayWebhookEventDto>>(Path+"/webhook-events"+UiApi.Query(("mode",Mode.ToString()),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load webhook events.";}}
+private async Task Save(){if(Busy)return;Busy=true;Error=Message="";try{await Api.Save<RazorpayConfigurationDto>("PUT",Path+"/"+Mode,new SaveRazorpayConfigurationRequest{KeyId=KeyId,KeySecret=string.IsNullOrEmpty(KeySecret)?null:KeySecret,WebhookSecret=string.IsNullOrEmpty(WebhookSecret)?null:WebhookSecret,WebhookAccountId=string.IsNullOrWhiteSpace(AccountId)?null:AccountId});Message="Configuration saved.";await Load();}catch(UiApiException e){Error=e.Message;}catch{Error="Save failed.";}finally{KeySecret=WebhookSecret="";Busy=false;}}
+}

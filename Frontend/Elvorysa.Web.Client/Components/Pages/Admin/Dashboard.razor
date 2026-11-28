@@ -1,8 +1,14 @@
 @page "/admin"
 @page "/admin/dashboard"
 @layout AdminLayout
-@inherits GlowBeauty.Components.PageLogic.PortalPageBase
-<PageTitle>Dashboard | GLOW</PageTitle>
-<div class="page-heading"><div><p class="eyebrow">@Role.ToUpperInvariant() WORKSPACE</p><h1>@Title</h1><p>@(Current?.Description??"Here's what's happening with your beauty business.")</p></div>@if(Current is {} sec && !string.IsNullOrEmpty(sec.Action)){<button class="black-btn" @onclick="New"><Icon Name="plus" Size="18" /> @sec.Action</button>}else if(Section==null){<a class="outline-btn" href="@(Base+"/orders")">View orders <Icon Name="arrow-right" Size="18" /></a>}</div>
-@if(Message!=""){<div class="notice" role="status">@Message<button type="button" aria-label="Dismiss notification" @onclick='()=>Message=""'><Icon Name="close" Size="18" /></button></div>}
-<div class="metric-grid">@foreach(var metric in Metrics){<article class="panel-box metric"><p>@metric.Name</p><strong>@metric.Value</strong><span>@metric.Change</span><small>Illustrative sample data</small></article>}</div><div class="dashboard-grid"><section class="panel-box"><div class="page-heading compact"><div><h2>Revenue overview</h2><p class="muted">Monthly sales · sample data</p></div><GlowSelect TItem="string" TValue="string" Items="@(new[]{"Last 6 months","Last 3 months"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Period" Clearable="false" Searchable="false" Label="Time range" /></div><div class="bar-chart">@foreach(var b in Bars.TakeLast(Period=="Last 3 months"?3:6)){<div><span>₹@b.Value k</span><div class="bar-fill" style="height:@(b.Value*2)px"></div><small>@b.Month</small></div>}</div></section><section class="panel-box"><h2>Quick actions</h2><div class="quick-links">@foreach(var s in Sections.Take(5)){<a href="@(Base+"/"+s.Key)"><span>@s.Label</span><Icon Name="arrow-right" Size="18" /></a>}</div></section></div><section class="panel-box"><h2>Recent orders</h2><div class="table-wrap"><table><thead><tr>@foreach(var c in PortalData.Admin.First(s=>s.Key=="orders").Columns){<th>@c</th>}</tr></thead><tbody>@foreach(var row in PortalData.Admin.First(s=>s.Key=="orders").Rows){<tr>@foreach(var cell in row){<td>@cell</td>}</tr>}</tbody></table></div></section>
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Dashboard | ELVORYSA</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">ELVORYSA WORKSPACE</p><h1>Dashboard</h1><p>Current catalog and stock overview.</p></div></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}
+@if(Summary is {} s){
+<div class="metric-grid">
+@foreach(var m in new[]{("Total products",Products.ToString()),("SKU count",s.SkuCount.ToString()),("Available stock",s.AvailableQuantity.ToString()),("Low stock",s.LowStockCount.ToString())}){<article class="panel-box metric"><p>@m.Item1</p><strong>@m.Item2</strong></article>}
+</div>}else if(Error==""){<p>Loading inventory…</p>}
+<section class="panel-box"><h2>Quick actions</h2><div class="quick-links"><a href="/admin/products/add">Add product</a><a href="/admin/categories">Categories</a><a href="/admin/inventory">Inventory</a><a href="/admin/low-stock">Low stock</a></div><p class="muted">Revenue and orders will appear after the order and payment APIs are connected.</p></section>
+@code{private InventorySummaryDto? Summary;private int Products;private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{Summary=await Api.Get<InventorySummaryDto>("admin/inventory/summary");Products=(await Api.Get<PageResult<ProductAdminSummary>>("admin/catalog/products?pageSize=1")).TotalCount;}catch{Error="Unable to load dashboard data.";}StateHasChanged();}}}

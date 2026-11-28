@@ -1,4 +1,8 @@
 @page "/admin/inventory-reports"
 @layout AdminLayout
-
-<PortalRecords />
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Inventory valuation | ELVORYSA</PageTitle><div class="page-heading"><h1>Inventory valuation</h1></div>
+@if(Error!=""){<p class="catalog-error">@Error</p>}
+@if(Report is {} r){<div class="metric-grid"><article class="panel-box metric"><p>Total inventory value</p><strong>₹@r.CostValue.ToString("N2")</strong></article><article class="panel-box metric"><p>Available inventory value</p><strong>₹@r.AvailableCostValue.ToString("N2")</strong></article><article class="panel-box metric"><p>Stock quantity</p><strong>@r.Summary.TotalQuantity</strong></article></div><p class="muted">Current cost-price valuation, not an accounting FIFO report.</p>}
+@code{private InventoryReportDto? Report;private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{Report=await Api.Get<InventoryReportDto>("admin/inventory/reports/valuation");}catch(UiApiException ex){Error=ex.Message;}catch{Error="Unable to load valuation.";}StateHasChanged();}}}
