@@ -34,3 +34,5 @@ public sealed record VariantCombinationDto(string CombinationKey, IReadOnlyList<
 public sealed record PublicVariantDetail(Guid Id, string Sku, decimal Mrp, decimal SellingPrice, int AvailableQuantity, IReadOnlyList<VariantOptionInput> Options);
 public sealed record PublicSpecificationDto(string Name, string Code, string? Value, decimal? NumberValue, bool? BooleanValue, string? Unit);
 public sealed record PublicProductDetail(Guid Id, string Name, string Slug, string Brand, string Description, string? Ingredients, string? Benefits, string? HowToUse, string? Warnings, IReadOnlyList<PublicVariantDetail> Variants, IReadOnlyList<ProductImageInput> Images, IReadOnlyList<PublicSpecificationDto> Specifications, IReadOnlyList<EffectiveAttributeDto> VariantAxes, string? MetaTitle, string? MetaDescription);
+
+public sealed record CatalogSaved(Guid Id);

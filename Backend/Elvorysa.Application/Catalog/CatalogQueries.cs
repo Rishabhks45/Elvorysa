@@ -16,6 +16,9 @@ public sealed class ProductSearchValidator:AbstractValidator<ProductSearch>
         RuleFor(x=>x.Page).InclusiveBetween(1,10000);
         RuleFor(x=>x.PageSize).InclusiveBetween(1,100);
         RuleFor(x=>x.Query).MaximumLength(200);
+        RuleFor(x=>x.MinPrice).Must(x=>!x.HasValue || CatalogRules.Money(x.Value));
+        RuleFor(x=>x.MaxPrice).Must(x=>!x.HasValue || CatalogRules.Money(x.Value));
+        RuleFor(x=>x).Must(x=>!x.MinPrice.HasValue || !x.MaxPrice.HasValue || x.MinPrice.Value<=x.MaxPrice.Value).WithMessage("Minimum price cannot exceed maximum price.");
     }
 }
 public sealed class ListProductsHandler(ICatalogReader reader):IRequestHandler<ListProductsQuery,PageResult<ProductDto>>

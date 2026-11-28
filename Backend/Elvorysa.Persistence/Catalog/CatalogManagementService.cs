@@ -9,8 +9,15 @@ using static Elvorysa.Application.Catalog.CatalogRules;
 
 namespace Elvorysa.Persistence.Catalog;
 
-public sealed partial class CatalogManagementService(ElvorysaDbContext db, TimeProvider clock) : ICatalogManagement
+public sealed partial class CatalogManagementService : ICatalogManagement
 {
+    private readonly ElvorysaDbContext db;
+    private readonly TimeProvider clock;
+    public CatalogManagementService(ElvorysaDbContext db, TimeProvider clock)
+    {
+        this.db = db;
+        this.clock = clock;
+    }
     private DateTimeOffset Now => clock.GetUtcNow();
     private static T Found<T>(T? value) where T : class => value ?? throw new CatalogException("Catalog record not found.", 404);
     private async Task<T> Write<T>(Func<Task<T>> work, CancellationToken ct)

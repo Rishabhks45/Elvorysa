@@ -10,6 +10,7 @@ public static class MauiProgram
         builder.Services.AddSingleton(new HttpClient{BaseAddress=new Uri("https://api.elvorysa.com/")});
         builder.Services.AddScoped<ElvorysaClient>();
         builder.Services.AddScoped<AuthApiClient>();
+        builder.Services.AddScoped<CatalogAdminApiClient>();
         return builder.Build();
     }
 }

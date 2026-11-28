@@ -1,5 +1,7 @@
 using Elvorysa.Application.Catalog;
 using Elvorysa.Api.Auth;
+using Elvorysa.Api.Catalog;
+using Elvorysa.Persistence.Catalog;
 using Elvorysa.Contracts;
 using Elvorysa.Persistence;
 using FluentValidation;
@@ -14,6 +16,8 @@ builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
 builder.Services.AddScoped<ICatalogReader,CatalogReader>();
+builder.Services.AddScoped<ICatalogManagement,CatalogManagementService>();
+builder.Services.AddScoped<IValidator<CatalogAdminSearch>,AdminCatalogSearchValidator>();
 builder.Services.AddScoped<IValidator<ProductSearch>,ProductSearchValidator>();
 builder.Services.AddMediatR(x=>x.RegisterServicesFromAssemblyContaining<ListProductsQuery>());
 var origins=builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()??[];
@@ -31,7 +35,7 @@ app.UseCors("Web");
 app.Use(async (context, next) =>
 {
     var isAuth = context.Request.Path.StartsWithSegments("/api/v1/auth") ||
-        context.Request.Path.StartsWithSegments("/api/v1/admin/auth");
+        context.Request.Path.StartsWithSegments("/api/v1/admin");
     if (isAuth || context.Request.Headers.ContainsKey("Authorization"))
     {
         context.Response.Headers.CacheControl = "no-store";
@@ -50,11 +54,12 @@ app.UseAuthorization();
 if(app.Environment.IsDevelopment())app.MapOpenApi().AllowAnonymous();
 var api=app.MapGroup("/api/v1");
 api.MapElvorysaAuth();
+api.MapCatalogManagement();
 api.MapGet("/health",()=>new ApiHealth("Healthy","Elvorysa.Api")).AllowAnonymous();
 api.MapGet("/categories",(ICatalogReader r,CancellationToken ct)=>r.CategoriesAsync(ct)).AllowAnonymous();
 api.MapGet("/brands",(ICatalogReader r,CancellationToken ct)=>r.BrandsAsync(ct)).AllowAnonymous();
-api.MapGet("/products",async (string? q,int? page,int? pageSize,IValidator<ProductSearch> validator,ISender sender,CancellationToken ct)=>{
-    var request=new ProductSearch(q,page??1,pageSize??24);
+api.MapGet("/products",async (string? q,int? page,int? pageSize,Guid? brandId,Guid? categoryId,decimal? minPrice,decimal? maxPrice,IValidator<ProductSearch> validator,ISender sender,CancellationToken ct)=>{
+    var request=new ProductSearch(q,page??1,pageSize??24,brandId,categoryId,minPrice,maxPrice);
     var result=await validator.ValidateAsync(request,ct);
     if(!result.IsValid)return (IResult)Results.ValidationProblem(result.Errors.GroupBy(e=>e.PropertyName).ToDictionary(g=>g.Key,g=>g.Select(e=>e.ErrorMessage).ToArray()));
     return Results.Ok(await sender.Send(new ListProductsQuery(request),ct));

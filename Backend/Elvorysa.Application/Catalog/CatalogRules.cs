@@ -82,6 +82,6 @@ public sealed class AdminCatalogSearchValidator : AbstractValidator<CatalogAdmin
         RuleFor(x => x.Query).MaximumLength(200);
         RuleFor(x => x.Page).InclusiveBetween(1, 10000);
         RuleFor(x => x.PageSize).InclusiveBetween(1, 100);
-        RuleFor(x => x.Status).IsInEnum().When(x => x.Status.HasValue);
+        RuleFor(x => x.Status).Must(x => !x.HasValue || Enum.IsDefined(x.Value));
     }
 }
