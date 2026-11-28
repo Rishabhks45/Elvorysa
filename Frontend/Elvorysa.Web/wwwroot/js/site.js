@@ -14,3 +14,12 @@ window.glowSelect = (() => {
     detach(root) { const entry=entries.get(root); if(!entry)return; document.removeEventListener('pointerdown',entry.pointer);root.removeEventListener('keydown',entry.key);entries.delete(root); }
   };
 })();
+
+window.elvorysaApi = async (method, path, body) => {
+  const response = await fetch('/ui-api/' + path, {
+    method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    headers: { 'X-Elvorysa-UI': '1', ...(body == null ? {} : {'Content-Type':'application/json'}) },
+    ...(body == null ? {} : {body})
+  });
+  return {status: response.status, body: await response.text()};
+};

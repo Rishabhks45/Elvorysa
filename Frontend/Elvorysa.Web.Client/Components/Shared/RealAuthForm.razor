@@ -1,0 +1,40 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+@inject NavigationManager Nav
+<main class="shell inner-page"><div class="breadcrumb"><a href="/">Back to ELVORYSA</a></div>
+<div class="auth-layout"><div class="auth-art"><p class="eyebrow">THE GOOD BEAUTY CLUB</p><h2>Beauty begins with you.</h2><img src="images/hero-skin.svg" alt="Beauty essentials"/></div>
+<form class="auth-form form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
+<p class="eyebrow">WELCOME TO ELVORYSA</p><h1>@Title</h1>
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+@if(Notice!=""){<p class="notice" role="status">@Notice</p>}
+@if(Kind=="register"){
+<label>First name<input required maxlength="100" @bind="FirstName" autocomplete="given-name"/></label>
+<label>Last name<input required maxlength="100" @bind="LastName" autocomplete="family-name"/></label>
+<label>Mobile (optional)<input type="tel" @bind="Mobile" autocomplete="tel"/></label>}
+@if(Kind!="reset-password"){<label>Email address<input required type="email" @bind="Email" autocomplete="email"/></label>}
+@if(Kind!="forgot-password"){<label>Password<input type="password" required minlength="@(Kind=="login"?1:12)" maxlength="128" @bind="Password" autocomplete="@(Kind=="login"?"current-password":"new-password")"/></label>}
+@if(Kind=="login"){<a href="/forgot-password" class="text-link">Forgot password?</a>}
+<button type="submit" class="black-btn" disabled="@Busy">@(Busy?"Please wait…":Title)</button>
+@if(Kind=="login"){<p>New to ELVORYSA? <a href="/register">Create account</a></p>}else{<a href="/login">Back to sign in</a>}
+</form></div></main>
+@code {
+    [Parameter] public string Kind {get;set;}="login";
+    [Parameter] public string? Token {get;set;}
+    private string Email="",Password="",FirstName="",LastName="",Mobile="",Error="",Notice="";
+    private bool Busy;
+    private string Title=>Kind switch {"register"=>"Create account","forgot-password"=>"Send reset link","reset-password"=>"Reset password",_=>"Sign in"};
+    private async Task Submit()
+    {
+        if(Busy)return; Busy=true;Error=Notice="";
+        try
+        {
+            if(Kind=="forgot-password"){Notice=(await Api.Send<MessageResponse>("POST",Kind,new ForgotPasswordRequest(Email))).Message;}
+            else if(Kind=="reset-password"){if(string.IsNullOrWhiteSpace(Token)){Error="Missing reset token.";return;}Notice=(await Api.Send<MessageResponse>("POST",Kind,new ResetPasswordRequest(Token,Password))).Message;Nav.NavigateTo("/login");}
+            else {object input=Kind=="register"?new RegisterRequest(FirstName,LastName,Email,Password,string.IsNullOrWhiteSpace(Mobile)?null:Mobile):new LoginRequest(Email,Password);await Session.SignInAsync(Kind,input);Nav.NavigateTo(Session.Staff?"/admin/dashboard":"/");}
+        }
+        catch(UiApiException ex){Error=ex.Message;}
+        catch(Exception){Error="Unable to connect to the API. Try again.";}
+        finally{Password="";Busy=false;}
+    }
+}

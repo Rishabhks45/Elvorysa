@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Elvorysa.ApiClient;
 using GlowBeauty.Models;
 var builder=WebAssemblyHostBuilder.CreateDefault(args);
+builder.Services.AddScoped<UiApi>();
+builder.Services.AddScoped<UiSession>();
 builder.Services.AddScoped<CatalogManagement>();
 builder.Services.AddScoped<ShopState>();
 builder.Services.AddScoped<PortalState>();

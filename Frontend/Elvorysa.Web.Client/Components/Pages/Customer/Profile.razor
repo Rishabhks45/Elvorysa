@@ -1,14 +1,11 @@
 @page "/account"
-@inherits GlowBeauty.Components.PageLogic.AccountPageBase
-
-<PageTitle>@Title | GLOW</PageTitle>
-<StoreHeader WishCount="@Shop.Wishes.Count" BagCount="@Shop.Count"/>
-<main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / @Title</div>
-@if(Notice!=""){<div class="notice" role="status">@Notice <button @onclick='()=>Notice=""'>×</button></div>}
-
-<div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>@Title</h1><p>Manage your profile and shopping activity.</p></div></div><div class="account-grid"><aside class="panel-box account-menu"><div class="avatar">@Shop.Name.Take(1).FirstOrDefault()</div><strong>@Shop.Name</strong><p>@Shop.Email</p>@foreach(var item in AccountLinks){<NavLink href="@item.Path" Match="NavLinkMatch.All">@item.Label</NavLink>}<button class="text-link" @onclick="SignOut">Sign out (demo)</button></aside><section class="panel-box account-content">
-@if(OrderId is not null){var o=Shop.Orders.FirstOrDefault(x=>x.Id==OrderId);if(o is null){<h2>Order not found</h2>}else{<h2>Order #@o.Id</h2><p class="muted">@o.Date.ToString("dd MMM yyyy") · @o.Status</p>@foreach(var l in o.Lines){<div class="bag-item"><img src="@l.Image" alt=""/><div><strong>@l.Name</strong><p>@l.Variant · @l.Sku</p><p>Quantity @l.Quantity</p></div><strong>₹@(l.UnitPrice*l.Quantity)</strong></div>}@if(o.Address!=""){<div class="panel-box"><h3>Delivery details</h3><p>@o.Recipient · @o.Phone</p><p>@o.Address</p><p class="muted">@o.Payment</p></div>}<h3>Total (demo): ₹@o.Total</h3><div class="action-row"><a class="outline-btn" href="/track-order">Track order</a><a class="outline-btn" href="/returns">Request return</a></div>}}
-else if(Section=="orders"){<h2>My orders</h2>@foreach(var o in Shop.Orders){<article class="order-card"><div><strong>#@o.Id</strong><p>@o.Date.ToString("dd MMM yyyy") · @o.Lines.Length product(s)</p></div><span class="status-pill">@o.Status</span><strong>₹@o.Total</strong><a class="outline-btn" href="@($"/account/orders/{o.Id}")">View order</a></article>}}
-else if(Section=="addresses"){<h2>Saved addresses</h2>@foreach(var a in Shop.Addresses.ToArray()){<div class="order-card"><span>@a</span><button class="text-link" @onclick="()=>Shop.Addresses.Remove(a)">Remove</button></div>}<form class="form-grid" @onsubmit="AddAddress" @onsubmit:preventDefault><label>New address<textarea required @bind="Address" placeholder="Name, street, city and PIN"/></label><button class="black-btn" type="submit">Add address</button></form>}
-else{<h2>Personal information</h2><form class="form-grid" @onsubmit="SaveProfile" @onsubmit:preventDefault><label>Full name<input required @bind="Name"/></label><label>Email<input type="email" required @bind="Email"/></label><label>Mobile number<input type="tel" @bind="Phone"/></label><button class="black-btn" type="submit">Save changes</button></form>}
-</section></div></main><StoreFooter/>
+@using Elvorysa.Contracts
+@inject UiSession Session
+@inject NavigationManager Nav
+<PageTitle>My account | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><h1>My account</h1>
+@if(!Session.Ready){<p>Loading account…</p>}
+else if(Session.User is {} u){<section class="panel-box form-grid"><h2>@u.FirstName @u.LastName</h2><p>@u.Email</p><p>@u.Mobile</p><p>Email verified: @(u.EmailVerified?"Yes":"No")</p>@if(Session.Staff){<a href="/admin/dashboard">Admin workspace</a>}<button class="outline-btn" @onclick="Logout">Sign out</button><p class="muted">Profile editing, addresses and order history are pending backend integration.</p></section>}
+else{<a class="black-btn" href="/login">Sign in</a>}
+@if(Error!=""){<p role="alert">@Error</p>}</main><StoreFooter/>
+@code {private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{await Session.LoadAsync();}catch{Error="Could not load your account.";}StateHasChanged();}}private async Task Logout(){try{await Session.SignOutAsync();Nav.NavigateTo("/login");}catch{Error="Sign out failed. Try again.";}}}

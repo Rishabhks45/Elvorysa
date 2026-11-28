@@ -1,7 +1,19 @@
+@inject NavigationManager Nav
 <Router AppAssembly="typeof(Routes).Assembly">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(CustomerLayout)" />
+        @if(UnconnectedCustomerRoute(Nav.ToBaseRelativePath(Nav.Uri)))
+        {
+            <LayoutView Layout="typeof(CustomerLayout)"><StoreHeader/><main class="shell inner-page"><div class="empty-state"><h1>Coming soon</h1><p>This feature is not connected to the backend yet.</p><a class="black-btn" href="/shop">Continue shopping</a></div></main><StoreFooter/></LayoutView>
+        }
+        else {<RouteView RouteData="routeData" DefaultLayout="typeof(CustomerLayout)" />}
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
     <NotFound><LayoutView Layout="typeof(CustomerLayout)"><div class="shell inner-page"><h1>Page not found</h1><a href="/">Return home</a></div></LayoutView></NotFound>
 </Router>
+@code {
+    private static bool UnconnectedCustomerRoute(string path)
+    {
+        path=path.Split('?','#')[0].Trim('/').ToLowerInvariant();
+        return path is "cart" or "checkout" or "wishlist" or "compare" or "offers" or "returns" or "track-order" or "order-success" || path.StartsWith("account/") || path.StartsWith("order-success/");
+    }
+}

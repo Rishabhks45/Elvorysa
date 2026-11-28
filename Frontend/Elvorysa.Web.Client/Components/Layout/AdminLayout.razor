@@ -1,18 +1,22 @@
 @inherits LayoutComponentBase
 @implements IDisposable
-@inject ShopState Shop
+@inject UiSession Session
 @inject NavigationManager Nav
 
-@if(!Shop.SignedIn || !DemoAccess.IsStaff(Shop.Role))
+@if(!Session.Ready)
 {
-    <main class="shell inner-page"><div class="empty-state"><h1>Staff sign in required</h1><p>Use a fictional demo staff account. No real authentication is connected.</p><a class="black-btn" href="/login">Sign in</a><a href="/">Return to store</a></div></main>
+    <main class="shell inner-page"><p>Checking session…</p></main>
+}
+else if(!Session.Staff)
+{
+    <main class="shell inner-page"><div class="empty-state"><h1>Staff sign in required</h1><p>Sign in with your registered staff account.</p><a class="black-btn" href="/login">Sign in</a><a href="/">Return to store</a></div></main>
 }
 else
 {
     <div class="portal-layout glow-admin @(Collapsed?"collapsed":"")">
         <aside class="portal-sidebar" aria-label="Admin navigation">
-            <a class="logo" href="/admin/dashboard">@(Collapsed?"g.":"glow.")</a>
-            @if(!Collapsed){<div class="portal-role">@Shop.Role <span>DEMO</span></div>}
+            <a class="logo" href="/admin/dashboard">@(Collapsed?"e.":"elvorysa.")</a>
+            @if(!Collapsed){<div class="portal-role">@Role </div>}
             <nav class="admin-menu-scroll" aria-label="Management modules" tabindex="0">
                 <NavLink href="/admin/dashboard" Match="NavLinkMatch.All" title="Dashboard"><Icon Name="dashboard" Size="19" />@if(!Collapsed){<span>Dashboard</span>}</NavLink>
                 @foreach(var group in Groups)
@@ -25,15 +29,15 @@ else
         </aside>
         <div class="portal-main">
             <header class="portal-top">
-                <div class="flex items-center gap-3"><button type="button" class="outline-btn admin-collapse" aria-label="Toggle sidebar" @onclick="()=>Collapsed=!Collapsed"><Icon Name="sidebar" Size="20" /></button><button type="button" class="outline-btn portal-mobile" @onclick="()=>MobileOpen=!MobileOpen" aria-label="Open navigation"><Icon Name="menu" Size="20" /></button><span class="muted">GLOW / @PageLabel</span></div>
-                <div class="flex items-center gap-3 admin-top-actions"><GlowHomePreview Compact="true" /><span class="demo-tag">UI only</span><button type="button" class="outline-btn" aria-label="Notifications" @onclick="()=>Notifications=!Notifications"><Icon Name="bell" Size="20" /></button><button type="button" class="avatar" aria-label="Account menu" @onclick="()=>ProfileOpen=!ProfileOpen"><Icon Name="user" Size="20" /></button></div>
+                <div class="flex items-center gap-3"><button type="button" class="outline-btn admin-collapse" aria-label="Toggle sidebar" @onclick="()=>Collapsed=!Collapsed"><Icon Name="sidebar" Size="20" /></button><button type="button" class="outline-btn portal-mobile" @onclick="()=>MobileOpen=!MobileOpen" aria-label="Open navigation"><Icon Name="menu" Size="20" /></button><span class="muted">ELVORYSA / @PageLabel</span></div>
+                <div class="flex items-center gap-3 admin-top-actions"><GlowHomePreview Compact="true" /><button type="button" class="outline-btn" aria-label="Notifications" @onclick="()=>Notifications=!Notifications"><Icon Name="bell" Size="20" /></button><button type="button" class="avatar" aria-label="Account menu" @onclick="()=>ProfileOpen=!ProfileOpen"><Icon Name="user" Size="20" /></button></div>
             </header>
-            @if(Notifications){<div class="admin-popover panel-box"><strong>Notifications</strong><p class="muted">Demo: 3 products have low stock.</p><a href="/admin/low-stock">View low stock</a></div>}
-            @if(ProfileOpen){<div class="admin-popover panel-box"><strong>@Shop.Name</strong><p>@Shop.Email</p><button class="text-link" @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></div>}
+            @if(Notifications){<div class="admin-popover panel-box"><strong>Notifications</strong><p class="muted">Check current low stock inventory.</p><a href="/admin/low-stock">View low stock</a></div>}
+            @if(ProfileOpen){<div class="admin-popover panel-box"><strong>@(Session.User?.FirstName + " " + Session.User?.LastName)</strong><p>@Session.User?.Email</p><button class="text-link" @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></div>}
             @if(MobileOpen){<nav class="portal-mobile-links" aria-label="Mobile management navigation" tabindex="0"><a href="/admin/dashboard"><Icon Name="dashboard" Size="17" /> Dashboard</a>@foreach(var s in PortalData.Admin.Where(s=>DemoAccess.CanAccess(Shop.Role,s.Key))){<a href="@("/admin/"+s.Key)"><Icon Name="@MenuIcon(s.Key)" Size="17" /> @s.Label</a>}<button @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></nav>}
             <main class="portal-content" tabindex="0" aria-label="Management content">
                 @if(DemoAccess.CanAccess(Shop.Role,Section)){@Body}
-                else{<div class="empty-state"><h1>Access restricted</h1><p>Your demo role cannot access this module.</p><a href="/admin/dashboard" class="black-btn">Dashboard</a></div>}
+                else{<div class="empty-state"><h1>Access restricted</h1><p>Your role cannot access this module.</p><a href="/admin/dashboard" class="black-btn">Dashboard</a></div>}
             </main>
         </div>
     </div>
@@ -93,8 +97,12 @@ else
         ("USERS",["customers","backoffice-users"]),
         ("ANALYTICS",["reports","sales-reports","product-reports","inventory-reports","customer-reports"]),
         ("CONFIGURATION",["settings","seo-settings","payment-settings","shipping-settings","tax-settings","notification-settings","activity-logs"])];
-    protected override void OnInitialized()=>Nav.LocationChanged+=LocationChanged;
+    private UserRole? Role=>Session.User is null?null:(UserRole)(int)Session.User.Role;
+    private static readonly HashSet<string> Integrated = new(StringComparer.OrdinalIgnoreCase) {"dashboard","categories","brands","attributes","attribute-values","category-attributes","products","inventory","stock-transactions","low-stock","inventory-reports","payment-settings"};
+    protected override void OnInitialized(){Nav.LocationChanged+=LocationChanged;Session.Changed+=SessionChanged;}
+    private void SessionChanged()=>_ = InvokeAsync(StateHasChanged);
+    protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender&&!Session.Ready){try{await Session.LoadAsync();}catch{} StateHasChanged();}}
     private void LocationChanged(object? sender,LocationChangedEventArgs e){MobileOpen=false;Notifications=false;ProfileOpen=false;_ = InvokeAsync(StateHasChanged);}
     private void Logout(){Shop.SignedIn=false;Shop.Role=null;Nav.NavigateTo("/login");}
-    public void Dispose()=>Nav.LocationChanged-=LocationChanged;
+    public void Dispose(){Nav.LocationChanged-=LocationChanged;Session.Changed-=SessionChanged;}
 }
