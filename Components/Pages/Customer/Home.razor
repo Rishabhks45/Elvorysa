@@ -55,7 +55,7 @@
         else {<p class="leading-relaxed">@InfoText</p><button class="outline-btn w-full mt-4" @onclick="ClosePanel">Continue browsing</button>}
     </div></aside>
 }
-@if(Toast!=""){<div class="toast" role="status"><Icon Name="check" Size="19"/>@Toast<button aria-label="Dismiss message" @onclick='() => Toast=""'><Icon Name="close" Size="16"/></button></div>}
+@if(Toast!=""){if(BagToast){<GlowBagAlert Message="@Toast" OnDismiss="DismissToast" />}else{<div class="toast" role="status"><Icon Name="check" Size="19"/>@Toast<button type="button" aria-label="Dismiss message" @onclick="DismissToast"><Icon Name="close" Size="16"/></button></div>}}
 @code {
     private readonly string[] Nav=["What’s New","Makeup","Skin","Hair","Fragrance","Men","Bath & Body","Tools & Appliances","Mom & Baby","Wellness","Minis","Homegrown","Gifts"];
     private readonly (string Name,string Image,string Color,string Text)[] Brands=[("GLOW LAB","serum","#e9e5da","Science meets skincare"),("ROSE & CO.","lipstick","#efdae0","Colour without limits"),("BOTANICA","oil","#e1e8df","Rooted in nature")];
@@ -66,7 +66,7 @@
     private readonly (string Name,string Text)[] Reviews=[("Ananya S.","Love the clean layout and easy product discovery."),("Meera K.","The skincare edit makes finding a routine simple."),("Riya P.","Beautiful collection and an effortless shopping experience.")];
     private readonly (string Icon,string Title,string Text)[] Trust=[("shield","Authentic beauty","Genuine products, always"),("truck","Convenient delivery","Delivered to your doorstep"),("return","Easy support","Here to help you shop")];
     private readonly (string Title,string[] Links)[] FooterGroups=[("Explore",["Makeup","Skin","Hair","Fragrance"]),("Customer Care",["Track Order","Help Centre","Returns & Refunds"]),("About GLOW",["About Us","Privacy Policy","Terms & Conditions"])];
-    private int Slide; private Hero CurrentHero=>Catalog.Heroes[Slide]; private string Search="", Menu="", Panel="", Toast="", InfoText="", InfoTitle="", Email="", NewsletterMessage="", Pincode="400013", PinInput="400013", FilterTitle=""; private bool MobileOpen; private Product? SelectedProduct; private List<Product>? Filtered; private HashSet<int> Wishes=>Shop.Wishes; private Dictionary<int,int> Cart=>Shop.Cart;
+    private int Slide; private Hero CurrentHero=>Catalog.Heroes[Slide]; private string Search="", Menu="", Panel="", InfoText="", InfoTitle="", Email="", NewsletterMessage="", Pincode="400013", PinInput="400013", FilterTitle=""; private bool MobileOpen; private Product? SelectedProduct; private List<Product>? Filtered; private HashSet<int> Wishes=>Shop.Wishes; private Dictionary<int,int> Cart=>Shop.Cart;
     private int CartCount=>Cart.Values.Sum(); private int CartTotal=>Cart.Sum(x=>Catalog.Products.First(p=>p.Id==x.Key).Price*x.Value);
     private IEnumerable<Product> SearchResults=>Catalog.Products.Where(p=>($"{p.Name} {p.Brand} {p.Category} {p.Concern}").Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase));
     private string PanelTitle=>Panel switch{"cart"=>$"Your Bag ({CartCount})","wishlist"=>"Your Wishlist","product"=>"Product Details","delivery"=>"Delivery Location","account"=>"My Account",_=>InfoTitle};
@@ -80,8 +80,12 @@
     private void ClearFilter(){Filtered=null;FilterTitle="";}
     private Task RunSearch(){if(!string.IsNullOrWhiteSpace(Search))Navigation.NavigateTo("/search?q="+Uri.EscapeDataString(Search.Trim()));return Task.CompletedTask;}
     private Task SearchKey(KeyboardEventArgs e)=>e.Key=="Enter"?RunSearch():Task.CompletedTask;
+    private string _toast="";
+    private bool BagToast;
+    private string Toast {get=>_toast;set{_toast=value;BagToast=false;}}
+    private void DismissToast()=>Toast="";
     private void ToggleWish(Product p){if(!Wishes.Add(p.Id)){Wishes.Remove(p.Id);Toast="Removed from wishlist";}else Toast="Saved to wishlist";}
-    private void AddToCart(Product p){Cart[p.Id]=Cart.GetValueOrDefault(p.Id)+1;Toast=$"{p.Name} added to bag";}
+    private void AddToCart(Product p){Cart[p.Id]=Cart.GetValueOrDefault(p.Id)+1;Toast=$"{p.Name} added to bag";BagToast=true;}
     private void ChangeQuantity(int id,int delta){var q=Cart.GetValueOrDefault(id)+delta;if(q<=0)Cart.Remove(id);else Cart[id]=q;}
     private void OpenProduct(Product p)=>Navigation.NavigateTo($"/product/{p.Id}");
     private void ClosePanel()=>Panel="";

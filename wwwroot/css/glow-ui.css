@@ -105,3 +105,18 @@ body:has(.glow-admin) {
         overscroll-behavior-y: contain;
     }
 }
+
+/* Clickable Add to Bag feedback, independent dismiss button. */
+.glow-bag-alert.toast{bottom:24px;left:auto;right:24px;transform:none;max-width:min(390px,calc(100vw - 32px));width:max-content;gap:8px;padding:0;background:#fff;color:#292424;border:1px solid #e7e3e1;border-radius:12px;box-shadow:0 8px 32px #29242424;align-items:flex-start;z-index:120}
+.glow-bag-alert-link{display:flex;align-items:flex-start;gap:12px;padding:16px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;flex:1}
+.glow-bag-alert-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;background:#e6efe7;color:#356744;border-radius:50%}
+.glow-bag-alert-copy{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.glow-bag-alert-copy strong{font-size:14px;font-weight:650}
+.glow-bag-alert-copy>span{font-size:12px;color:#746e6e}
+.glow-bag-alert-copy .glow-bag-alert-action{display:inline-flex;align-items:center;gap:6px;color:#a64e58;font-weight:600;margin-top:3px}
+.glow-bag-alert-link:hover{background:#faf6f5}
+.glow-bag-alert-close{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;margin:8px 8px 0 0;color:#746e6e;border-radius:6px}
+.glow-bag-alert-close:hover{background:#f3eded}
+.glow-bag-alert-link:focus-visible,.glow-bag-alert-close:focus-visible{outline:2px solid #a64e58;outline-offset:2px}
+.glow-bag-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.glow-bag-alert.toast{bottom:16px;right:16px}}

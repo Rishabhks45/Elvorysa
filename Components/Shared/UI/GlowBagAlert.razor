@@ -1,0 +1,20 @@
+@if(!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="toast glow-bag-alert">
+        <div class="glow-bag-live" role="status">@Message</div>
+        <a class="glow-bag-alert-link" href="/cart" aria-label="@(Message + ". View shopping bag")">
+            <span class="glow-bag-alert-icon"><Icon Name="check" Size="20" /></span>
+            <span class="glow-bag-alert-copy">
+                <strong>Added to Bag</strong>
+                <span>@Message</span>
+                <span class="glow-bag-alert-action">View Bag <Icon Name="arrow-right" Size="16" /></span>
+            </span>
+        </a>
+        <button type="button" class="glow-bag-alert-close" aria-label="Dismiss message" @onclick="Dismiss"><Icon Name="close" Size="18" /></button>
+    </div>
+}
+@code {
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    private Task Dismiss() => OnDismiss.InvokeAsync();
+}
