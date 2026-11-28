@@ -62,6 +62,24 @@ public sealed class ShopState(CatalogManagement catalog)
         var a=catalog.Attributes.First(x=>x.Id==id);
         return CatalogManagement.HasOptions(a.InputType)?value.Split(';').Select(s=>int.TryParse(s,out var n)?catalog.ValueName(n):s):new[]{value};
     }
+    public bool MatchesSearch(int id,string query)
+    {
+        var p=Find(id);if(p is null)return false;
+        var projected=Project(p);
+        var text=string.Join(" ",new[]{p.Name,projected.Brand,catalog.CategoryPath(p.CategoryId),p.Description,projected.Concern}.Concat(p.Variants.Select(v=>v.Sku+" "+VariantLabel(v))).Concat(p.Specifications.Keys.Select(k=>SpecText(p,k))));
+        return query.Split(' ',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).All(term=>text.Contains(term,StringComparison.OrdinalIgnoreCase));
+    }
+    public bool MatchesFilters(int id,IReadOnlyDictionary<int,string> filters,decimal maxPrice)
+    {
+        var p=Find(id);if(p is null)return false;
+        var maps=catalog.EffectiveMappings(p.CategoryId);
+        foreach(var f in filters)
+        {
+            var map=maps.FirstOrDefault(m=>m.AttributeId==f.Key&&m.Filterable);
+            if(map is null||(!map.Variant&&!FilterValues(p,f.Key).Contains(f.Value)))return false;
+        }
+        return p.Variants.Any(v=>v.Price<=maxPrice&&filters.Where(f=>maps.Any(m=>m.AttributeId==f.Key&&m.Variant)).All(f=>v.Options.TryGetValue(f.Key,out var option)&&catalog.ValueName(option)==f.Value));
+    }
     public void ViewProduct(int id){RecentlyViewed.Remove(id);RecentlyViewed.Insert(0,id);if(RecentlyViewed.Count>12)RecentlyViewed.RemoveAt(12);}
     public IEnumerable<Product> RecentProducts=>RecentlyViewed.Select(id=>Find(id)).OfType<CatalogProduct>().Select(Project);
     public bool ToggleCompare(int id){if(Compare.Remove(id))return true;if(Compare.Count>=4||Find(id) is null)return false;Compare.Add(id);return true;}
@@ -84,7 +102,7 @@ public sealed class ShopState(CatalogManagement catalog)
     public decimal Shipping=>Total>=999||Total==0?0:49;
     public decimal Discount=>CouponApplied?decimal.Round(Total/10,2):0;
     public decimal BeforeRewards=>Math.Max(0,Total+Shipping-Discount);
-    public decimal PointsCredit=>IsCustomer&&UsePoints?Math.Min(BeforeRewards,Rewards.Points):0;
+    public decimal PointsCredit=>IsCustomer&&UsePoints?Math.Min(Math.Floor(BeforeRewards),Rewards.Points):0;
     public decimal WalletCredit=>IsCustomer&&UseWallet?Math.Min(BeforeRewards-PointsCredit,Rewards.Wallet):0;
     public decimal GrandTotal=>BeforeRewards-PointsCredit-WalletCredit;
     public string RedeemGift(string code)
@@ -101,15 +119,15 @@ public sealed class ShopState(CatalogManagement catalog)
         if(Reviews.Any(r=>r.ProductId==productId&&r.Author==Email))return "You already reviewed this product in this session.";
         Reviews.Insert(0,new(productId,Email,rating,comment.Trim(),DateTime.Now));return null;
     }
-    public DemoOrder Place()
+    public DemoOrder Place(string recipient,string phone,string address,string payment)
     {
         var lines=Lines.ToList();if(lines.Count==0||lines.Any(x=>!x.Valid))throw new InvalidOperationException("Review unavailable items or stock quantities before checkout.");
-        var total=GrandTotal;var wallet=WalletCredit;var points=(int)Math.Ceiling(PointsCredit);var earned=IsCustomer?(int)Math.Floor(total/100):0;
+        var total=GrandTotal;var wallet=WalletCredit;var points=(int)PointsCredit;var earned=IsCustomer?(int)Math.Floor(total/100):0;
         foreach(var l in lines)Find(l.Key.ProductId)!.Variants.First(v=>v.Sku==l.Key.Sku).Quantity-=l.Quantity;
         if(IsCustomer){Rewards.Wallet-=wallet;Rewards.Points-=points;Rewards.Points+=earned;Rewards.History.Insert(0,new(DateTime.Now,"Demo order rewards",-wallet,earned-points));}
-        var order=new DemoOrder($"GL{1001+Orders.Count}",DateTime.Now,total,"Confirmed",lines.Select(x=>new OrderLine(x.Key.ProductId,x.Quantity,x.Key.Sku,x.Name,x.Variant,x.Price,x.Image)).ToArray());
+        var order=new DemoOrder($"GL{1001+Orders.Count}",DateTime.Now,total,"Confirmed",lines.Select(x=>new OrderLine(x.Key.ProductId,x.Quantity,x.Key.Sku,x.Name,x.Variant,x.Price,x.Image)).ToArray(),recipient,phone,address,payment);
         Orders.Insert(0,order);Cart.Clear();CouponApplied=UseWallet=UsePoints=false;return order;
     }
 }
 public record OrderLine(int ProductId,int Quantity,string Sku,string Name,string Variant,decimal UnitPrice,string Image);
-public record DemoOrder(string Id,DateTime Date,decimal Total,string Status,OrderLine[] Lines);
+public record DemoOrder(string Id,DateTime Date,decimal Total,string Status,OrderLine[] Lines,string Recipient="",string Phone="",string Address="",string Payment="");

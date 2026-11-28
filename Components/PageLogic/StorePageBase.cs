@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +26,7 @@ public abstract class StorePageBase : ComponentBase
  protected void SetAttribute(int id,string value){if(value=="")AttributeFilters.Remove(id);else AttributeFilters[id]=value;}
  protected void SetCategory(string value){FilterCategory=value;AttributeFilters.Clear();}
  protected void SetBrand(string value){FilterBrand=value;AttributeFilters.Clear();}
- protected decimal PriceCeiling=>Math.Max(2000,Shop.Products.Select(p=>p.Price).DefaultIfEmpty(0).Max());
+ protected decimal PriceCeiling=>Math.Max(2000,Shop.ActiveProducts.SelectMany(p=>p.Variants).Select(v=>v.Price).DefaultIfEmpty(0).Max());
  protected string FilterCategory="",FilterBrand="",Sort="featured",Pin="",Coupon="",FullName="",Phone="",Street="",City="",Address="",Payment="Cash on delivery (demo)"; protected decimal MaxPrice=decimal.MaxValue;protected int Qty=1;protected bool CouponApplied {get=>Shop.CouponApplied;set=>Shop.CouponApplied=value;}
  private string _message="";
  protected bool BagMessage {get;private set;}
@@ -33,7 +34,7 @@ public abstract class StorePageBase : ComponentBase
  protected void DismissMessage()=>Message="";
  protected readonly string[] PaymentMethods=["Cash on delivery (demo)","UPI (demo)","Card (demo)"];
  protected override void OnParametersSet(){FilterCategory=CategoryName??Category??"";FilterBrand=Brand??"";Message="";FullName=Shop.Name;Phone=Shop.Phone;Qty=1;AttributeFilters.Clear();MaxPrice=PriceCeiling;}
- protected IEnumerable<Product> Items {get{IEnumerable<Product> x=Shop.Products;if(Page=="wishlist")x=x.Where(p=>Shop.Wishes.Contains(p.Id));if(Page=="search"&&!string.IsNullOrWhiteSpace(Q))x=x.Where(p=>$"{p.Brand} {p.Name} {p.Category} {p.Concern}".Contains(Q,StringComparison.OrdinalIgnoreCase));if(Collection=="new")x=x.Where(p=>p.Badge=="New");x=x.Where(p=>Shop.InCategory(p.Id,FilterCategory)&&(FilterBrand==""||p.Brand==FilterBrand)&&p.Price<=MaxPrice&&AttributeFilters.All(f=>Shop.Find(p.Id) is {} item&&Shop.FilterValues(item,f.Key).Contains(f.Value)));return Sort switch{"low"=>x.OrderBy(p=>p.Price),"high"=>x.OrderByDescending(p=>p.Price),"rating"=>x.OrderByDescending(p=>decimal.TryParse(p.Rating,NumberStyles.Number,CultureInfo.InvariantCulture,out var rating)?rating:0),_=>x};}}
+ protected IEnumerable<Product> Items {get{IEnumerable<Product> x=Shop.Products;if(Page=="wishlist")x=x.Where(p=>Shop.Wishes.Contains(p.Id));if(Page=="search"&&!string.IsNullOrWhiteSpace(Q))x=x.Where(p=>Shop.MatchesSearch(p.Id,Q));if(Collection=="new")x=x.Where(p=>p.Badge=="New");x=x.Where(p=>Shop.InCategory(p.Id,FilterCategory)&&(FilterBrand==""||p.Brand==FilterBrand)&&Shop.MatchesFilters(p.Id,AttributeFilters,MaxPrice));return Sort switch{"low"=>x.OrderBy(p=>p.Price),"high"=>x.OrderByDescending(p=>p.Price),"rating"=>x.OrderByDescending(p=>decimal.TryParse(p.Rating,NumberStyles.Number,CultureInfo.InvariantCulture,out var rating)?rating:0),_=>x};}}
  protected void Reset(){FilterCategory="";FilterBrand="";MaxPrice=PriceCeiling;Sort="featured";AttributeFilters.Clear();}
  protected void Wish(Product p){Shop.Wish(p);Message=Shop.Wishes.Contains(p.Id)?"Saved to wishlist":"Removed from wishlist";}
  protected void Add(Product p){var item=Shop.Find(p.Id);if(item is null){Message="Product unavailable.";return;}if(item.Variants.Count!=1||item.Variants[0].Options.Count>0){View(p);return;}AddVariant(p.Id,item.Variants[0].Sku,1);}
@@ -44,6 +45,6 @@ public abstract class StorePageBase : ComponentBase
  protected void CheckPin()=>Message=Pin.Length==6&&Pin.All(char.IsAsciiDigit)?"PIN accepted for demo. Delivery availability is not verified.":"Enter a valid six-digit PIN.";
  protected decimal Shipping=>Shop.Shipping;protected decimal Discount=>Shop.Discount;protected decimal GrandTotal=>Shop.GrandTotal;
  protected void ApplyCoupon(){CouponApplied=Coupon.Trim().Equals("GLOW10",StringComparison.OrdinalIgnoreCase);Message=CouponApplied?"Demo coupon applied":"Invalid demo coupon";}
- protected void Place(){if(Shop.Count==0)return;if(!PaymentMethods.Contains(Payment)){Message="Select a payment method.";return;}try{var o=Shop.Place();Nav.NavigateTo($"/order-success/{o.Id}");}catch(InvalidOperationException ex){Message=ex.Message;}}
+ protected void Place(){if(Shop.Count==0)return;if(string.IsNullOrWhiteSpace(FullName)||Phone.Length!=10||!Phone.All(char.IsAsciiDigit)||(string.IsNullOrWhiteSpace(Address)&&(string.IsNullOrWhiteSpace(Street)||string.IsNullOrWhiteSpace(City)||Pin.Length!=6||!Pin.All(char.IsAsciiDigit)))||(!string.IsNullOrWhiteSpace(Address)&&!Shop.Addresses.Contains(Address))){Message="Enter valid delivery details.";return;}if(!PaymentMethods.Contains(Payment)){Message="Select a payment method.";return;}try{var o=Shop.Place(FullName.Trim(),Phone.Trim(),string.IsNullOrWhiteSpace(Address)?$"{Street.Trim()}, {City.Trim()}, {Pin}":Address,Payment);Nav.NavigateTo($"/order-success/{o.Id}");}catch(InvalidOperationException ex){Message=ex.Message;}}
 
 }
