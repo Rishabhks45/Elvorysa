@@ -1,0 +1,3 @@
+# UI restoration status
+
+Baseline 18d2ed8 contained 70 page paths. At 9f632e8, 54 page files differed, 16 were identical; file differences include API binding changes. Follow-up restores the original hero, product cards, brand tiles, account/order screens and original visual shell for 22 unconnected admin modules. Only route metadata, headers, column labels and disabled controls from the old portal are retained. No mock rows or simulated mutations. Role gating remains in place; original navigation is visible for authorized staff. Pending modules are explicitly marked as not connected. Full backend feature implementation and browser/pixel comparison remain separate. No schema changes.

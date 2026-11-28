@@ -21,8 +21,8 @@ else
                 <NavLink href="/admin/dashboard" Match="NavLinkMatch.All" title="Dashboard"><Icon Name="dashboard" Size="19" />@if(!Collapsed){<span>Dashboard</span>}</NavLink>
                 @foreach(var group in Groups)
                 {
-                    var visible=AdminNavigation.Modules.Where(s=>group.Keys.Contains(s.Key)&&Integrated.Contains(s.Key)&&StaffAccess.CanAccess(Role,s.Key)).ToArray();
-                    @if(visible.Length>0){@if(!Collapsed){<p class="portal-nav-label">@group.Label</p>}else{<div class="admin-nav-divider"></div>}@foreach(var s in visible){<NavLink href="@("/admin/"+s.Key)" Match="NavLinkMatch.Prefix" title="@s.Label"><Icon Name="@MenuIcon(s.Key)" Size="19" />@if(!Collapsed){<span>@s.Label</span>}</NavLink>}}
+                    var visible=AdminNavigation.Modules.Where(s=>group.Keys.Contains(s.Key)&&StaffAccess.CanAccess(Role,s.Key)).ToArray();
+                    @if(visible.Length>0){@if(!Collapsed){<p class="portal-nav-label">@group.Label</p>}else{<div class="admin-nav-divider"></div>}@foreach(var s in visible){<NavLink href="@("/admin/"+s.Key)" Match="NavLinkMatch.Prefix" title="@(Integrated.Contains(s.Key)?s.Label:s.Label+" — backend pending")"><Icon Name="@MenuIcon(s.Key)" Size="19" />@if(!Collapsed){<span>@s.Label</span>}</NavLink>}}
                 }
             </nav>
             <div class="portal-switch"><a href="/" title="Storefront"><Icon Name="arrow-left" Size="18" /> @if(!Collapsed){<span>Storefront</span>}</a><button type="button" title="Sign out" @onclick="Logout"><Icon Name="logout" Size="18" />@if(!Collapsed){<span>Sign out</span>}</button></div>
@@ -34,12 +34,12 @@ else
             </header>
             @if(Notifications){<div class="admin-popover panel-box"><strong>Notifications</strong><p class="muted">Check current low stock inventory.</p><a href="/admin/low-stock">View low stock</a></div>}
             @if(ProfileOpen){<div class="admin-popover panel-box"><strong>@(Session.User?.FirstName + " " + Session.User?.LastName)</strong><p>@Session.User?.Email</p><button class="text-link" @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></div>}
-            @if(MobileOpen){<nav class="portal-mobile-links" aria-label="Mobile management navigation" tabindex="0"><a href="/admin/dashboard"><Icon Name="dashboard" Size="17" /> Dashboard</a>@foreach(var s in AdminNavigation.Modules.Where(s=>Integrated.Contains(s.Key)&&StaffAccess.CanAccess(Role,s.Key))){<a href="@("/admin/"+s.Key)"><Icon Name="@MenuIcon(s.Key)" Size="17" /> @s.Label</a>}<button @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></nav>}
+            @if(MobileOpen){<nav class="portal-mobile-links" aria-label="Mobile management navigation" tabindex="0"><a href="/admin/dashboard"><Icon Name="dashboard" Size="17" /> Dashboard</a>@foreach(var s in AdminNavigation.Modules.Where(s=>StaffAccess.CanAccess(Role,s.Key))){<a href="@("/admin/"+s.Key)"><Icon Name="@MenuIcon(s.Key)" Size="17" /> @s.Label</a>}<button @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button></nav>}
             <main class="portal-content" tabindex="0" aria-label="Management content">
                 @if(LogoutError!=""){<p class="catalog-error" role="alert">@LogoutError</p>}
                 @if(StaffAccess.CanAccess(Role,Section))
                 {
-                    @if(Integrated.Contains(Section??"dashboard")){@Body}
+                    @if(Integrated.Contains(Section??"dashboard")||PendingModuleLayout.All.Any(x=>x.Key==Section)){@Body}
                     else{<div class="empty-state"><h1>Module not connected yet</h1><p>This module will be enabled when its backend is ready.</p></div>}
                 }
                 else{<div class="empty-state"><h1>Access restricted</h1><p>Your role cannot access this module.</p><a href="/admin/dashboard" class="black-btn">Dashboard</a></div>}
