@@ -34,7 +34,7 @@ public static class WebSessionEndpoints
     private const string Cookie = "elvorysa_session";
     private const int MaxRequest = 4 * 1024 * 1024;
     private static readonly Regex AdminPath = new(@"^admin/(?:catalog/(?:categories|brands|attributes|attribute-values|category-attributes|tax-rates|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?|fulfillment/(?:orders|returns)(?:/[0-9a-fA-F-]{36}/status)?|store-configuration/(?:tax-rates|shipping-methods)(?:/[0-9a-fA-F-]{36})?|refunds/razorpay(?:/returns/[0-9a-fA-F-]{36}|/[0-9a-fA-F-]{36}/recover)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
-    private static readonly Regex CustomerPath = new(@"^(?:customer/returns(?:/orders/[0-9a-fA-F-]{36})?|shopping/(?:cart(?:/items/[0-9a-fA-F-]{36})?|wishlist(?:/[0-9a-fA-F-]{36})?)|checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36})?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex CustomerPath = new(@"^(?:customer/account(?:/avatar|/addresses(?:/[0-9a-fA-F-]{36}(?:/default)?)?)?|customer/returns(?:/orders/[0-9a-fA-F-]{36})?|shopping/(?:cart(?:/items/[0-9a-fA-F-]{36})?|wishlist(?:/[0-9a-fA-F-]{36})?)|checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36})?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
     private static readonly Regex PublicPath = new(@"^(?:categories|brands|catalog-filters|products(?:/[a-z0-9-]{1,220})?)$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static bool Safe(HttpContext c) => c.Request.Headers["X-Elvorysa-UI"] == "1" &&
         (!c.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site) || site == "same-origin");
@@ -87,7 +87,8 @@ public static class WebSessionEndpoints
     }
     private static async Task<IResult> Forward(HttpContext c, IHttpClientFactory factory, WebSessions sessions, string path, CancellationToken ct)
     {
-        if (!Safe(c)) return Results.StatusCode(403);
+        var avatarRead=path=="customer/account/avatar"&&HttpMethods.IsGet(c.Request.Method)&&c.Request.Path=="/account-avatar";
+        if (!Safe(c)&&!(avatarRead&&(!c.Request.Headers.TryGetValue("Sec-Fetch-Site",out var site)||site=="same-origin"||site=="none"))) return Results.StatusCode(403);
         var isPublic = PublicPath.IsMatch(path) && HttpMethods.IsGet(c.Request.Method);
         var isAdmin = AdminPath.IsMatch(path);
         var isCustomer = CustomerPath.IsMatch(path);
@@ -129,12 +130,17 @@ public static class WebSessionEndpoints
             {
                 entry.Revoked = true; Clear(c, sessions, id);
             }
+            if(avatarRead&&response.IsSuccessStatusCode&&response.Content.Headers.ContentType?.MediaType=="image/png")
+            {
+                c.Response.Headers.CacheControl="private,no-store";c.Response.Headers["X-Content-Type-Options"]="nosniff";return Results.File(await response.Content.ReadAsByteArrayAsync(ct),"image/png");
+            }
             return await CopyResponse(response,c,ct);
         }
         finally { entry?.Gate.Release(); }
     }
     public static void MapWebSessions(this WebApplication app)
     {
+        app.MapGet("/account-avatar", (HttpContext c,IHttpClientFactory f,WebSessions s,CancellationToken ct)=>Forward(c,f,s,"customer/account/avatar",ct));
         var ui = app.MapGroup("/ui-api");
         ui.AddEndpointFilter(async (context, next) =>
         {

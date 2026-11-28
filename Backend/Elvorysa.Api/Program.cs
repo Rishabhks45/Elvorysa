@@ -32,6 +32,8 @@ builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
 builder.Services.AddScoped<ICatalogReader,CatalogReader>();
+builder.Services.AddScoped<Elvorysa.Application.Auth.ICustomerAccount,Elvorysa.Persistence.Auth.CustomerAccountService>();
+builder.Services.AddSingleton<Elvorysa.Api.Account.AvatarStore>();
 builder.Services.AddScoped<ICatalogManagement,CatalogManagementService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddSingleton<IGatewaySecretProtector,GatewaySecretProtector>();

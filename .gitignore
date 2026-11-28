@@ -3,3 +3,5 @@ obj/
 node_modules/
 .vs/
 *.user
+
+**/App_Data/uploads/
