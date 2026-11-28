@@ -1,0 +1,136 @@
+using Elvorysa.Application.Payments;
+using Elvorysa.Contracts;
+using Elvorysa.Domain.Fulfillment;
+using Elvorysa.Domain.Returns;
+using Microsoft.EntityFrameworkCore;
+
+namespace Elvorysa.Persistence.Payments;
+
+public sealed partial class RazorpayPayments : IRazorpayRefunds
+{
+    private static RazorpayRefundDto RefundDto(Refund r)=>new(r.Id,r.ReturnRequestId,r.PaymentId!.Value,r.Amount,r.Status,r.GatewayRefundId,r.RefundedAt);
+    private static long RefundMinor(decimal amount)
+    {
+        if(amount<=0||amount>long.MaxValue/100m||decimal.Round(amount,2)!=amount)throw Conflict("Invalid refund amount.");
+        return checked((long)(amount*100m));
+    }
+    private async Task<decimal> EligibleAmount(ReturnRequest request,CancellationToken ct)
+    {
+        if(request.Status!="Inspected"||request.ApprovedBy is null||request.ApprovedAt is null)throw Conflict("An approved, inspected return is required.");
+        var order=await LoadOrder(request.OrderId,null,ct);
+        if(order.OrderStatus is not ("Delivered" or "PartiallyReturned" or "Returned")||order.PaymentStatus is not ("Paid" or "PartiallyRefunded"))throw Conflict("Order is not eligible for refund.");
+        // Promotion/credit allocation needs its own accounting policy; fail closed.
+        if(order.Discount!=0||order.Wallet!=0||order.Loyalty!=0||order.GiftCardAmount!=0||order.CouponCode is not null)throw Conflict("Discount or credit allocation requires manual review.");
+        var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==request.Id).ToListAsync(ct);
+        if(items.Count==0||items.Any(x=>x.Status!="Inspected"||x.Quantity<=0||x.RefundAmount<0))throw Conflict("Return items must be inspected.");
+        foreach(var item in items)
+        {
+            var original=await db.OrderItems.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==item.OrderItemId&&x.OrderId==request.OrderId,ct)??throw Conflict("Invalid return item.");
+            var max=decimal.Round(original.Total*item.Quantity/original.Quantity,2,MidpointRounding.ToZero);
+            if(item.Quantity>original.Quantity||item.RefundAmount>max)throw Conflict("Return exceeds original line value.");
+            var prior=await (from ri in db.ReturnItems join rr in db.ReturnRequests on ri.ReturnRequestId equals rr.Id
+                              where ri.OrderItemId==original.Id&&rr.Id!=request.Id&&rr.Status!="Rejected"&&rr.Status!="Cancelled"&&ri.Status!="Rejected"
+                              select (long)ri.Quantity).SumAsync(ct);
+            if(prior+item.Quantity>original.Quantity)throw Conflict("Return quantity exceeds purchased quantity.");
+        }
+        var amount=items.Sum(x=>x.RefundAmount);_=RefundMinor(amount);return amount;
+    }
+    public async Task<RazorpayRefundDto> Create(Guid returnId,Guid actor,CancellationToken ct)
+    {
+        if(!options.Value.Enabled)throw new GatewayConfigurationException("Refund submission is disabled.",503);
+        Refund refund;Payment payment;Intent intent;RazorpayCredentials keys;decimal priorSucceeded;
+        await using(var tx=await db.Database.BeginTransactionAsync(ct))
+        {
+            await Locks(ct);
+            var request=await db.ReturnRequests.SingleOrDefaultAsync(x=>x.Id==returnId,ct)??throw Missing();
+            var existing=await db.Refunds.Where(x=>x.ReturnRequestId==returnId).ToListAsync(ct);
+            if(existing.Count>0)
+            {
+                if(existing.Count!=1||existing[0].Method!=Provider||existing[0].PaymentId is null)throw Conflict("Return has an existing refund requiring review.");
+                await tx.CommitAsync(ct);return RefundDto(existing[0]);
+            }
+            var amount=await EligibleAmount(request,ct);
+            payment=await db.Payments.SingleOrDefaultAsync(x=>x.OrderId==request.OrderId&&x.Gateway==Provider&&(x.Status=="Paid"||x.Status=="PartiallyRefunded"),ct)??throw Conflict("Captured Razorpay payment required.");
+            if(payment.TransactionId is null||payment.GatewayOrderId is null)throw Conflict("Gateway payment reference required.");
+            if(await db.Refunds.AnyAsync(x=>x.PaymentId==payment.Id&&x.Status=="Processing",ct))throw Conflict("Resolve existing in-flight refund first.");
+            var reserved=await db.Refunds.Where(x=>x.PaymentId==payment.Id&&x.Status!="Rejected"&&x.Status!="Failed").SumAsync(x=>x.Amount,ct);
+            if(reserved+amount>payment.Amount)throw Conflict("Refund exceeds remaining payment amount.");
+            priorSucceeded=await db.Refunds.Where(x=>x.PaymentId==payment.Id&&x.Status=="Succeeded").SumAsync(x=>x.Amount,ct);
+            intent=await ReadIntent(payment.Id,ct);keys=await ReadCredentials(intent,ct);
+            // Persist the intent BEFORE provider POST, with stable receipt/idempotency key.
+            refund=new Refund{ReturnRequestId=request.Id,PaymentId=payment.Id,Method=Provider,Amount=amount,Status="Processing",ApprovedBy=actor,CreatedAt=Now};
+            db.Refunds.Add(refund);db.PaymentTransactions.Add(new PaymentTransaction{PaymentId=payment.Id,Type="RazorpayRefundIntent",GatewayReference=refund.Id.ToString("N"),Amount=amount,Status="Processing",CreatedAt=Now});
+            await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+        }
+        db.ChangeTracker.Clear();
+        var remotePayment=await gateway.GetPaymentAsync(keys,payment.TransactionId!,ct);
+        if(remotePayment.Id!=payment.TransactionId||remotePayment.OrderId!=payment.GatewayOrderId||remotePayment.Amount!=RazorpayPaymentRules.ToMinor(payment.Amount)||remotePayment.Currency!="INR"||!remotePayment.Captured||remotePayment.AmountRefunded!=checked((long)(priorSucceeded*100m))||remotePayment.AmountRefunded+RefundMinor(refund.Amount)>remotePayment.Amount)
+            throw Conflict("Gateway refund balance does not match local records. Review in dashboard.");
+        var remote=await gateway.CreateRefundAsync(keys,payment.TransactionId!,RefundMinor(refund.Amount),refund.Id.ToString("N"),ct);
+        return await ApplyRefund(refund.Id,remote,ct);
+    }
+    public async Task<RazorpayRefundDto> Recover(Guid refundId,string gatewayRefundId,CancellationToken ct)
+    {
+        var r=await db.Refunds.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==refundId&&x.Method==Provider&&x.PaymentId!=null,ct)??throw Missing();
+        var p=await db.Payments.AsNoTracking().SingleAsync(x=>x.Id==r.PaymentId&&x.Gateway==Provider,ct);
+        var keys=await ReadCredentials(await ReadIntent(p.Id,ct),ct);
+        var remote=await gateway.GetRefundAsync(keys,p.TransactionId??throw Conflict("Missing payment reference."),gatewayRefundId,ct);
+        if(remote.Id!=gatewayRefundId)throw Conflict("Gateway refund reference differs.");
+        return await ApplyRefund(r.Id,remote,ct);
+    }
+    private async Task<RazorpayRefundDto> ApplyRefund(Guid refundId,GatewayRefund remote,CancellationToken ct)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(ct);await Locks(ct);
+        var r=await db.Refunds.SingleOrDefaultAsync(x=>x.Id==refundId&&x.Method==Provider&&x.PaymentId!=null,ct)??throw Missing();
+        var p=await db.Payments.SingleAsync(x=>x.Id==r.PaymentId&&x.Gateway==Provider,ct);
+        var intent=await ReadIntent(p.Id,ct);
+        if(!RazorpayPaymentRules.ValidId(remote.Id,"rfnd_")||remote.PaymentId!=p.TransactionId||remote.Amount!=RefundMinor(r.Amount)||remote.Currency!="INR"||remote.Receipt!=r.Id.ToString("N")||(r.GatewayRefundId is not null&&r.GatewayRefundId!=remote.Id))
+            throw Conflict("Provider refund does not match the approved local refund.");
+        if(await db.Refunds.AnyAsync(x=>x.Id!=r.Id&&x.PaymentId==p.Id&&x.GatewayRefundId==remote.Id,ct))throw Conflict("Refund already linked.");
+        var status=remote.Status switch{"processed"=>"Succeeded","pending"=>"Processing","failed"=>"Failed",_=>throw Conflict("Unknown provider refund status.")};
+        if(r.Status=="Succeeded"&&status!="Succeeded")throw Conflict("Cannot regress successful refund.");
+        if(r.Status is not ("Processing" or "Succeeded" or "Failed"))throw Conflict("Refund has no approved submission intent.");
+        r.GatewayRefundId=remote.Id;r.Status=status;r.UpdatedAt=Now;
+        if(status=="Succeeded")
+        {
+            var previous=await db.Refunds.Where(x=>x.PaymentId==p.Id&&x.Id!=r.Id&&x.Status=="Succeeded").SumAsync(x=>x.Amount,ct);
+            var total=previous+r.Amount;if(total>p.Amount)throw Conflict("Refund balance exceeds payment.");
+            r.RefundedAt??=Now;
+            p.Status=total==p.Amount?"Refunded":"PartiallyRefunded";p.UpdatedAt=Now;
+            var order=await LoadOrder(p.OrderId,null,ct);order.PaymentStatus=p.Status;order.UpdatedAt=Now;
+            // Return completion/restocking is a separate inspected physical goods operation.
+        }
+        var type=status=="Succeeded"?"RazorpayRefundProcessed":status=="Failed"?"RazorpayRefundFailed":"RazorpayRefundPending";
+        if(!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==p.Id&&x.Type==type&&x.GatewayReference==remote.Id,ct))
+            db.PaymentTransactions.Add(new PaymentTransaction{PaymentId=p.Id,Type=type,GatewayReference=remote.Id,Amount=r.Amount,Status=status,CreatedAt=Now});
+        var mode=intent.Mode.ToString();var events=await db.PaymentWebhookEvents.Where(x=>x.Provider==Provider&&x.Mode==mode&&x.Status=="Pending"&&x.GatewayRefundId==remote.Id&&x.GatewayPaymentId==remote.PaymentId).ToListAsync(ct);
+        foreach(var e in events){if(e.EventType=="refund.created"||e.EventType=="refund.processed"&&status=="Succeeded"||e.EventType=="refund.failed"&&status=="Failed"){e.Status="Processed";e.ProcessedAt=Now;}}
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return RefundDto(r);
+    }
+    public async Task ReconcileEvent(Guid eventId,CancellationToken ct)
+    {
+        var e=await db.PaymentWebhookEvents.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==eventId&&x.Status=="Pending",ct);
+        if(e is null||e.Provider!=Provider||e.Mode!=options.Value.Mode||e.GatewayPaymentId is null||e.GatewayRefundId is null)return;
+        var p=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.Gateway==Provider&&x.TransactionId==e.GatewayPaymentId,ct);
+        if(p is null)return;
+        var keys=await ReadCredentials(await ReadIntent(p.Id,ct),ct);
+        var remote=await gateway.GetRefundAsync(keys,e.GatewayPaymentId,e.GatewayRefundId,ct);
+        if(remote.Id!=e.GatewayRefundId||!Guid.TryParseExact(remote.Receipt,"N",out var refundId))return;
+        if(!await db.Refunds.AnyAsync(x=>x.Id==refundId&&x.PaymentId==p.Id&&x.Method==Provider,ct))return;
+        await ApplyRefund(refundId,remote,ct);
+    }
+    public async Task<PageResult<RefundEligibleReturn>> Eligible(int page,CancellationToken ct)
+    {
+        if(page is <1 or >10000)throw new GatewayConfigurationException("Invalid page.");
+        var q=from r in db.ReturnRequests.AsNoTracking() join o in db.Orders.AsNoTracking() on r.OrderId equals o.Id where r.Status=="Inspected"&&r.ApprovedBy!=null&&r.ApprovedAt!=null select new {r.Id,r.ReturnNumber,o.OrderNumber,r.CreatedAt};
+        var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
+        var list=new List<RefundEligibleReturn>();
+        foreach(var row in rows)
+        {
+            var amount=await db.ReturnItems.Where(x=>x.ReturnRequestId==row.Id).SumAsync(x=>x.RefundAmount,ct);
+            var refund=await db.Refunds.AsNoTracking().Where(x=>x.ReturnRequestId==row.Id).OrderByDescending(x=>x.CreatedAt).FirstOrDefaultAsync(ct);
+            list.Add(new(row.Id,row.ReturnNumber,row.OrderNumber,amount,refund?.Id,refund?.Status));
+        }
+        return new(list,await q.CountAsync(ct),page,24);
+    }
+}

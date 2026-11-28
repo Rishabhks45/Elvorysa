@@ -8,10 +8,11 @@ namespace Elvorysa.Infrastructure.Payments;
 
 public sealed class RazorpayApi(HttpClient http) : IRazorpayApi
 {
-    private async Task<JsonDocument> Send(HttpMethod method, string path, RazorpayCredentials credentials, object? data, CancellationToken ct)
+    private async Task<JsonDocument> Send(HttpMethod method, string path, RazorpayCredentials credentials, object? data, CancellationToken ct,string? refundKey=null)
     {
         using var request = new HttpRequestMessage(method, new Uri("https://api.razorpay.com/v1/" + path));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials.KeyId + ":" + credentials.KeySecret)));
+        if(refundKey is not null) request.Headers.Add("X-Refund-Idempotency",refundKey);
         if (data is not null) request.Content = JsonContent.Create(data);
         try
         {
@@ -50,8 +51,26 @@ public sealed class RazorpayApi(HttpClient http) : IRazorpayApi
     {
         if (!RazorpayPaymentRules.ValidId(id,"pay_")) throw new GatewayConfigurationException("Invalid gateway payment ID.");
         using var doc = await Send(HttpMethod.Get,"payments/"+id,credentials,null,ct);
-        var x = doc.RootElement;
-        return new(String(x,"id"),String(x,"order_id"),Number(x,"amount"),String(x,"currency"),String(x,"status"),
-            x.TryGetProperty("captured",out var cap) && cap.ValueKind == JsonValueKind.True,Number(x,"amount_refunded"));
+        return Payment(doc.RootElement);
+    }
+    private static GatewayPayment Payment(JsonElement x)=>new(String(x,"id"),String(x,"order_id"),Number(x,"amount"),String(x,"currency"),String(x,"status"),x.TryGetProperty("captured",out var cap)&&cap.ValueKind==JsonValueKind.True,Number(x,"amount_refunded"));
+    private static GatewayRefund Refund(JsonElement x)=>new(String(x,"id"),String(x,"payment_id"),Number(x,"amount"),String(x,"currency"),String(x,"receipt"),String(x,"status"));
+    public async Task<IReadOnlyList<GatewayPayment>> GetOrderPaymentsAsync(RazorpayCredentials credentials,string orderId,CancellationToken ct)
+    {
+        if(!RazorpayPaymentRules.ValidId(orderId,"order_"))throw new GatewayConfigurationException("Invalid order ID.");
+        using var doc=await Send(HttpMethod.Get,"orders/"+orderId+"/payments",credentials,null,ct);
+        return doc.RootElement.GetProperty("items").EnumerateArray().Select(Payment).ToArray();
+    }
+    public async Task<GatewayRefund> CreateRefundAsync(RazorpayCredentials credentials,string paymentId,long amount,string receipt,CancellationToken ct)
+    {
+        if(!RazorpayPaymentRules.ValidId(paymentId,"pay_"))throw new GatewayConfigurationException("Invalid payment ID.");
+        using var doc=await Send(HttpMethod.Post,"payments/"+paymentId+"/refund",credentials,new {amount,receipt,speed="normal"},ct,receipt);
+        return Refund(doc.RootElement);
+    }
+    public async Task<GatewayRefund> GetRefundAsync(RazorpayCredentials credentials,string paymentId,string refundId,CancellationToken ct)
+    {
+        if(!RazorpayPaymentRules.ValidId(paymentId,"pay_")||!RazorpayPaymentRules.ValidId(refundId,"rfnd_"))throw new GatewayConfigurationException("Invalid refund reference.");
+        using var doc=await Send(HttpMethod.Get,"payments/"+paymentId+"/refunds/"+refundId,credentials,null,ct);
+        return Refund(doc.RootElement);
     }
 }

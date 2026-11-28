@@ -16,6 +16,9 @@ public interface IRazorpayApi
 {
     Task<GatewayOrder> CreateOrderAsync(RazorpayCredentials credentials, long amount, string receipt, CancellationToken ct);
     Task<GatewayOrder> GetOrderAsync(RazorpayCredentials credentials, string id, CancellationToken ct);
+    Task<IReadOnlyList<GatewayPayment>> GetOrderPaymentsAsync(RazorpayCredentials credentials,string orderId,CancellationToken ct);
+    Task<GatewayRefund> CreateRefundAsync(RazorpayCredentials credentials,string paymentId,long amount,string receipt,CancellationToken ct);
+    Task<GatewayRefund> GetRefundAsync(RazorpayCredentials credentials,string paymentId,string refundId,CancellationToken ct);
     Task<GatewayPayment> GetPaymentAsync(RazorpayCredentials credentials, string id, CancellationToken ct);
 }
 public static class RazorpayPaymentRules

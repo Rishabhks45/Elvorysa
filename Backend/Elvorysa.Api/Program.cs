@@ -40,7 +40,10 @@ builder.Services.AddScoped<IRazorpayWebhookInbox,RazorpayWebhookInbox>();
 builder.Services.Configure<RazorpayCheckoutOptions>(builder.Configuration.GetSection("RazorpayCheckout"));
 builder.Services.AddHttpClient<IRazorpayApi,RazorpayApi>(c=>c.Timeout=TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
-builder.Services.AddScoped<IRazorpayPayments,RazorpayPayments>();
+builder.Services.AddScoped<RazorpayPayments>();
+builder.Services.AddScoped<IRazorpayPayments>(sp=>sp.GetRequiredService<RazorpayPayments>());
+builder.Services.AddScoped<IRazorpayRefunds>(sp=>sp.GetRequiredService<RazorpayPayments>());
+builder.Services.AddHostedService<Elvorysa.Api.Payments.RazorpayReconciliationWorker>();
 builder.Services.AddScoped<ICheckoutService,CheckoutService>();
 builder.Services.AddScoped<IInventoryManagement>(sp => sp.GetRequiredService<InventoryService>());
 builder.Services.AddScoped<IOrderStockService>(sp => sp.GetRequiredService<InventoryService>());
