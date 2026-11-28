@@ -10,7 +10,31 @@
 [Parameter]public string? InitialQuery{get;set;} [Parameter]public Guid? CategoryId{get;set;} [Parameter]public Guid? BrandId{get;set;} [Parameter]public string? CategoryName{get;set;}
 private CategoryDto[] Categories=[];private BrandDto[] Brands=[];private PageResult<ProductDto> Data=new([],0,1,24);private string Query="",Error="";private Guid? SelectedCategory,SelectedBrand;private decimal? MinPrice,MaxPrice;private int Page=1;private bool Busy=true,NeedsLoad=true,MasterLoaded;
 protected override void OnParametersSet(){Query=InitialQuery??"";SelectedCategory=CategoryId;SelectedBrand=BrandId;Page=1;NeedsLoad=true;}
-protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;try{if(!MasterLoaded){Categories=await Api.Get<CategoryDto[]>("categories");Brands=await Api.Get<BrandDto[]>("brands");MasterLoaded=true;}if(!string.IsNullOrEmpty(CategoryName)&&SelectedCategory is null)SelectedCategory=Categories.FirstOrDefault(x=>x.Name.Equals(CategoryName,StringComparison.OrdinalIgnoreCase)||x.Slug.Equals(CategoryName,StringComparison.OrdinalIgnoreCase))?.Id;await Load();}catch{Busy=false;Error="Could not load filters.";}StateHasChanged();}}
+private async Task LoadMasters()
+{
+    if(MasterLoaded)return;
+    var categories=Api.Get<CategoryDto[]>("categories");
+    var brands=Api.Get<BrandDto[]>("brands");
+    await Task.WhenAll(categories,brands);
+    Categories=await categories;Brands=await brands;MasterLoaded=true;
+}
+protected override async Task OnAfterRenderAsync(bool firstRender)
+{
+    if(!NeedsLoad)return;
+    NeedsLoad=false;
+    try
+    {
+        if(!string.IsNullOrEmpty(CategoryName)&&SelectedCategory is null)
+        {
+            await LoadMasters();
+            SelectedCategory=Categories.FirstOrDefault(x=>x.Name.Equals(CategoryName,StringComparison.OrdinalIgnoreCase)||x.Slug.Equals(CategoryName,StringComparison.OrdinalIgnoreCase))?.Id;
+            await Load();
+        }
+        else await Task.WhenAll(LoadMasters(),Load());
+    }
+    catch{Busy=false;Error="Could not load filters.";}
+    await InvokeAsync(StateHasChanged);
+}
 private async Task Search(){Page=1;await Load();}private async Task Reset(){Query="";SelectedCategory=SelectedBrand=null;MinPrice=MaxPrice=null;await Search();}private async Task Move(int by){Page+=by;await Load();}
 private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<ProductDto>>("products"+UiApi.Query(("q",Query),("categoryId",SelectedCategory?.ToString()),("brandId",SelectedBrand?.ToString()),("minPrice",MinPrice?.ToString(CultureInfo.InvariantCulture)),("maxPrice",MaxPrice?.ToString(CultureInfo.InvariantCulture)),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;Data=new([],0,Page,24);}catch{Error="Unable to load products.";Data=new([],0,Page,24);}finally{Busy=false;}}
 }

@@ -41,7 +41,17 @@
     private bool Active=true,Featured,Required,Filterable,Axis,Editing,Busy;
     private int Order;
     protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();StateHasChanged();}}
-    private async Task Load(){Busy=true;Error="";try{Rows=await Api.Get<MasterRow[]>(Path);Categories=await Api.Get<CategoryAdminDto[]>("admin/catalog/categories");Attributes=await Api.Get<AttributeAdminDto[]>("admin/catalog/attributes");}catch(UiApiException ex){Error=ex.Message;}catch{Error="Unable to load master data.";}finally{Busy=false;}}
+    private async Task Load(){Busy=true;Error="";try{if(Kind=="categories")
+        {
+            Categories=await Api.Get<CategoryAdminDto[]>(Path);
+            Rows=Categories.Select(x=>new MasterRow(x.Id,JsonSerializer.SerializeToElement(x.Data,UiApi.Json))).ToArray();
+        }
+        else
+        {
+            Rows=await Api.Get<MasterRow[]>(Path);
+            if(Kind=="category-attributes")Categories=await Api.Get<CategoryAdminDto[]>("admin/catalog/categories");
+            if(Kind is "attribute-values" or "category-attributes")Attributes=await Api.Get<AttributeAdminDto[]>("admin/catalog/attributes");
+        }}catch(UiApiException ex){Error=ex.Message;}catch{Error="Unable to load master data.";}finally{Busy=false;}}
     private static string Read(JsonElement d,string k)=>d.TryGetProperty(k,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";
     private static bool ReadBool(JsonElement d,string k,bool fallback=false)=>bool.TryParse(Read(d,k),out var x)?x:fallback;
     private static Guid? ReadGuid(JsonElement d,string k)=>Guid.TryParse(Read(d,k),out var x)?x:null;

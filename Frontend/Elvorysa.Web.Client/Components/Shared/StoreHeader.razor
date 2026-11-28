@@ -12,7 +12,12 @@
 @code {
 private CategoryDto[] Categories=[];private string Query="";
 protected override void OnInitialized()=>Session.Changed+=OnSessionChanged;
-protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{if(!Session.Ready)await Session.LoadAsync();}catch{}try{Categories=await Api.Get<CategoryDto[]>("categories");}catch{}StateHasChanged();}}
+protected override async Task OnAfterRenderAsync(bool firstRender)
+{
+    if(firstRender)await Task.WhenAll(LoadSession(),LoadCategories());
+}
+private async Task LoadSession(){try{if(!Session.Ready)await Session.LoadAsync();}catch{}}
+private async Task LoadCategories(){try{Categories=await Api.Get<CategoryDto[]>("categories");}catch{}await InvokeAsync(StateHasChanged);}
 private void OnSessionChanged()=>_ = InvokeAsync(StateHasChanged);
 private void Search()=>Nav.NavigateTo("/search?q="+Uri.EscapeDataString(Query));
 public void Dispose()=>Session.Changed-=OnSessionChanged;

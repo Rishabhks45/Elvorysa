@@ -43,14 +43,14 @@ public sealed class InventoryRuleTests
     [Fact]
     public async Task RequiresAdjustmentReasonAndRequestId()
     {
-        var result = await new StockAdjustmentValidator().ValidateAsync(new(Guid.Empty, ManualStockOperation.StockIn, 1, ""));
+        var result = await new StockAdjustmentValidator().ValidateAsync(new StockAdjustmentRequest(Guid.Empty, ManualStockOperation.StockIn, 1, ""));
         Assert.False(result.IsValid);
     }
     [Fact]
     public async Task RejectsInvertedHistoryDateRange()
     {
         var now = DateTimeOffset.UtcNow;
-        var result = await new StockHistorySearchValidator().ValidateAsync(new(From: now, To: now.AddDays(-1)));
+        var result = await new StockHistorySearchValidator().ValidateAsync(new StockHistorySearch(From: now, To: now.AddDays(-1)));
         Assert.False(result.IsValid);
     }
 }

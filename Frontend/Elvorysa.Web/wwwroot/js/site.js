@@ -15,13 +15,36 @@ window.glowSelect = (() => {
   };
 })();
 
-window.elvorysaApi = async (method, path, body) => {
+async function elvorysaFetch(method, path, body) {
   const response = await fetch('/ui-api/' + path, {
     method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
     headers: { 'X-Elvorysa-UI': '1', ...(body == null ? {} : {'Content-Type':'application/json'}) },
     ...(body == null ? {} : {body})
   });
   return {status: response.status, body: await response.text()};
+}
+
+const elvorysaMasterReads = new Map();
+window.elvorysaApi = async (method, path, body) => {
+  if (method === 'GET' && (path === 'backend/categories' || path === 'backend/brands')) {
+    const previous = elvorysaMasterReads.get(path);
+    if (previous && previous.expires > Date.now()) return previous.promise;
+    const entry = {expires: Infinity, promise: null};
+    entry.promise = elvorysaFetch(method, path, body).then(result => {
+      if (result.status >= 200 && result.status < 300) entry.expires = Date.now() + 30000;
+      else if (elvorysaMasterReads.get(path) === entry) elvorysaMasterReads.delete(path);
+      return result;
+    }).catch(error => {
+      if (elvorysaMasterReads.get(path) === entry) elvorysaMasterReads.delete(path);
+      throw error;
+    });
+    elvorysaMasterReads.set(path, entry);
+    return entry.promise;
+  }
+  const result = await elvorysaFetch(method, path, body);
+  if (method !== 'GET' && path.startsWith('backend/admin/catalog/') && result.status >= 200 && result.status < 300)
+    elvorysaMasterReads.clear();
+  return result;
 };
 
 let elvorysaRazorpayLoading;
