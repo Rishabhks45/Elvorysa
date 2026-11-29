@@ -393,3 +393,30 @@ h1:focus{outline:none}
 .inventory-drawer-footer .black-btn{flex:2;background:#70202d;border-color:#70202d}
 .inventory-drawer-footer .black-btn:not(:disabled):hover{background:#50141e}
 @media(max-width:480px){.inventory-drawer .inventory-drawer-body{padding:16px}.inventory-drawer .drawer-header,.inventory-drawer-footer{padding:14px 16px}}
+
+/* CMS admin editors and storefront collections */
+.cms-admin-drawer.drawer{width:min(560px,100vw);z-index:101}
+.cms-editor-form{display:flex;flex-direction:column;flex:1;min-height:0}
+.cms-editor-body{align-content:start;gap:16px;min-height:0;overflow:auto;padding:20px}
+.cms-editor-footer{display:flex;gap:10px;flex:none;padding:16px 20px;border-top:1px solid #e9e2dd;background:white}
+.cms-editor-footer .outline-btn{flex:1}.cms-editor-footer .black-btn{flex:2;background:#70202d;color:white}
+.cms-table-name{display:flex;align-items:center;gap:12px}
+.cms-table-name img{width:64px;height:54px;object-fit:cover;border-radius:7px;background:#f6efea}
+.cms-selected-image{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cms-selected-image img{width:120px;height:76px;object-fit:contain;border-radius:6px;background:#f9f5f0}
+.cms-picker{border:1px solid #e8ded9;border-radius:9px;padding:10px;display:grid;gap:10px}
+.cms-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cms-media-choice{display:grid;gap:4px;text-align:left;border:1px solid #e5ddd8;border-radius:7px;overflow:hidden;padding:5px;background:white;min-width:0}
+.cms-media-choice.selected{border-color:#70202d;background:#f8eded}
+.cms-media-choice img{width:100%;aspect-ratio:1.3;object-fit:contain;background:#faf7f3}
+.cms-media-choice span{font-size:11px;overflow-wrap:anywhere}
+.cms-selected-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #e8ded9;padding:8px;border-radius:7px;overflow-wrap:anywhere}
+.cms-selected-item>span{min-width:0}
+.cms-selected-item .action-row{flex-shrink:0;gap:4px}
+.cms-selected-item .outline-btn{padding:6px 9px;font-size:12px}
+.cms-picker .elv-pagination{margin:8px 0}
+.cms-hero-picture{display:block;width:100%;height:100%}
+.cms-hero-picture img{width:100%;height:100%;object-fit:cover}
+.cms-store-link img{object-fit:contain}
+.cms-collection-cover{display:block;width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin:0 0 24px}
+@media(max-width:480px){.cms-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-editor-body{padding:16px}.cms-selected-item{align-items:flex-start;flex-wrap:wrap}}
