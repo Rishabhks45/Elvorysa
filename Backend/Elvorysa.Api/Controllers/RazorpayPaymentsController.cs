@@ -37,6 +37,8 @@ public sealed class RazorpayPaymentAdminController(ISender sender):ApiController
     [ProducesResponseType<ApiResponse<PageResult<RazorpayPaymentSummary>>>(200)]
     public async Task<ActionResult<ApiResponse<PageResult<RazorpayPaymentSummary>>>> List([FromQuery]int? page,[FromQuery]int? pageSize,CancellationToken ct)
         => ApiOk(await sender.Send(new ListRazorpayPaymentsQuery(new(page??1,pageSize??24)),ct));
+    [HttpPost("{paymentId:guid}/review-order")]
+    public async Task<ActionResult<ApiResponse<RazorpayOrderReview>>> Review(Guid paymentId,CancellationToken ct)=>ApiOk(await sender.Send(new ReviewRazorpayOrderCommand(paymentId),ct));
     [HttpPost("{paymentId:guid}/reconcile")]
     [ProducesResponseType<ApiResponse<RazorpayPaymentStatus>>(200)]
     public async Task<ActionResult<ApiResponse<RazorpayPaymentStatus>>> Reconcile(Guid paymentId,[FromBody]ReconcileRazorpayPaymentRequest request,CancellationToken ct)
