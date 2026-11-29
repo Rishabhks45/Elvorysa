@@ -1,0 +1,56 @@
+using Elvorysa.Application.Payments;
+
+namespace Elvorysa.Application.Rewards;
+public sealed record RewardTender(decimal Gateway,decimal Wallet,decimal Loyalty,decimal GiftCard)
+{
+    public decimal Total=>Gateway+Wallet+Loyalty+GiftCard;
+    public decimal[] Amounts()=>[Gateway,Wallet,Loyalty,GiftCard];
+    public static RewardTender From(decimal[] a)=>new(a[0],a[1],a[2],a[3]);
+}
+public static class RewardAllocationRules
+{
+    private static bool Valid(decimal value)=>value>=0&&value<=9999999999999999.99m&&decimal.Round(value,2)==value;
+    // Each line's paid amount is frozen, including tax. Delivery can be a separate
+    // non-returnable row. Allocate tenders in fixed order using remaining row capacities.
+    public static RewardTender[] Allocate(IReadOnlyList<decimal> payableRows,RewardTender tender)
+    {
+        if(payableRows.Count==0||payableRows.Any(v=>!Valid(v))||tender.Amounts().Any(v=>!Valid(v))||payableRows.Sum()!=tender.Total)
+            throw new GatewayConfigurationException("Tender amounts do not reconcile.",409);
+        var remaining=payableRows.ToArray();
+        var amounts=tender.Amounts();var cols=new decimal[4][];
+        for(int k=0;k<4;k++)
+        {
+            cols[k]=CheckoutDiscountRules.Allocate(remaining,amounts[k]);
+            for(int i=0;i<remaining.Length;i++)remaining[i]-=cols[k][i];
+        }
+        if(remaining.Any(x=>x!=0))throw new GatewayConfigurationException("Tender allocation failed.",409);
+        return Enumerable.Range(0,payableRows.Count).Select(i=>new RewardTender(cols[0][i],cols[1][i],cols[2][i],cols[3][i])).ToArray();
+    }
+    // Persist this result before any provider operation. Reuse the saved split on retries.
+    // Already-refunded includes reserved/in-flight refunds to prevent double allocation.
+    public static RewardTender Refund(RewardTender original,RewardTender alreadyRefunded,decimal requested)
+    {
+        var paid=original.Amounts();var used=alreadyRefunded.Amounts();
+        if(paid.Any(v=>!Valid(v))||used.Any(v=>!Valid(v))||!Valid(requested)||requested==0)
+            throw new GatewayConfigurationException("Invalid refund allocation.",409);
+        var remaining=paid.Select((v,i)=>v-used[i]).ToArray();
+        if(remaining.Any(v=>v<0)||requested>remaining.Sum())
+            throw new GatewayConfigurationException("Refund exceeds remaining tender amounts.",409);
+        return RewardTender.From(CheckoutDiscountRules.Allocate(remaining,requested));
+    }
+    // Rate and expiry policy must be set by the business. No default award rate.
+    public static long Earn(decimal eligibleNetSpend,decimal pointsPerRupee)
+    {
+        if(!Valid(eligibleNetSpend)||pointsPerRupee<0||pointsPerRupee>100)
+            throw new GatewayConfigurationException("Invalid loyalty earning policy.",409);
+        return checked((long)decimal.Floor(eligibleNetSpend*pointsPerRupee));
+    }
+    public static decimal RedemptionValue(long points,decimal rupeesPerPoint)
+    {
+        if(points<0||rupeesPerPoint<=0||!Valid(rupeesPerPoint))
+            throw new GatewayConfigurationException("Invalid loyalty redemption policy.",409);
+        var amount=points*rupeesPerPoint;
+        if(!Valid(amount))throw new GatewayConfigurationException("Loyalty redemption exceeds supported range.",409);
+        return amount;
+    }
+}
