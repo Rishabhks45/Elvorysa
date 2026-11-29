@@ -2,7 +2,7 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>Brands | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / Brands</div><div class="page-heading"><div><p class="eyebrow">DISCOVER MORE</p><h1>Brands</h1><p>Discover the ELVORYSA collection.</p></div></div>
+<StoreHeader/><main class="shell inner-page"><PageHeader Title="Brands" Description="Discover the ELVORYSA collection." />
 @if(Error!=""){<p class="catalog-error">@Error</p>}
 <div class="elv-brand-grid">@foreach(var b in BrandItems){<a class="elv-brand-card" href="@("/shop?brandId="+b.Id)">@if(!string.IsNullOrWhiteSpace(b.LogoUrl)){<img src="@b.LogoUrl" alt="@b.Name" loading="lazy"/>}else{<span class="elv-brand-letter" aria-hidden="true">@string.Concat(b.Name.Split(" ",StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x=>x[0])).ToUpperInvariant()</span>}<strong>@b.Name</strong><span class="elv-brand-shop">Shop collection <Icon Name="arrow-right" Size="14"/></span></a>}</div>
 @if(Loaded&&BrandItems.Length==0){<div class="empty-state">No brands available yet.</div>}</main><StoreFooter/>
