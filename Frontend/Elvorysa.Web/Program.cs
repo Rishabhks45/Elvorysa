@@ -17,6 +17,7 @@ builder.Services.AddHttpClient("BackendBff", client =>
         client.DefaultRequestHeaders.Add("X-Elvorysa-Bff-Secret", bffSecret);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<UiApi>();
+builder.Services.AddScoped<IPublicStoreReader,ServerPublicStoreReader>();
 builder.Services.AddScoped<UiSession>();
 builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configuration["Api:BaseUrl"]??"http://localhost:5081/")});
 builder.Services.AddScoped<ElvorysaClient>();
@@ -30,7 +31,7 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
-    if (path.StartsWithSegments("/ui-api")
+    if (path=="/robots.txt" || path=="/sitemap.xml" || path.StartsWithSegments("/ui-api")
         || path.StartsWithSegments("/uploads")
         || path.StartsWithSegments("/account-avatar")
         || path.StartsWithSegments("/_framework")
