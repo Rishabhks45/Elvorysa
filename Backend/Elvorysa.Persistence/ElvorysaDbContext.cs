@@ -82,5 +82,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         b.Entity<Elvorysa.Domain.Orders.Order>().Property(x=>x.GstSellerSnapshot).HasColumnName("gst_seller_snapshot").HasColumnType("jsonb");
         b.Entity<Elvorysa.Domain.Orders.OrderItem>().Property(x=>x.HsnSnapshot).HasColumnName("hsn_snapshot").HasColumnType("character varying(20)").HasMaxLength(20);
         Migrations.EmailNotificationSchemaModel.Configure(b);
+        Migrations.PromotionSchemaModel.Configure(b);
     }
 }
