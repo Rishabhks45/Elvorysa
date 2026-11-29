@@ -1,0 +1,158 @@
+using Elvorysa.Application.Marketing;
+using Elvorysa.Application.Catalog;
+using Elvorysa.Contracts;
+using Elvorysa.Domain.Marketing;
+using Elvorysa.Domain.Shopping;
+using Elvorysa.Domain.Catalog;
+using Elvorysa.Domain.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Elvorysa.Persistence.Marketing;
+
+public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IMarketingService
+{
+    private DateTimeOffset Now=>clock.GetUtcNow();
+    private static CatalogException Missing()=>new("Marketing record not found.",404);
+    private async Task<IDbContextTransaction> Lock(CancellationToken ct)
+    {
+        var tx=await db.Database.BeginTransactionAsync(ct);
+        try{await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(721948564)",ct);return tx;}
+        catch{await tx.DisposeAsync();throw;}
+    }
+    private void Audit(Guid actor,Guid id,string entity,string action)=>db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=id,EntityName=entity,Action=action,CreatedAt=Now});
+    private static string Term(MarketingSearch s)=>s.Query?.Trim().ToUpperInvariant()??"";
+    private static async Task<PageResult<T>> Page<T>(IQueryable<T> q,MarketingSearch s,CancellationToken ct)
+        =>new(await q.Skip((s.Page-1)*s.PageSize).Take(s.PageSize).ToListAsync(ct),await q.CountAsync(ct),s.Page,s.PageSize);
+    private static CouponDto CouponRow(Coupon x,int used)=>new(x.Id,x.Code,x.DiscountType,x.DiscountValue,x.MinOrder,x.MaxDiscount,x.UsageLimit,x.PerUserLimit,x.StartsAt,x.ExpiresAt,x.IsActive,used);
+    public Task<PageResult<CouponDto>> Coupons(MarketingSearch s,CancellationToken ct)
+    {
+        var term=Term(s);
+        return Page(db.Coupons.AsNoTracking().Where(x=>term==""||x.Code.ToUpper().Contains(term)).OrderByDescending(x=>x.CreatedAt).ThenBy(x=>x.Id)
+            .Select(x=>new CouponDto(x.Id,x.Code,x.DiscountType,x.DiscountValue,x.MinOrder,x.MaxDiscount,x.UsageLimit,x.PerUserLimit,x.StartsAt,x.ExpiresAt,x.IsActive,db.CouponUsages.Count(u=>u.CouponId==x.Id))),s,ct);
+    }
+    public async Task<CouponDto> SaveCoupon(Guid? id,CouponInput input,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await Lock(ct);
+        if(input.IsActive)throw new CatalogException("Coupon redemption is not enabled. Save a draft.");
+        var code=input.Code.Trim().ToUpperInvariant();
+        if(await db.Coupons.IgnoreQueryFilters().AnyAsync(x=>x.Code.ToUpper()==code&&x.Id!=id,ct))throw new CatalogException("Coupon code already exists.",409);
+        var row=id.HasValue?await db.Coupons.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new Coupon{CreatedBy=actor,CreatedAt=Now};
+        if(row.IsActive||await db.CouponUsages.AnyAsync(x=>x.CouponId==row.Id,ct))throw new CatalogException("Existing active or redeemed coupon cannot be edited in draft mode.",409);
+        if(!id.HasValue)db.Coupons.Add(row);
+        row.Code=code;row.DiscountType=input.DiscountType;row.DiscountValue=input.DiscountValue;row.MinOrder=input.MinOrder;
+        row.MaxDiscount=input.MaxDiscount;row.UsageLimit=input.UsageLimit;row.PerUserLimit=input.PerUserLimit;
+        row.StartsAt=input.StartsAt?.ToUniversalTime();row.ExpiresAt=input.ExpiresAt?.ToUniversalTime();row.IsActive=false;row.UpdatedAt=Now;row.UpdatedBy=actor;
+        Audit(actor,row.Id,"Coupon",id.HasValue?"CouponDraftUpdated":"CouponDraftCreated");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CouponRow(row,0);
+    }
+    public async Task ArchiveCoupon(Guid id,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await Lock(ct);
+        var row=await db.Coupons.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing();
+        if(row.IsActive||await db.CouponUsages.AnyAsync(x=>x.CouponId==id,ct)||await db.Carts.AnyAsync(x=>x.CouponId==id&&x.Status=="Active",ct))throw new CatalogException("Coupon is active, referenced or redeemed.",409);
+        row.IsDeleted=true;row.UpdatedAt=Now;row.UpdatedBy=actor;Audit(actor,id,"Coupon","CouponDraftArchived");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+    public Task<PageResult<BundleDto>> Bundles(MarketingSearch s,CancellationToken ct)
+    {
+        var term=Term(s);
+        return Page((from b in db.ProductBundles.AsNoTracking()
+                     join p in db.Products.AsNoTracking() on b.ProductId equals p.Id
+                     where term==""||b.BundleName.ToUpper().Contains(term)||p.Name.ToUpper().Contains(term)
+                     orderby b.CreatedAt descending,b.Id
+                     select new BundleDto(b.Id,b.ProductId,p.Name,b.BundleName,b.IsActive,db.ProductBundleItems.Where(i=>i.ProductBundleId==b.Id).OrderBy(i=>i.Id).Select(i=>new BundleItemInput(i.ProductVariantId,i.Quantity)).ToArray())),s,ct);
+    }
+    public Task<PageResult<BundleOption>> Variants(MarketingSearch s,CancellationToken ct)
+    {
+        var term=Term(s);
+        return Page(db.ProductVariants.AsNoTracking().Where(x=>x.IsActive&&(term==""||x.Sku.ToUpper().Contains(term)||x.Product.Name.ToUpper().Contains(term))).OrderBy(x=>x.Sku).ThenBy(x=>x.Id)
+            .Select(x=>new BundleOption(x.Id,x.Product.Name+" — "+x.Sku)),s,ct);
+    }
+    public async Task<BundleDto> SaveBundle(Guid? id,BundleInput input,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await Lock(ct);
+        var product=await db.Products.SingleOrDefaultAsync(x=>x.Id==input.ProductId,ct)??throw new CatalogException("Parent product not found.",404);
+        if(product.Status==ProductStatus.Active)throw new CatalogException("Choose a non-active parent product. Bundle stock integration is pending.");
+        if(await db.ProductBundles.IgnoreQueryFilters().AnyAsync(x=>x.ProductId==product.Id&&x.Id!=id,ct))throw new CatalogException("A bundle definition already exists for this parent product.",409);
+        var ids=input.Items.Select(x=>x.VariantId).ToArray();
+        var variants=await db.ProductVariants.AsNoTracking().Where(x=>ids.Contains(x.Id)&&x.IsActive).Select(x=>new{x.Id,x.ProductId}).ToListAsync(ct);
+        if(variants.Count!=ids.Length||variants.Any(x=>x.ProductId==product.Id))throw new CatalogException("Choose existing component SKUs other than the parent.");
+        var componentProducts=variants.Select(x=>x.ProductId).ToArray();
+        if(await db.ProductBundles.AnyAsync(x=>componentProducts.Contains(x.ProductId),ct))throw new CatalogException("Nested bundles are not supported.");
+        var row=id.HasValue?await db.ProductBundles.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new ProductBundle{CreatedBy=actor,CreatedAt=Now};
+        if(row.IsActive)throw new CatalogException("Active bundle cannot be edited in draft mode.",409);
+        if(id.HasValue&&row.ProductId!=input.ProductId)throw new CatalogException("Parent product cannot be changed.");
+        if(!id.HasValue)db.ProductBundles.Add(row);
+        row.ProductId=product.Id;row.BundleName=input.Name.Trim();row.IsActive=false;row.UpdatedAt=Now;row.UpdatedBy=actor;
+        var existing=await db.ProductBundleItems.IgnoreQueryFilters().Where(x=>x.ProductBundleId==row.Id).ToListAsync(ct);
+        foreach(var item in existing){item.IsDeleted=!ids.Contains(item.ProductVariantId);item.UpdatedAt=Now;}
+        foreach(var inputItem in input.Items)
+        {
+            var item=existing.FirstOrDefault(x=>x.ProductVariantId==inputItem.VariantId);
+            if(item is null){item=new ProductBundleItem{ProductBundleId=row.Id,ProductVariantId=inputItem.VariantId,CreatedAt=Now};db.ProductBundleItems.Add(item);}
+            item.IsDeleted=false;item.Quantity=inputItem.Quantity;
+        }
+        Audit(actor,row.Id,"ProductBundle",id.HasValue?"BundleDraftUpdated":"BundleDraftCreated");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+        return new(row.Id,product.Id,product.Name,row.BundleName,false,input.Items);
+    }
+    public async Task ArchiveBundle(Guid id,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await Lock(ct);
+        var row=await db.ProductBundles.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing();
+        if(row.IsActive)throw new CatalogException("Active bundle cannot be archived in draft mode.",409);
+        row.IsDeleted=true;row.UpdatedAt=Now;row.UpdatedBy=actor;Audit(actor,id,"ProductBundle","BundleDraftArchived");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+    private IQueryable<ReviewDto> ReviewRows(IQueryable<ProductReview> q)
+        =>from r in q join p in db.Products.AsNoTracking() on r.ProductId equals p.Id
+          orderby r.CreatedAt descending,r.Id
+          select new ReviewDto(r.Id,r.ProductId,p.Name,r.Rating,r.Title,r.Comment,r.Status,r.CreatedAt);
+    public Task<PageResult<ReviewDto>> Reviews(MarketingSearch s,CancellationToken ct)
+    {
+        var term=Term(s);
+        return Page(ReviewRows(db.ProductReviews.AsNoTracking().Where(x=>term==""||x.Status.ToUpper().Contains(term)||(x.Title!=null&&x.Title.ToUpper().Contains(term))||(x.Comment!=null&&x.Comment.ToUpper().Contains(term))||db.Products.Any(p=>p.Id==x.ProductId&&p.Name.ToUpper().Contains(term)))),s,ct);
+    }
+    public async Task Moderate(Guid id,string status,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await Lock(ct);
+        if(status is not ("Approved" or "Rejected"))throw new CatalogException("Invalid review status.");
+        var row=await db.ProductReviews.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing();
+        row.Status=status;row.UpdatedAt=Now;Audit(actor,id,"ProductReview","Review"+status);
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+    private IQueryable<Product> VisibleProducts()=>db.Products.AsNoTracking().Where(p=>p.Status==ProductStatus.Active&&p.Brand.IsActive&&p.Categories.Any(c=>c.IsPrimary&&c.Category.IsActive));
+    public async Task<PageResult<ReviewDto>> PublicReviews(Guid productId,MarketingSearch s,CancellationToken ct)
+    {
+        if(!await VisibleProducts().AnyAsync(p=>p.Id==productId,ct))throw Missing();
+        return await Page(ReviewRows(db.ProductReviews.AsNoTracking().Where(r=>r.ProductId==productId&&r.Status=="Approved")),s,ct);
+    }
+    public async Task<ReviewDto> SubmitReview(Guid productId,ReviewInput input,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await Lock(ct);
+        var product=await VisibleProducts().SingleOrDefaultAsync(x=>x.Id==productId,ct)??throw Missing();
+        var eligible=await (from i in db.OrderItems.AsNoTracking() join o in db.Orders.AsNoTracking() on i.OrderId equals o.Id
+                            join v in db.ProductVariants.IgnoreQueryFilters() on i.ProductVariantId equals v.Id
+                            where o.UserId==actor&&o.OrderStatus=="Delivered"&&o.PaymentStatus=="Paid"&&v.ProductId==productId
+                            orderby o.CreatedAt descending select (Guid?)i.Id).FirstOrDefaultAsync(ct);
+        if(!eligible.HasValue)throw new CatalogException("Only customers with a delivered, paid purchase can review this product.",403);
+        if(await db.ProductReviews.IgnoreQueryFilters().AnyAsync(x=>x.UserId==actor&&x.ProductId==productId,ct))throw new CatalogException("You have already submitted a review for this product.",409);
+        var row=new ProductReview{UserId=actor,ProductId=productId,OrderItemId=eligible,Rating=input.Rating,Title=input.Title?.Trim(),Comment=input.Comment?.Trim(),Status="Pending",CreatedAt=Now};
+        db.ProductReviews.Add(row);Audit(actor,row.Id,"ProductReview","ReviewSubmitted");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+        return new(row.Id,productId,product.Name,row.Rating,row.Title,row.Comment,row.Status,row.CreatedAt);
+    }
+    public Task<PageResult<AbandonedCartDto>> AbandonedCarts(MarketingSearch s,CancellationToken ct)
+    {
+        var cutoff=Now.AddHours(-24);var term=Term(s);
+        var carts=db.Carts.AsNoTracking().Where(c=>c.Status=="Abandoned"||(c.Status=="Active"&&(c.UpdatedAt??c.CreatedAt)<=cutoff))
+            .Where(c=>db.CartItems.Any(i=>i.CartId==c.Id));
+        if(term!="")carts=carts.Where(c=>db.Users.Any(u=>u.Id==c.UserId&&(u.FirstName+" "+u.LastName).ToUpper().Contains(term)));
+        return Page(carts.OrderByDescending(c=>c.UpdatedAt??c.CreatedAt).ThenBy(c=>c.Id)
+            .Select(c=>new AbandonedCartDto(c.Id,c.UserId,db.Users.Where(u=>u.Id==c.UserId).Select(u=>u.FirstName+" "+u.LastName).FirstOrDefault(),
+                db.CartItems.Count(i=>i.CartId==c.Id),db.CartItems.Where(i=>i.CartId==c.Id).Sum(i=>i.Quantity),
+                (from i in db.CartItems join v in db.ProductVariants on i.ProductVariantId equals v.Id where i.CartId==c.Id select (decimal?)(i.Quantity*v.SellingPrice)).Sum()??0m,
+                c.UpdatedAt??c.CreatedAt,c.Status=="Active"?"Inactive 24h+":"Abandoned")),s,ct);
+    }
+}
