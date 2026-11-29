@@ -19,6 +19,15 @@ public sealed class CustomerRewardsController(ISender sender):ApiControllerBase
 [Route("api/v1/admin/rewards")]
 public sealed class AdminRewardsController(ISender sender):ApiControllerBase
 {
+    [HttpGet("capabilities")]
+    public async Task<ActionResult<ApiResponse<RewardsAdminCapabilities>>> Capabilities(CancellationToken ct)=>ApiOk(await sender.Send(new RewardsAdminCapabilitiesQuery(),ct));
+    [HttpPost("wallet/adjust")]
+    public async Task<ActionResult<ApiResponse<LoyaltyCustomerDto>>> Wallet([FromBody] WalletAdjustmentRequest input,CancellationToken ct)
+    {await ValidateAsync(input,ct);return ApiOk(await sender.Send(new AdjustWalletCommand(input,Actor),ct));}
+    [HttpPost("gift-cards/issue")]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<ActionResult<ApiResponse<IssuedGiftCardDto>>> Issue([FromBody] IssueGiftCardRequest input,CancellationToken ct)
+    {await ValidateAsync(input,ct);return ApiOk(await sender.Send(new IssueGiftCardCommand(input,Actor),ct));}
     [HttpGet("loyalty")]
     public async Task<ActionResult<ApiResponse<PageResult<LoyaltyCustomerDto>>>> Loyalty(string? q,int page=1,int pageSize=24,CancellationToken ct=default)
     {var s=new RewardsSearch(q,page,pageSize);await ValidateAsync(s,ct);return ApiOk(await sender.Send(new LoyaltyCustomersQuery(s),ct));}
