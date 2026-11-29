@@ -23,6 +23,7 @@
 <button type="submit" class="black-btn" disabled="@Busy">@(Busy?"Please wait…":Title)</button>
 @if(Kind=="login"){<p>New to ELVORYSA? <a class="text-link" href="@AuthLink("/register")">Create account</a></p>}else{<a class="text-link" href="@AuthLink("/login")">Back to sign in</a>}
 </form></div></main>
+@inject Microsoft.JSInterop.IJSRuntime GuestJs
 @code {
     [Parameter] public string Kind {get;set;}="login";
     [Parameter] public string? Token {get;set;}
@@ -53,6 +54,11 @@
                 var target=Session.Staff
                     ?(safe is not null&&safe.StartsWith("/admin",StringComparison.OrdinalIgnoreCase)?safe:"/admin/dashboard")
                     :(safe is not null&&!safe.StartsWith("/admin",StringComparison.OrdinalIgnoreCase)?safe:"/");
+                if(!Session.Staff)
+                {
+                    try{var skipped=await GuestBag.Merge(GuestJs,Api);if(skipped>0){Nav.NavigateTo("/cart?mergeSkipped="+skipped);return;}}
+                    catch{Nav.NavigateTo("/cart");return;}
+                }
                 Nav.NavigateTo(target);
             }
         }
