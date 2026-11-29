@@ -4,8 +4,7 @@
 @inject UiSession Session
 <PageTitle>My orders | ELVORYSA</PageTitle>
 <StoreHeader/><main class="shell inner-page">
-<div class="breadcrumb"><a href="/">Home</a> / My orders</div>
-<div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>My orders</h1><p>Manage your orders and shopping activity.</p></div></div>
+<PageHeader Title="My orders" Description="Manage your orders and shopping activity." />
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Busy&& !Session.Ready){<p>Loading orders…</p>}
 else if(Session.User is null){<a class="black-btn" href="/login">Sign in</a>}
