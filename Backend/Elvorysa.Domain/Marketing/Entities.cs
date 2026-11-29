@@ -9,6 +9,10 @@ public sealed class Coupon
     public Guid? CreatedBy { get; set; }
     public Guid? UpdatedBy { get; set; }
     public string Code { get; set; } = "";
+    public bool Automatic {get;set;}
+    public int MinQuantity {get;set;}=1;
+    public int? BuyQuantity {get;set;}
+    public int? GetQuantity {get;set;}
     public string DiscountType { get; set; } = "";
     public decimal DiscountValue { get; set; }
     public decimal MinOrder { get; set; }
