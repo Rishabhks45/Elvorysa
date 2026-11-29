@@ -23,19 +23,22 @@ else if(order.OrderStatus=="Confirmed"&&order.PaymentStatus is ("Pending" or "Au
 <p class="muted">If money has already been debited, refresh payment status before attempting again.</p><button class="outline-btn" disabled="@Busy" @onclick="Refresh">Refresh order status</button>}
 else{<a href="/account/orders" class="outline-btn">My orders</a>}
 </section><aside class="panel-box checkout-summary"><h2>Order summary</h2>
+@if(order.Bundle is {} orderedBundle){<h3>@orderedBundle.Name × @orderedBundle.Quantity</h3>}
 @foreach(var line in order.Items){<div class="summary-line"><div><strong>@line.ProductName</strong><p class="muted">@line.Sku × @line.Quantity</p></div><strong>₹@line.Total.ToString("N2")</strong></div>}
-<div class="summary-line"><span>Subtotal</span><span>₹@order.Subtotal.ToString("N2")</span></div>@if(order.Discount>0){<div class="summary-line"><span>Discount (@order.CouponCode)</span><span>−₹@order.Discount.ToString("N2")</span></div>}
+<div class="summary-line"><span>Subtotal</span><span>₹@order.Subtotal.ToString("N2")</span></div>@if(order.Discount>0){<div class="summary-line"><span>@(order.Bundle is not null?"Bundle savings":"Discount ("+order.CouponCode+")")</span><span>−₹@order.Discount.ToString("N2")</span></div>}
 <div class="summary-line"><span>Tax</span><span>₹@order.Tax.ToString("N2")</span></div><div class="summary-line"><span>Delivery</span><span>₹@order.Shipping.ToString("N2")</span></div><div class="summary-line summary-total"><strong>Total</strong><strong>₹@order.Total.ToString("N2")</strong></div></aside></div>}
 else if(Availability?.Enabled!=true){<div class="empty-state"><h2>Online checkout unavailable</h2><p>Please check back when the store has enabled payments.</p></div>}
-else if(VariantId is null&&(!FromCart||Cart is null||Cart.Items.Count==0||Cart.Items.Any(x=>!x.IsAvailable))){<div class="empty-state"><h2>Select a product first</h2><a href="/shop" class="black-btn">Shop products</a><a href="/account/orders">View existing orders</a></div>}
+else if(BundleId.HasValue&&(FromCart||VariantId.HasValue||Availability?.BundlesEnabled!=true)){<div class="empty-state"><h2>Bundle checkout unavailable</h2><a href="/offers">View offers</a></div>}
+else if(BundleId is null&&VariantId is null&&(!FromCart||Cart is null||Cart.Items.Count==0||Cart.Items.Any(x=>!x.IsAvailable))){<div class="empty-state"><h2>Select a product first</h2><a href="/shop" class="black-btn">Shop products</a><a href="/account/orders">View existing orders</a></div>}
 else{
 @if(Availability.Mode==PaymentGatewayMode.Test){<p class="notice">Razorpay test mode — no real payment.</p>}
 <div class="checkout-grid"><div class="checkout-form-stack">
 <form class="panel-box form-grid" @onsubmit="QuoteOrder" @onsubmit:preventDefault><div class="checkout-step-label"><span>1</span> Delivery</div><h2>Delivery options</h2>
+@if(BundleId.HasValue){<p class="notice">Bundle checkout · component prices and taxes are calculated together. No additional coupons.</p>}
 @if(!FromCart){<label>Quantity<input type="number" min="1" max="20" @bind="Quantity" @bind:after="InvalidateQuote"/></label>}
 <GlowSelect TItem="CheckoutShippingMethod" TValue="Guid?" Items="@Availability.ShippingMethods" TextSelector="@(x=>x.Name+" — ₹"+x.Charge.ToString("N2"))" ValueSelector="@(x=>(Guid?)x.Id)" Value="@ShippingId" ValueChanged="ChangeShipping" Required="true" ShowValidation="true" Label="Shipping method" Placeholder="Select delivery method"/>
 @if(Availability.ShippingMethods.Count==0){<p>No delivery methods configured.</p>}
-@if(Availability.CouponsEnabled){<label>Coupon code (optional)<input maxlength="100" placeholder="Enter coupon code" disabled="@Busy" @bind="CouponCode" @bind:after="InvalidateQuote"/></label>}
+@if(Availability.CouponsEnabled&&BundleId is null){<label>Coupon code (optional)<input maxlength="100" placeholder="Enter coupon code" disabled="@Busy" @bind="CouponCode" @bind:after="InvalidateQuote"/></label>}
 <button type="submit" class="outline-btn" disabled="@(Busy||ShippingId is null)">Review price</button></form>
 @if(Quote is not null){<form class="panel-box form-grid" @onsubmit="Place" @onsubmit:preventDefault><h2>Delivery address</h2>
 @if(SavedAddresses.Length>0){<GlowSelect TItem="AddressDto" TValue="Guid?" Items="@SavedAddresses" TextSelector="@(x=>x.FullName+" · "+x.AddressLine1+" · "+x.PostalCode)" ValueSelector="@(x=>(Guid?)x.Id)" Value="@SavedAddressId" ValueChanged="ChooseAddress" Label="Saved address" Placeholder="Enter a new address"/>}<a class="text-link" href="/account/addresses" target="_blank" rel="noopener">Manage saved addresses</a>
@@ -47,8 +50,8 @@ else{
 <div class="payment-method-box"><Icon Name="gift" Size="20"/><div><strong>Wallet &amp; rewards</strong><p class="muted">Redemption is not available yet. No rewards will be deducted from this order.</p><a class="text-link" href="/account/rewards" target="_blank" rel="noopener">View balances</a></div></div>
 <p class="muted">Stock is reserved when you place the order.</p><button type="submit" class="black-btn checkout-action" disabled="@Busy">Place order · ₹@Quote.Total.ToString("N2")</button></form>}
 </div><aside class="panel-box checkout-summary"><h2>Order summary</h2>
-@if(Quote is {} q){@foreach(var line in q.Items){<div class="summary-line"><div><strong>@line.ProductName</strong><p class="muted">@line.Sku × @line.Quantity</p></div><strong>₹@line.Total.ToString("N2")</strong></div>}
-<div class="summary-line"><span>Subtotal</span><span>₹@q.Subtotal.ToString("N2")</span></div>@if(q.Discount>0){<div class="summary-line"><span>@(q.AutomaticPromotion?"Automatic offer":"Coupon "+q.CouponCode)</span><span>−₹@q.Discount.ToString("N2")</span></div>}
+@if(Quote is {} q){@if(q.Bundle is {} b){<h3>@b.Name × @b.Quantity</h3>}@foreach(var line in q.Items){<div class="summary-line"><div><strong>@line.ProductName</strong><p class="muted">@line.Sku × @line.Quantity</p></div><strong>₹@line.Total.ToString("N2")</strong></div>}
+<div class="summary-line"><span>Subtotal</span><span>₹@q.Subtotal.ToString("N2")</span></div>@if(q.Discount>0){<div class="summary-line"><span>@(q.Bundle is not null?"Bundle savings":q.AutomaticPromotion?"Automatic offer":"Coupon "+q.CouponCode)</span><span>−₹@q.Discount.ToString("N2")</span></div>}
 <div class="summary-line"><span>Tax</span><span>₹@q.Tax.ToString("N2")</span></div><div class="summary-line"><span>Delivery</span><span>₹@q.Shipping.ToString("N2")</span></div><div class="summary-line summary-total"><strong>Total</strong><strong>₹@q.Total.ToString("N2")</strong></div>}
 else if(FromCart&&Cart is {} bag){@foreach(var line in bag.Items){<div class="summary-line"><div><strong>@line.Name</strong><p class="muted">Qty @line.Quantity</p></div>@if(line.UnitPrice.HasValue){<span>₹@((line.UnitPrice.Value*line.Quantity).ToString("N2"))</span>}</div>}<div class="summary-line"><strong>Subtotal</strong><strong>₹@bag.Subtotal.ToString("N2")</strong></div><p class="muted">Choose delivery and review price for final tax and total.</p>}
 else{<p class="muted">Select delivery to calculate your final price.</p>}
@@ -57,6 +60,7 @@ else{<p class="muted">Select delivery to calculate your final price.</p>}
 @code{
 [SupplyParameterFromQuery(Name="fromCart")]public bool FromCart{get;set;}
 private CustomerCartDto? Cart;
+[SupplyParameterFromQuery(Name="bundleId")]public Guid? BundleId{get;set;}
 [SupplyParameterFromQuery(Name="variantId")]public Guid? VariantId{get;set;}
 [SupplyParameterFromQuery(Name="orderId")]public Guid? OrderId{get;set;}
 private CheckoutAvailability? Availability;private CheckoutQuote? Quote;private CheckoutOrderDto? Order;
@@ -71,10 +75,10 @@ private async Task LoadAddresses(){try{SavedAddresses=(await Api.Get<AddressDto[
 private void ChooseAddress(Guid? id){SavedAddressId=id;var a=SavedAddresses.FirstOrDefault(x=>x.Id==id);if(a is null){FullName=Session.User is {} u?u.FirstName+" "+u.LastName:"";Mobile=Session.User?.Mobile??"";Line1=Line2=City=State=Pin="";return;}FullName=a.FullName;Mobile=a.Mobile;Line1=a.AddressLine1;Line2=a.AddressLine2??"";City=a.City;State=a.State;Pin=a.PostalCode;}
 private void InvalidateQuote(){Quote=null;}
 private void ChangeShipping(Guid? id){ShippingId=id;InvalidateQuote();}
-private IReadOnlyList<CheckoutLine> Lines()=>FromCart?Cart!.Items.Select(x=>new CheckoutLine(x.VariantId,x.Quantity)).ToArray():[new(VariantId!.Value,Quantity)];
-private async Task QuoteOrder(){if(Busy||(!FromCart&&VariantId is null)||ShippingId is null)return;Busy=true;Error="";Quote=null;try{Quote=await Api.Save<CheckoutQuote>("POST","checkout/quote",new CheckoutQuoteRequest(Lines(),ShippingId.Value,Availability?.CouponsEnabled==true?CouponCode:null));}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to calculate price.";}finally{Busy=false;}}
-private async Task Place(){if(Busy||Quote is null||ShippingId is null||(!FromCart&&VariantId is null))return;Busy=true;Error="";try{
-Order=await Api.Save<CheckoutOrderDto>("POST","checkout/orders",new PlaceCheckoutOrderRequest(RequestId,Lines(),ShippingId.Value,new CheckoutAddress(FullName,Mobile,Line1,Line2,City,State,Pin),Quote.Total,FromCart?Cart?.Id:null,Quote.AutomaticPromotion?null:Quote.CouponCode));
+private IReadOnlyList<CheckoutLine> Lines()=>BundleId.HasValue?[]:FromCart?Cart!.Items.Select(x=>new CheckoutLine(x.VariantId,x.Quantity)).ToArray():[new(VariantId!.Value,Quantity)];
+private async Task QuoteOrder(){if(Busy||(!FromCart&&VariantId is null&&BundleId is null)||ShippingId is null)return;Busy=true;Error="";Quote=null;try{Quote=await Api.Save<CheckoutQuote>("POST","checkout/quote",new CheckoutQuoteRequest(Lines(),ShippingId.Value,Availability?.CouponsEnabled==true&&BundleId is null?CouponCode:null,BundleId,Quantity));}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to calculate price.";}finally{Busy=false;}}
+private async Task Place(){if(Busy||Quote is null||ShippingId is null||(!FromCart&&VariantId is null&&BundleId is null))return;Busy=true;Error="";try{
+Order=await Api.Save<CheckoutOrderDto>("POST","checkout/orders",new PlaceCheckoutOrderRequest(RequestId,Lines(),ShippingId.Value,new CheckoutAddress(FullName,Mobile,Line1,Line2,City,State,Pin),Quote.Total,FromCart?Cart?.Id:null,Quote.AutomaticPromotion?null:Quote.CouponCode,Quote.Bundle?.Id,Quote.Bundle?.Quantity??1));
 Nav.NavigateTo("/checkout?orderId="+Order.OrderId,replace:true);Message="Order placed. Complete the payment below.";
 }catch(UiApiException e){Error=e.Message;}catch{Error="Order outcome uncertain. Check My orders or retry this same request.";}finally{Busy=false;}}
 private async Task Refresh(){if(Order is null||Busy)return;Busy=true;Error="";try{Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+Order.OrderId);}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to refresh order.";}finally{Busy=false;}}
