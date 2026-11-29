@@ -17,7 +17,8 @@ public sealed class DatabaseModelTests
     {
         using var db = CreateContext();
         var names = db.Model.GetEntityTypes().Select(e => e.GetTableName()).Distinct().ToArray();
-        Assert.Equal(67, names.Length);
+        Assert.Equal(68, names.Length);
+        Assert.Contains("gst_credit_notes", names);
         Assert.Contains("email_outbox", names);
         Assert.Contains("loyalty_point_lots", names);
         Assert.Contains("payment_webhook_events", names);
