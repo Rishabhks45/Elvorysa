@@ -61,6 +61,8 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
             db.ShipmentTrackingHistory.Add(new ShipmentTrackingHistory{ShipmentId=shipment.Id,Status=request.Status,EventAt=Now,CreatedAt=Now});
         }
         History(o,request.Status,actor,"Staff fulfillment transition.");
+        if(request.Status=="Shipped")Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"ORDER_SHIPPED",o,o.Id.ToString("N"),Now,("TrackingNumber",request.TrackingNumber!));
+        if(request.Status=="Delivered")Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"ORDER_DELIVERED",o,o.Id.ToString("N"),Now);
         await db.SaveChangesAsync(ct);var result=await Summary(o,ct);await tx.CommitAsync(ct);return result;
     }
     private Task<long> ReservedReturns(Guid line,CancellationToken ct)=>(from ri in db.ReturnItems join rr in db.ReturnRequests on ri.ReturnRequestId equals rr.Id where ri.OrderItemId==line&&rr.Status!="Cancelled"&&rr.Status!="Rejected"&&ri.Status!="Rejected" select (long)ri.Quantity).SumAsync(ct);
@@ -92,7 +94,9 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         var item=await db.OrderItems.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==request.OrderItemId&&x.OrderId==o.Id,ct)??throw Error("Order item not found.",404);
         if(request.Quantity+await ReservedReturns(item.Id,ct)>item.Quantity)throw Error("Return exceeds remaining purchased quantity.");
         var r=new ReturnRequest{Id=request.RequestId,ReturnNumber="RT-"+request.RequestId.ToString("N"),OrderId=o.Id,UserId=actor,Reason=reason,CreatedAt=Now,RequestedAt=Now};
-        db.ReturnRequests.Add(r);db.ReturnItems.Add(new ReturnItem{ReturnRequestId=r.Id,OrderItemId=item.Id,Quantity=request.Quantity,RefundAmount=0,CreatedAt=Now});
+        db.ReturnRequests.Add(r);
+        Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"RETURN_UPDATED",o,r.Id.ToString("N")+":Requested",Now,("ReturnNumber",r.ReturnNumber),("Status","Requested"));
+        db.ReturnItems.Add(new ReturnItem{ReturnRequestId=r.Id,OrderItemId=item.Id,Quantity=request.Quantity,RefundAmount=0,CreatedAt=Now});
         await db.SaveChangesAsync(ct);var dto=await ReturnDto(r,ct);await tx.CommitAsync(ct);return dto;
     }
     public async Task<PageResult<ReturnRecordDto>> Returns(Guid? actor,int page,CancellationToken ct)
@@ -124,6 +128,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
             if(line.RefundAmount<=0)throw Error("Zero-value return requires manual review.");
         }
         r.Status=input.Status;r.UpdatedAt=Now;line.Status=input.Status;line.UpdatedAt=Now;
+        Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"RETURN_UPDATED",o,r.Id.ToString("N")+":"+input.Status,Now,("ReturnNumber",r.ReturnNumber),("Status",input.Status));
         await db.SaveChangesAsync(ct);
         if(input.Status=="Inspected"&&line.Restock)await stock.RestockReturnAsync(line.Id,line.Id,actor,ct);
         // Record the physical return, while refund service independently verifies financial settlement.
