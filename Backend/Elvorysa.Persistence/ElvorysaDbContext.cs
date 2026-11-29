@@ -74,6 +74,7 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
 
     public DbSet<Elvorysa.Domain.Settings.EmailOutbox> EmailOutbox => Set<Elvorysa.Domain.Settings.EmailOutbox>();
 
+    public DbSet<Elvorysa.Domain.Rewards.LoyaltyPointLot> LoyaltyPointLots => Set<Elvorysa.Domain.Rewards.LoyaltyPointLot>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         ElvorysaModel.Configure(b);
@@ -85,5 +86,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         Migrations.PromotionSchemaModel.Configure(b);
         Migrations.RewardTenderSchemaModel.Configure(b);
         Migrations.RewardLifecycleSchemaModel.Configure(b);
+        Migrations.LoyaltyLotsSchemaModel.Configure(b);
     }
 }
