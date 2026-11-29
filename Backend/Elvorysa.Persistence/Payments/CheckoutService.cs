@@ -161,6 +161,10 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             if(request.Items is null||!cartLines.OrderBy(x=>x.VariantId).SequenceEqual(request.Items.OrderBy(x=>x.VariantId)))throw Error("Cart changed. Refresh checkout.",409);
         }
         var quote=await Calculate(actor,new(request.Items,request.ShippingMethodId,request.CouponCode,request.BundleId,request.BundleQuantity),ct);
+        if(request.BundleId.HasValue&&(request.ExpectedBundle is not {} expected||quote.Bundle is not {} actual||
+            expected.Id!=actual.Id||expected.Name!=actual.Name||expected.Quantity!=actual.Quantity||expected.UnitPrice!=actual.UnitPrice||
+            expected.Components is null||!expected.Components.OrderBy(x=>x.VariantId).SequenceEqual(actual.Components.OrderBy(x=>x.VariantId))))
+            throw Error("Bundle composition or price changed. Review a fresh quote.",409);
         if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
         var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,CreatedAt=Now,PlacedAt=Now};
         if(quote.Bundle is not null)order.BundleSnapshot=System.Text.Json.JsonSerializer.Serialize(quote.Bundle);
