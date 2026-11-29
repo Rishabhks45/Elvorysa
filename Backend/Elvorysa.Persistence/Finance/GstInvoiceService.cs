@@ -100,6 +100,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         // Ensure renderer/license/font are available before consuming a number.
         _=pdf.Render(doc);
         db.Invoices.Add(row);
+        Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"INVOICE_ISSUED",order,row.Id.ToString("N"),now,("InvoiceNumber",row.InvoiceNumber));
         db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=row.Id,EntityName="Invoice",Action="GstInvoiceIssued",CreatedAt=now});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return doc;
     }
