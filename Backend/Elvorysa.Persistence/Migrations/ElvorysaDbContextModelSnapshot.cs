@@ -7,7 +7,7 @@ namespace Elvorysa.Persistence.Migrations;
 [DbContext(typeof(ElvorysaDbContext))]
 public sealed class ElvorysaDbContextModelSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder b) => CreditNoteSchemaModel.Build(b);
+    protected override void BuildModel(ModelBuilder b) => ReturnWindowSchemaModel.Build(b);
 }
 
 // Frozen initial model; do not alter when adding later migrations.
