@@ -5,7 +5,7 @@
 <PageTitle>Gift cards | ELVORYSA</PageTitle>
 <div class="page-heading"><div><h1>Gift cards</h1><p>Existing gift card balances and transaction ledger.</p></div></div>
 <div class="action-row"><a class="outline-btn" href="/admin/loyalty">Manage customer rewards / issue card</a></div>
-<p class="notice">Gift card register. Promotional issuance is an opt-in admin operation on the customer rewards page. Paid purchase and checkout redemption remain unavailable. Codes and hashes are not exposed here.</p>
+<p class="notice">Gift card register. Promotional issuance is an opt-in admin operation on the customer rewards page. Paid purchase remains unavailable; checkout redemption requires server activation and verification. Codes and hashes are not exposed here.</p>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 <section class="panel-box"><form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault><input placeholder="Search status" maxlength="200" @bind="Query"/><button class="outline-btn" type="submit" disabled="@Busy">Search</button></form>
 @if(Busy){<p role="status">Loading…</p>}
