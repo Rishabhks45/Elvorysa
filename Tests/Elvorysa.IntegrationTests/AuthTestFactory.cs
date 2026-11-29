@@ -25,6 +25,7 @@ public sealed class AuthTestFactory : WebApplicationFactory<Program>
             ["SmtpReset:Enabled"] = "false",
             ["RazorpayCheckout:Enabled"] = "false",
             ["RazorpayCheckout:CouponsEnabled"] = "false",
+            ["GstInvoices:Enabled"] = "false",
             ["RazorpayCheckout:ReconciliationEnabled"] = "false",
             ["OrderExpiry:Enabled"] = "false"
         }));
