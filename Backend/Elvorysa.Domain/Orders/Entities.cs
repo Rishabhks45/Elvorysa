@@ -20,6 +20,7 @@ public sealed class Order
     public string? CouponCode { get; set; }
     public string? GstSellerSnapshot { get; set; }
     public int? ReturnWindowDays {get;set;}
+    public DateTimeOffset? CancellationRequestedAt {get;set;}
     public string? BundleSnapshot {get;set;}
     public string? TenderAllocationJson {get;set;}
     public DateTimeOffset PlacedAt { get; set; } = DateTimeOffset.UtcNow;
