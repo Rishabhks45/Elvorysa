@@ -17,7 +17,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IM
     private async Task<IDbContextTransaction> Lock(CancellationToken ct)
     {
         var tx=await db.Database.BeginTransactionAsync(ct);
-        try{await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(721948564)",ct);return tx;}
+        try{await Elvorysa.Persistence.Inventory.StockWriteLock.AcquireAsync(db,ct);return tx;}
         catch{await tx.DisposeAsync();throw;}
     }
     private void Audit(Guid actor,Guid id,string entity,string action)=>db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=id,EntityName=entity,Action=action,CreatedAt=Now});
@@ -126,7 +126,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IM
     public async Task<PageResult<ReviewDto>> PublicReviews(Guid productId,MarketingSearch s,CancellationToken ct)
     {
         if(!await VisibleProducts().AnyAsync(p=>p.Id==productId,ct))throw Missing();
-        return await Page(ReviewRows(db.ProductReviews.AsNoTracking().Where(r=>r.ProductId==productId&&r.Status=="Approved")),s,ct);
+        return await Page(ReviewRows(db.ProductReviews.AsNoTracking().Where(r=>r.ProductId==productId&&r.Status=="Approved"&&r.OrderItemId!=null)),s,ct);
     }
     public async Task<ReviewDto> SubmitReview(Guid productId,ReviewInput input,Guid actor,CancellationToken ct)
     {
