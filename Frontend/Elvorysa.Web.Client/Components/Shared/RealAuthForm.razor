@@ -2,7 +2,7 @@
 @inject UiApi Api
 @inject UiSession Session
 @inject NavigationManager Nav
-<main class="shell inner-page"><div class="breadcrumb"><a href="/">← Back to ELVORYSA</a></div>
+<main class="shell inner-page @(Kind == "login" ? "elv-login-page" : "")"><div class="breadcrumb"><a href="/">← Back to ELVORYSA</a></div>
 <div class="auth-layout">
 @if(Kind=="login"){
     <div class="auth-art auth-art--animated"><img class="auth-artwork" src="/images/elvorysa-login-animated-shadow.svg" alt="The Good Beauty Club — Beauty begins with you. Your everyday ritual, beautifully elevated." width="600" height="720"/></div>
