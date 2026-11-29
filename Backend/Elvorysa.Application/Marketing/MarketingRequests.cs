@@ -10,6 +10,7 @@ public interface IMarketingService
     Task<CouponDto> SaveCoupon(Guid? id,CouponInput input,Guid actor,CancellationToken ct);
     Task ArchiveCoupon(Guid id,Guid actor,CancellationToken ct);
     Task<PageResult<BundleDto>> Bundles(MarketingSearch s,CancellationToken ct);
+    Task<PublicOffersDto> PublicOffers(CancellationToken ct);
     Task<BundleDto> SaveBundle(Guid? id,BundleInput input,Guid actor,CancellationToken ct);
     Task ArchiveBundle(Guid id,Guid actor,CancellationToken ct);
     Task<PageResult<BundleOption>> Variants(MarketingSearch s,CancellationToken ct);
@@ -22,6 +23,7 @@ public interface IMarketingService
 public sealed record CouponsQuery(MarketingSearch Search):IRequest<PageResult<CouponDto>>;
 public sealed record SaveCouponCommand(Guid? Id,CouponInput Input,Guid Actor):IRequest<CouponDto>;
 public sealed record ArchiveCouponCommand(Guid Id,Guid Actor):IRequest;
+public sealed record PublicOffersQuery:IRequest<PublicOffersDto>;
 public sealed record BundlesQuery(MarketingSearch Search):IRequest<PageResult<BundleDto>>;
 public sealed record SaveBundleCommand(Guid? Id,BundleInput Input,Guid Actor):IRequest<BundleDto>;
 public sealed record ArchiveBundleCommand(Guid Id,Guid Actor):IRequest;
@@ -33,13 +35,14 @@ public sealed record SubmitReviewCommand(Guid ProductId,ReviewInput Input,Guid A
 public sealed record AbandonedCartsQuery(MarketingSearch Search):IRequest<PageResult<AbandonedCartDto>>;
 public sealed class MarketingHandlers(IMarketingService s):
     IRequestHandler<CouponsQuery,PageResult<CouponDto>>,IRequestHandler<SaveCouponCommand,CouponDto>,IRequestHandler<ArchiveCouponCommand>,
-    IRequestHandler<BundlesQuery,PageResult<BundleDto>>,IRequestHandler<SaveBundleCommand,BundleDto>,IRequestHandler<ArchiveBundleCommand>,
+    IRequestHandler<PublicOffersQuery,PublicOffersDto>,IRequestHandler<BundlesQuery,PageResult<BundleDto>>,IRequestHandler<SaveBundleCommand,BundleDto>,IRequestHandler<ArchiveBundleCommand>,
     IRequestHandler<BundleVariantsQuery,PageResult<BundleOption>>,IRequestHandler<ReviewsQuery,PageResult<ReviewDto>>,IRequestHandler<ModerateReviewCommand>,
     IRequestHandler<PublicReviewsQuery,PageResult<ReviewDto>>,IRequestHandler<SubmitReviewCommand,ReviewDto>,IRequestHandler<AbandonedCartsQuery,PageResult<AbandonedCartDto>>
 {
     public Task<PageResult<CouponDto>> Handle(CouponsQuery x,CancellationToken ct)=>s.Coupons(x.Search,ct);
     public Task<CouponDto> Handle(SaveCouponCommand x,CancellationToken ct)=>s.SaveCoupon(x.Id,x.Input,x.Actor,ct);
     public Task Handle(ArchiveCouponCommand x,CancellationToken ct)=>s.ArchiveCoupon(x.Id,x.Actor,ct);
+    public Task<PublicOffersDto> Handle(PublicOffersQuery x,CancellationToken ct)=>s.PublicOffers(ct);
     public Task<PageResult<BundleDto>> Handle(BundlesQuery x,CancellationToken ct)=>s.Bundles(x.Search,ct);
     public Task<BundleDto> Handle(SaveBundleCommand x,CancellationToken ct)=>s.SaveBundle(x.Id,x.Input,x.Actor,ct);
     public Task Handle(ArchiveBundleCommand x,CancellationToken ct)=>s.ArchiveBundle(x.Id,x.Actor,ct);
@@ -75,7 +78,7 @@ public sealed class CouponInputValidator:AbstractValidator<CouponInput>
 }
 public sealed class BundleInputValidator:AbstractValidator<BundleInput>
 {
-    public BundleInputValidator(){RuleFor(x=>x.ProductId).NotEmpty();RuleFor(x=>x.Name).NotEmpty().MaximumLength(200);RuleFor(x=>x.Items).Must(x=>x is {Length:>=1 and <=50}&&x.All(y=>y is not null&&y.VariantId!=Guid.Empty&&y.Quantity is >=1 and <=100)&&x.Select(y=>y.VariantId).Distinct().Count()==x.Length).WithMessage("Choose 1–50 distinct SKUs with valid quantities.");}
+    public BundleInputValidator(){RuleFor(x=>x.BundlePrice).Must(v=>v is null||(v>0&&v<=1000000000m&&decimal.Round(v.Value,2)==v));RuleFor(x=>x).Must(x=>!x.IsActive||x.BundlePrice.HasValue).WithMessage("Active bundles require a price.");RuleFor(x=>x.ProductId).NotEmpty();RuleFor(x=>x.Name).NotEmpty().MaximumLength(200);RuleFor(x=>x.Items).Must(x=>x is {Length:>=1 and <=50}&&x.All(y=>y is not null&&y.VariantId!=Guid.Empty&&y.Quantity is >=1 and <=100)&&x.Select(y=>y.VariantId).Distinct().Count()==x.Length).WithMessage("Choose 1–50 distinct SKUs with valid quantities.");}
 }
 public sealed class ReviewInputValidator:AbstractValidator<ReviewInput>
 {
