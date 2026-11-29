@@ -43,8 +43,8 @@ internal static class LoyaltyLotsSchemaModel
             e.HasIndex("LoyaltyAccountId").HasDatabaseName("ix_loyalty_lots_account");
             e.HasIndex("ExpiresAt").HasDatabaseName("ix_loyalty_lots_expiry");
             e.HasIndex("SourceTransactionId").IsUnique().HasDatabaseName("ux_loyalty_lots_source");
-            e.HasOne("Elvorysa.Domain.Rewards.LoyaltyAccount",null).WithMany(null).HasForeignKey("LoyaltyAccountId").OnDelete(DeleteBehavior.Restrict);
-            e.HasOne("Elvorysa.Domain.Rewards.LoyaltyTransaction",null).WithMany(null).HasForeignKey("SourceTransactionId").OnDelete(DeleteBehavior.Restrict);
+            e.HasOne("Elvorysa.Domain.Rewards.LoyaltyAccount",null).WithMany(null).HasForeignKey("LoyaltyAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("loyalty_point_lots_loyalty_account_id_fkey");
+            e.HasOne("Elvorysa.Domain.Rewards.LoyaltyTransaction",null).WithMany(null).HasForeignKey("SourceTransactionId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("loyalty_point_lots_source_transaction_id_fkey");
         });
     }
 }
