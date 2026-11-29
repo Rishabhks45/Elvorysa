@@ -64,7 +64,7 @@ public sealed class CommerceDatabaseTests
         var first=Assert.Single(await account.SaveAddress(customer.Id,null,addr,ct));Assert.True(first.IsDefault);
         db.ChangeTracker.Clear();
         var all=await account.SaveAddress(customer.Id,null,addr with{AddressLine1="Second address",IsDefault=true},ct);
-        var second=Assert.Single(all.Where(x=>x.IsDefault));Assert.NotEqual(first.Id,second.Id);
+        var second=Assert.Single(all,x=>x.IsDefault);Assert.NotEqual(first.Id,second.Id);
         db.ChangeTracker.Clear();
         var other=new User{FirstName="Other",LastName="Customer",Email=$"other-{suffix}@example.invalid",NormalizedEmail=$"OTHER-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Customer};
         db.Users.Add(other);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
@@ -98,8 +98,8 @@ public sealed class CommerceDatabaseTests
         var aliasCategory=new Category{Name="CI category "+suffix,Slug="ci-category-alias-"+suffix,CreatedBy=admin.Id};
         var aliasBrand=new Brand{Name="CI brand "+suffix,Slug="ci-brand-alias-"+suffix,CreatedBy=admin.Id};
         db.Categories.Add(aliasCategory);db.Brands.Add(aliasBrand);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
-        var publicCategory=Assert.Single((await reader.CategoriesAsync(ct)).Where(x=>x.Name=="CI category "+suffix));
-        var publicBrand=Assert.Single((await reader.BrandsAsync(ct)).Where(x=>x.Name=="CI brand "+suffix));
+        var publicCategory=Assert.Single(await reader.CategoriesAsync(ct),x=>x.Name=="CI category "+suffix);
+        var publicBrand=Assert.Single(await reader.BrandsAsync(ct),x=>x.Name=="CI brand "+suffix);
         Assert.Contains(category,new[]{publicCategory.Id}.Concat(publicCategory.AliasIds??[]));
         Assert.Contains(aliasCategory.Id,new[]{publicCategory.Id}.Concat(publicCategory.AliasIds??[]));
         Assert.Contains(brand,new[]{publicBrand.Id}.Concat(publicBrand.AliasIds??[]));
