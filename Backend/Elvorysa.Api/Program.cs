@@ -38,6 +38,9 @@ builder.Services.AddScoped<Elvorysa.Application.Finance.IGstInvoices,Elvorysa.Pe
 builder.Services.AddScoped<Elvorysa.Application.Rewards.IRewardsService,Elvorysa.Persistence.Rewards.RewardsService>();
 builder.Services.AddScoped<IValidator<RewardsSearch>,Elvorysa.Application.Rewards.RewardsSearchValidator>();
 builder.Services.AddScoped<IValidator<LoyaltyAdjustmentRequest>,Elvorysa.Application.Rewards.LoyaltyAdjustmentValidator>();
+builder.Services.Configure<Elvorysa.Application.Rewards.RewardsEngineOptions>(builder.Configuration.GetSection("RewardsEngine"));
+builder.Services.AddScoped<IValidator<WalletAdjustmentRequest>,Elvorysa.Application.Rewards.WalletAdjustmentValidator>();
+builder.Services.AddScoped<IValidator<IssueGiftCardRequest>,Elvorysa.Application.Rewards.IssueGiftCardValidator>();
 builder.Services.AddScoped<Elvorysa.Application.Settings.IStoreSettingsService,Elvorysa.Persistence.Settings.StoreSettingsService>();
 builder.Services.AddScoped<IValidator<BusinessSettingsInput>,Elvorysa.Application.Settings.BusinessSettingsValidator>();
 builder.Services.AddScoped<IValidator<SeoSettingsInput>,Elvorysa.Application.Settings.SeoSettingsValidator>();
