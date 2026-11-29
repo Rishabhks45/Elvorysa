@@ -24,6 +24,7 @@ public sealed class AuthTestFactory : WebApplicationFactory<Program>
             ["Jwt:SigningKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             ["SmtpReset:Enabled"] = "false",
             ["RazorpayCheckout:Enabled"] = "false",
+            ["RazorpayCheckout:CouponsEnabled"] = "false",
             ["RazorpayCheckout:ReconciliationEnabled"] = "false",
             ["OrderExpiry:Enabled"] = "false"
         }));
