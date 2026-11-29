@@ -1,3 +1,42 @@
 @page "/admin/loyalty"
 @layout AdminLayout
-<UnavailableFeature Title="Loyalty points"/>
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Loyalty points | ELVORYSA</PageTitle>
+<div class="page-heading"><div><h1>Loyalty points</h1><p>Customer balances and audited manual corrections.</p></div></div>
+<p class="notice">Automatic earning, expiry and checkout redemption are not enabled. Manual corrections do not increase lifetime earned points.</p>
+@if(Error!=""&&Selected is null){<p class="catalog-error" role="alert">@Error</p>}
+@if(Message!=""){<p class="notice" role="status">@Message</p>}
+<section class="panel-box">
+<form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault><input placeholder="Search name or email" maxlength="200" @bind="Query"/><button class="outline-btn" type="submit" disabled="@Busy">Search</button></form>
+@if(Busy){<p role="status">Loading…</p>}
+<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Email</th><th>Available points</th><th>Lifetime earned</th><th>Actions</th></tr></thead><tbody>
+@foreach(var row in Data.Items){<tr @key="row.UserId"><td>@row.Name</td><td>@row.Email</td><td>@row.AvailablePoints.ToString("N0")</td><td>@row.LifetimePoints.ToString("N0")</td><td><button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Open(row)">Adjust points</button></td></tr>}
+</tbody></table></div>
+@if(!Busy&&Error==""&&Data.TotalCount==0){<p class="empty-state">No matching customers.</p>}
+<GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Go"/>
+</section>
+@if(Selected is {} user){
+<div class="overlay" @onclick="Close"></div><aside class="drawer portal-drawer cms-admin-drawer" role="dialog" aria-modal="true" aria-labelledby="loyalty-heading">
+<div class="drawer-header"><h2 id="loyalty-heading">Adjust loyalty points</h2><button type="button" class="icon-btn" disabled="@Busy" aria-label="Close" @onclick="Close"><Icon Name="close"/></button></div>
+<form class="cms-editor-form" @onsubmit="Save" @onsubmit:preventDefault><div class="drawer-body form-grid cms-editor-body">
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+<strong>@user.Name</strong><p>@user.Email</p><p>Available: @user.AvailablePoints.ToString("N0") points</p>
+<label>Points change<input type="number" min="-100000" max="100000" required disabled="@Locked" @bind="Points"/></label><p class="muted">Positive to add, negative to deduct.</p>
+<label>Reason<textarea required maxlength="500" rows="4" disabled="@Locked" @bind="Reason"/></label>
+@if(Locked){<p class="notice">Retry submits the same request ID and values to prevent duplicate corrections.</p>}
+</div><div class="cms-editor-footer"><button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Close</button><button type="submit" class="black-btn" disabled="@(Busy||Points==0||string.IsNullOrWhiteSpace(Reason))">@(Locked?"Retry same request":"Save adjustment")</button></div></form></aside>}
+@code{
+private const string Endpoint="admin/rewards/loyalty";
+private PageResult<LoyaltyCustomerDto> Data=new([],0,1,24);
+private LoyaltyCustomerDto? Selected;
+private string Query="",Error="",Message="",Reason="";
+private int Page=1;private long Points;private Guid RequestId;private bool Busy,Locked;
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();await InvokeAsync(StateHasChanged);}}
+private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<LoyaltyCustomerDto>>(Endpoint+UiApi.Query(("q",Query),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;Data=new([],0,Page,24);}catch{Error="Unable to load loyalty accounts.";Data=new([],0,Page,24);}finally{Busy=false;}}
+private async Task Search(){if(Busy)return;Page=1;await Load();}
+private async Task Go(int page){if(Busy||page<1||page>10000||(long)(page-1)*Data.PageSize>=Data.TotalCount)return;Page=page;await Load();}
+private void Open(LoyaltyCustomerDto row){if(Busy)return;Selected=row;Points=0;Reason=Error=Message="";RequestId=Guid.NewGuid();Locked=false;}
+private void Close(){if(Busy)return;Selected=null;Error="";if(Locked){Message="Reload and check the current balance before creating another adjustment.";}}
+private async Task Save(){if(Busy||Selected is null||Points==0||string.IsNullOrWhiteSpace(Reason))return;Busy=true;Locked=true;Error="";try{await Api.Save<LoyaltyCustomerDto>("POST",Endpoint+"/adjust",new LoyaltyAdjustmentRequest(RequestId,Selected.UserId,Points,Reason));Selected=null;Locked=false;Message="Points adjusted.";await Load();}catch(UiApiException e){Error=e.Message;if(e.Status is 400 or 403 or 404 or 409)Locked=false;}catch{Error="Outcome unknown. Retry the same request or reload the balance."; }finally{Busy=false;}}
+}
