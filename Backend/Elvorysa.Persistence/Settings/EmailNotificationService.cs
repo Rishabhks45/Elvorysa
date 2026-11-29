@@ -107,6 +107,7 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
         var row=await Claim(ct);
         if(row is null)return false;
         var now=Now;
+        var smtpStarted=false;
         try
         {
             if(row.CreatedAt<Config.DeliverEventsAfterUtc!.Value||row.CreatedAt<now.AddDays(-7))
@@ -159,6 +160,7 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
             {await Finish(row,"Skipped","RecipientOrConsentChanged",false,ct);return true;}
             using var smtp=new SmtpClient(Config.Host,Config.Port){EnableSsl=true,UseDefaultCredentials=false,Credentials=new NetworkCredential(Config.Username,Config.Password)};
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(25));
+            smtpStarted=true;
             try{await smtp.SendMailAsync(mail,timeout.Token);}
             catch(SmtpException e) when((int)e.StatusCode is >=400 and <500)
             {
@@ -173,6 +175,12 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
             await Finish(row,"Accepted","AcceptedBySmtp",true,ct);return true;
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception) when(!smtpStarted)
+        {
+            var retry=row.Attempts<4;
+            await Finish(row,retry?"Retry":"Failed",retry?"PreparationFailed":"PreparationRetryLimit",true,ct,now.AddMinutes(Math.Pow(2,row.Attempts)*5));
+            return true;
+        }
         catch(Exception)
         {
             // If a database write failed after SMTP, retain the lease for Unknown recovery.
