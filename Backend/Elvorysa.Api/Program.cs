@@ -28,6 +28,12 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 });
 builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
+builder.Services.AddScoped<Elvorysa.Application.Marketing.IMarketingService,Elvorysa.Persistence.Marketing.MarketingService>();
+builder.Services.AddScoped<IValidator<MarketingSearch>,Elvorysa.Application.Marketing.MarketingSearchValidator>();
+builder.Services.AddScoped<IValidator<CouponInput>,Elvorysa.Application.Marketing.CouponInputValidator>();
+builder.Services.AddScoped<IValidator<BundleInput>,Elvorysa.Application.Marketing.BundleInputValidator>();
+builder.Services.AddScoped<IValidator<ReviewInput>,Elvorysa.Application.Marketing.ReviewInputValidator>();
+builder.Services.AddScoped<IValidator<ReviewStatusInput>,Elvorysa.Application.Marketing.ReviewStatusValidator>();
 builder.Services.AddScoped<Elvorysa.Application.Content.ICmsService,Elvorysa.Persistence.Content.CmsService>();
 builder.Services.AddSingleton<Elvorysa.Application.Content.ICmsImageStore,Elvorysa.Api.Content.CmsImageStore>();
 builder.Services.AddScoped<IValidator<CmsSearch>,Elvorysa.Application.Content.CmsSearchValidator>();
