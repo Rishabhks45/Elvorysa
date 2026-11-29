@@ -53,3 +53,11 @@ public sealed class ProductReviewsController(ISender sender):ApiControllerBase
     public async Task<ActionResult<ApiResponse<ReviewDto>>> Submit(Guid productId,[FromBody]ReviewInput input,CancellationToken ct)
     {await ValidateAsync(input,ct);return ApiOk(await sender.Send(new SubmitReviewCommand(productId,input,Actor),ct));}
 }
+
+[AllowAnonymous]
+[Route("api/v1/offers")]
+public sealed class PublicOffersController(ISender sender):ApiControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<ApiResponse<PublicOffersDto>>> Get(CancellationToken ct)=>ApiOk(await sender.Send(new PublicOffersQuery(),ct));
+}
