@@ -77,6 +77,30 @@ if(seedDemo)
 }
 app.UseExceptionHandler();
 var demoImageRoot=Path.Combine(app.Environment.WebRootPath??Path.Combine(app.Environment.ContentRootPath,"wwwroot"),"uploads","catalog-demo");
+// Existing demo catalog records keep their original URLs. Only known bundled
+// image names can resolve to a newer photographic WebP; no database rewrite.
+var photoDemoNames = new HashSet<string>(StringComparer.Ordinal)
+{
+    "serum", "lipstick", "cream", "oil", "perfume", "wash", "sunscreen",
+    "blush", "clarify", "cleanser", "baby", "sponge"
+};
+app.Use(async (context, next) =>
+{
+    var original = context.Request.Path;
+    if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+        && original.StartsWithSegments("/uploads/catalog-demo", out var rest))
+    {
+        var path = rest.Value ?? "";
+        if (path.StartsWith('/') && path.EndsWith(".svg", StringComparison.Ordinal))
+        {
+            var name = path[1..^4];
+            if (photoDemoNames.Contains(name) && File.Exists(Path.Combine(demoImageRoot, name + ".webp")))
+                context.Request.Path = "/uploads/catalog-demo/" + name + ".webp";
+        }
+    }
+    try { await next(context); }
+    finally { context.Request.Path = original; }
+});
 if(Directory.Exists(demoImageRoot))
     app.UseStaticFiles(new StaticFileOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(demoImageRoot), RequestPath="/uploads/catalog-demo", OnPrepareResponse=ctx=> {ctx.Context.Response.Headers["X-Content-Type-Options"]="nosniff";ctx.Context.Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";} });
 app.UseStatusCodePages(async context =>
