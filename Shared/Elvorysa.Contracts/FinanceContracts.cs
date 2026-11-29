@@ -4,7 +4,7 @@ public sealed record FinanceSearch(DateOnly From,DateOnly To,PaymentGatewayMode 
 public sealed record FinanceTotals(decimal Captured,decimal Refunded,decimal NetReceipts,int PaidOrders,int Customers,decimal AveragePaidOrder);
 public sealed record FinancePeriod(string Label,decimal Captured,decimal Refunded,decimal NetReceipts,int PaidOrders);
 public sealed record FinanceOverview(FinanceTotals Totals,FinancePeriod[] Periods,PaymentGatewayMode Mode);
-public sealed record FinanceSale(Guid OrderId,string OrderNumber,DateTimeOffset PaidAt,decimal Subtotal,decimal Tax,decimal Shipping,decimal Discount,decimal Captured,decimal LifetimeRefunded,string PaymentStatus);
+public sealed record FinanceSale(Guid OrderId,string OrderNumber,DateTimeOffset PaidAt,decimal Subtotal,decimal Tax,decimal Shipping,decimal Discount,decimal Captured,decimal LifetimeRefunded,string PaymentStatus,decimal StoreCreditsApplied=0,decimal InternalRefunded=0,string PaymentMethod="Razorpay");
 public sealed record FinanceProduct(string Sku,string ProductName,string BrandName,int Units,decimal GrossLineTotal,decimal Tax);
 public sealed record FinanceCustomer(Guid? UserId,string Name,int PaidOrders,decimal Captured,DateTimeOffset LastPaidAt);
 public sealed record FinanceInvoice(Guid Id,Guid OrderId,string OrderNumber,string InvoiceNumber,DateTimeOffset InvoiceDate,decimal Total);
