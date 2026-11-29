@@ -29,4 +29,5 @@ public sealed class NotificationTemplateInput
     public string Channel {get;set;}="Email";
     public string? Subject {get;set;}
     public string Body {get;set;}="";
+    public bool IsActive {get;set;}
 }
