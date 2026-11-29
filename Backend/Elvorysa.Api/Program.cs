@@ -28,6 +28,10 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 });
 builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
+builder.Services.Configure<Elvorysa.Application.Settings.EmailNotificationOptions>(builder.Configuration.GetSection("EmailNotifications"));
+builder.Services.AddScoped<Elvorysa.Persistence.Settings.EmailNotificationService>();
+builder.Services.AddScoped<Elvorysa.Application.Settings.IEmailNotificationAdmin>(sp=>sp.GetRequiredService<Elvorysa.Persistence.Settings.EmailNotificationService>());
+builder.Services.AddHostedService<Elvorysa.Api.Settings.EmailNotificationWorker>();
 builder.Services.Configure<Elvorysa.Application.Finance.GstInvoiceOptions>(builder.Configuration.GetSection("GstInvoices"));
 builder.Services.AddSingleton<Elvorysa.Application.Finance.IGstInvoicePdfRenderer,Elvorysa.Api.Finance.GstInvoicePdfRenderer>();
 builder.Services.AddScoped<Elvorysa.Application.Finance.IGstInvoices,Elvorysa.Persistence.Finance.GstInvoiceService>();
