@@ -1,12 +1,15 @@
 @page "/product/{Slug}"
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject IPublicStoreReader PublicStore
 @inject UiSession Session
 @inject NavigationManager Nav
 <PageTitle>@(string.IsNullOrWhiteSpace(Product?.MetaTitle)?(Product?.Name??"Product")+" | ELVORYSA":Product.MetaTitle)</PageTitle>
 <HeadContent>
     @if(!string.IsNullOrWhiteSpace(Product?.MetaDescription)){<meta name="description" content="@Product.MetaDescription"/><meta property="og:description" content="@Product.MetaDescription"/>}
     @if(Product is not null){<meta property="og:title" content="@(string.IsNullOrWhiteSpace(Product.MetaTitle)?Product.Name:Product.MetaTitle)"/>}
+    @if(Product is not null&&!string.IsNullOrWhiteSpace(Seo?.CanonicalOrigin)){<link rel="canonical" href="@(Seo.CanonicalOrigin+"/product/"+Uri.EscapeDataString(Slug))"/>}
+    @if(Error!=""){<meta name="robots" content="noindex, follow"/>}
 </HeadContent>
 <StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/shop">Products</a> / @Product?.Name</div>
 @if(Error!=""){<p class="catalog-error">@Error</p>}else if(Product is {} p){
@@ -21,9 +24,20 @@
 @if(!string.IsNullOrWhiteSpace(p.HowToUse)){<details><summary>How to use</summary><p>@p.HowToUse</p></details>}
 @if(!string.IsNullOrWhiteSpace(p.Warnings)){<details><summary>Warnings</summary><p>@p.Warnings</p></details>}
 </div></div><ProductReviews @key="p.Id" ProductId="@p.Id"/>}else{<p>Loading product…</p>}</main><StoreFooter/>
-@code{[Parameter]public string Slug{get;set;}="";private PublicProductDetail? Product;private Guid? VariantId;private PublicVariantDetail? Variant=>Product?.Variants.FirstOrDefault(x=>x.Id==VariantId);private string? SelectedImage;private string Error="";private bool NeedsLoad=true;
-protected override void OnParametersSet(){NeedsLoad=true;Product=null;Error="";}
-protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;try{Product=await Api.Get<PublicProductDetail>("products/"+Uri.EscapeDataString(Slug));VariantId=Product.Variants.FirstOrDefault(x=>x.AvailableQuantity>0)?.Id??Product.Variants.FirstOrDefault()?.Id;UpdateImage();}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load product.";}StateHasChanged();}}
+@code{[Parameter]public string Slug{get;set;}="";private PublicProductDetail? Product;private Guid? VariantId;private PublicVariantDetail? Variant=>Product?.Variants.FirstOrDefault(x=>x.Id==VariantId);private string? SelectedImage;private string Error="";private SeoSettingsInput? Seo;private long LoadVersion;
+protected override async Task OnParametersSetAsync()
+{
+    var version=++LoadVersion;var slug=Slug;Product=null;VariantId=null;SelectedImage=null;Error="";Seo=null;
+    try
+    {
+        var product=await PublicStore.Get<PublicProductDetail>("products/"+Uri.EscapeDataString(slug));
+        if(version!=LoadVersion)return;
+        Product=product;VariantId=Product.Variants.FirstOrDefault(x=>x.AvailableQuantity>0)?.Id??Product.Variants.FirstOrDefault()?.Id;UpdateImage();
+        try{var seo=(await PublicStore.Get<PublicStoreSettings>("store-settings")).Seo;if(version==LoadVersion)Seo=seo;}catch{}
+    }
+    catch(UiApiException e){if(version==LoadVersion)Error=e.Message;}
+    catch{if(version==LoadVersion)Error="Could not load product.";}
+}
 private bool ShoppingBusy;private string ShoppingMessage="";
 private async Task AddBag(){if(ShoppingBusy||Variant is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo("/login");return;}var cart=await Api.Get<CustomerCartDto>("shopping/cart");var qty=(cart.Items.FirstOrDefault(x=>x.VariantId==Variant.Id)?.Quantity??0)+1;await Api.Save<CustomerCartDto>("PUT","shopping/cart/items/"+Variant.Id,new SetCartItemRequest(qty));ShoppingMessage="Added to bag.";}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to update bag.";}finally{ShoppingBusy=false;}}
 private async Task SaveWish(){if(ShoppingBusy||Product is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo("/login");return;}await Api.Save<WishlistItemDto[]>("PUT","shopping/wishlist/"+Product.Id,new {});ShoppingMessage="Saved to wishlist.";}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to save product.";}finally{ShoppingBusy=false;}}
