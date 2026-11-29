@@ -26,7 +26,7 @@ public static class EmailTemplates
     public static readonly IReadOnlyDictionary<string,EmailTemplateDefinition> Definitions=new Dictionary<string,EmailTemplateDefinition>(StringComparer.Ordinal)
     {
         ["WELCOME"]=new("Welcome to ELVORYSA","Hello {{FirstName}}, welcome to ELVORYSA. Explore your account: {{Link}}",["FirstName","Link"]),
-        ["ORDER_CONFIRMED"]=new("Order {{OrderNumber}} received","Hello {{FirstName}}, your order {{OrderNumber}} was received. Payment is still pending. Review your order: {{Link}}",["FirstName","OrderNumber","Link"]),
+        ["ORDER_CONFIRMED"]=new("Order {{OrderNumber}} received","Hello {{FirstName}}, your order {{OrderNumber}} was received. Review your current order and payment status: {{Link}}",["FirstName","OrderNumber","Link"]),
         ["PAYMENT_CONFIRMED"]=new("Payment received for {{OrderNumber}}","Hello {{FirstName}}, we received INR {{Amount}} for order {{OrderNumber}}. {{Link}}",["FirstName","OrderNumber","Amount","Link"]),
         ["INVOICE_ISSUED"]=new("Invoice {{InvoiceNumber}}","Hello {{FirstName}}, your invoice {{InvoiceNumber}} for order {{OrderNumber}} is attached. {{Link}}",["FirstName","OrderNumber","InvoiceNumber","Link"]),
         ["ORDER_SHIPPED"]=new("Order {{OrderNumber}} shipped","Hello {{FirstName}}, your order {{OrderNumber}} has shipped. Tracking: {{TrackingNumber}}. {{Link}}",["FirstName","OrderNumber","TrackingNumber","Link"]),
@@ -39,7 +39,7 @@ public static class EmailTemplates
     {
         return Definitions.TryGetValue(code,out var definition)&&!string.IsNullOrWhiteSpace(subject)&&
             StoreSettingsRules.ValidTemplate(subject)&&StoreSettingsRules.ValidTemplate(body)&&
-            StoreSettingsRules.Variables(subject+" "+body).All(definition.Variables.Contains);
+            StoreSettingsRules.Variables(subject+" "+body).All(v=>definition.Variables.Contains(v));
     }
     public static string Render(string template,IReadOnlyDictionary<string,string> values)
         =>Regex.Replace(template,@"\{\{([A-Za-z][A-Za-z0-9_]{0,49})\}\}",m=>values.TryGetValue(m.Groups[1].Value,out var value)?value:throw new InvalidOperationException("Missing template variable."));
