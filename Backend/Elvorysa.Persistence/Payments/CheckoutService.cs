@@ -152,6 +152,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         foreach(var item in items)await stock.ReserveAsync(item.Id,item.Id,actor,ct);
         if(cart is not null){cart.Status="Converted";cart.UpdatedAt=Now;}
         order.OrderStatus="Confirmed";order.UpdatedAt=Now;
+        if(Mode()==PaymentGatewayMode.Live)Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"ORDER_CONFIRMED",order,order.Id.ToString("N"),Now);
         db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=order.Id,PreviousStatus="Pending",NewStatus="Confirmed",Remarks="Stock reserved; awaiting online payment.",ChangedBy=actor,CreatedAt=Now});
         await db.SaveChangesAsync(ct);var dto=await Dto(order,ct);await tx.CommitAsync(ct);return dto;
     }
