@@ -153,7 +153,7 @@ public sealed partial class CatalogManagementService
 
         var p = id.HasValue ? Found(await db.Products.SingleOrDefaultAsync(x => x.Id == id, ct)) : new Product { CreatedAt = Now, CreatedBy = actor };
         if (input.Status == CatalogProductStatus.Active)
-            Require(!await db.ProductBundles.AnyAsync(x => x.ProductId == p.Id, ct), "Archive the bundle definition before activating this product. Bundle checkout is not enabled.", 409);
+            Require(!await db.ProductBundles.AnyAsync(x => x.ProductId == p.Id, ct), "Bundle parent products cannot be activated as ordinary SKUs. Publish the component bundle through Marketing instead.", 409);
         var existing = id.HasValue ? await db.ProductVariants.Where(x => x.ProductId == p.Id).Include(x => x.Inventory).ToDictionaryAsync(x => x.Id, ct) : new Dictionary<Guid, ProductVariant>();
         var supplied = input.Variants.Where(v => v.Id.HasValue).Select(v => v.Id!.Value).ToArray();
         Require(supplied.Distinct().Count() == supplied.Length && existing.Keys.ToHashSet().SetEquals(supplied), "Every existing SKU must be retained by ID; deactivate it rather than removing it.", 409);
