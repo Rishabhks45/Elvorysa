@@ -28,6 +28,11 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 });
 builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
+builder.Services.AddScoped<Elvorysa.Application.Settings.IStoreSettingsService,Elvorysa.Persistence.Settings.StoreSettingsService>();
+builder.Services.AddScoped<IValidator<BusinessSettingsInput>,Elvorysa.Application.Settings.BusinessSettingsValidator>();
+builder.Services.AddScoped<IValidator<SeoSettingsInput>,Elvorysa.Application.Settings.SeoSettingsValidator>();
+builder.Services.AddScoped<IValidator<NotificationTemplateSearch>,Elvorysa.Application.Settings.NotificationTemplateSearchValidator>();
+builder.Services.AddScoped<IValidator<NotificationTemplateInput>,Elvorysa.Application.Settings.NotificationTemplateValidator>();
 builder.Services.AddScoped<Elvorysa.Application.Finance.IFinanceReader,Elvorysa.Persistence.Finance.FinanceReader>();
 builder.Services.AddScoped<IValidator<FinanceSearch>,Elvorysa.Application.Finance.FinanceSearchValidator>();
 builder.Services.AddScoped<Elvorysa.Application.Marketing.IMarketingService,Elvorysa.Persistence.Marketing.MarketingService>();
