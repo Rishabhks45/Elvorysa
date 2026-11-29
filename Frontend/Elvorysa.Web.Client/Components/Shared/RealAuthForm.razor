@@ -3,7 +3,12 @@
 @inject UiSession Session
 @inject NavigationManager Nav
 <main class="shell inner-page"><div class="breadcrumb"><a href="/">← Back to ELVORYSA</a></div>
-<div class="auth-layout"><div class="auth-art"><p class="eyebrow">THE GOOD BEAUTY CLUB</p><h2>Beauty begins with you.</h2><img src="/images/hero-skin.svg" alt="Beauty essentials"/></div>
+<div class="auth-layout">
+@if(Kind=="login"){
+    <div class="auth-art auth-art--animated"><img class="auth-artwork" src="/images/elvorysa-login-animated-shadow.svg" alt="The Good Beauty Club — Beauty begins with you. Your everyday ritual, beautifully elevated." width="600" height="720"/></div>
+}else{
+    <div class="auth-art"><p class="eyebrow">THE GOOD BEAUTY CLUB</p><h2>Beauty begins with you.</h2><img src="/images/hero-skin.svg" alt="Beauty essentials"/></div>
+}
 <form class="auth-form form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
 <a class="elv-brand-link" href="/" aria-label="ELVORYSA home"><BrandLogo Variant="vertical" CssClass="elv-auth-logo"/></a><p class="eyebrow">WELCOME TO ELVORYSA</p><h1>@Title</h1>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
