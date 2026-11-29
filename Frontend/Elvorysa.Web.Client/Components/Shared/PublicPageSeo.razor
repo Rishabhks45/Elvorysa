@@ -1,0 +1,30 @@
+@using Elvorysa.Contracts
+@inject IPublicStoreReader Store
+@inject NavigationManager Nav
+<PageTitle>@Title | ELVORYSA</PageTitle>
+<HeadContent>
+    <meta name="description" content="@Description"/>
+    <meta property="og:title" content="@Title"/>
+    <meta property="og:description" content="@Description"/>
+    <meta property="og:type" content="website"/>
+    @if(Canonical is not null){<link rel="canonical" href="@Canonical"/><meta property="og:url" content="@Canonical"/>}
+    @if(NoIndex||HasQuery||Canonical is null){<meta name="robots" content="noindex, follow"/>}
+</HeadContent>
+@code{
+    [Parameter,EditorRequired]public string Title{get;set;}="";
+    [Parameter,EditorRequired]public string Description{get;set;}="";
+    [Parameter]public bool NoIndex{get;set;}
+    private string? Origin;
+    private bool HasQuery=>new Uri(Nav.Uri).Query.Length>0;
+    private string? Canonical=>Origin is null?null:Origin+new Uri(Nav.Uri).AbsolutePath;
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var raw=(await Store.Get<PublicStoreSettings>("store-settings")).Seo.CanonicalOrigin;
+            if(Uri.TryCreate(raw,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.UserInfo==""&&uri.AbsolutePath=="/"&&uri.Query==""&&uri.Fragment=="")
+                Origin=uri.GetLeftPart(UriPartial.Authority);
+        }
+        catch{}
+    }
+}
