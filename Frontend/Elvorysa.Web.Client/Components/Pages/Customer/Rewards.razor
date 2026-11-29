@@ -13,8 +13,8 @@
 <div class="rewards-grid">
 <section class="panel-box metric"><Icon Name="card" Size="24"/><p>Wallet balance</p><strong>@(Balance is null?"—":"₹"+Balance.WalletBalance.ToString("N2"))</strong><small>@(Balance is null?"Not loaded":Balance.WalletActive?"Account active":"No active wallet")</small></section>
 <section class="panel-box metric"><Icon Name="award" Size="24"/><p>Available points</p><strong>@(Balance?.AvailablePoints.ToString("N0")??"—")</strong><small>Lifetime earned: @(Balance?.LifetimePoints.ToString("N0")??"—")</small></section>
-<section class="panel-box metric"><Icon Name="gift" Size="24"/><p>Gift cards</p><strong>History</strong><small>Checkout redemption unavailable</small></section></div>
-<section class="panel-box form-grid"><h2>Using your rewards</h2><p>Wallet, loyalty and gift card redemption at checkout is not enabled yet. Your existing balances are shown for reference only.</p></section>
+<section class="panel-box metric"><Icon Name="gift" Size="24"/><p>Gift cards</p><strong>History</strong><small>@(Balance?.CheckoutRedemptionEnabled==true?"Check eligible credits at checkout":"Checkout redemption unavailable")</small></section></div>
+<section class="panel-box form-grid"><h2>Using your rewards</h2><p>@(Balance?.CheckoutRedemptionEnabled==true?"Use enabled wallet or gift card credits at checkout. Loyalty redemption is not available.":"Wallet, loyalty and gift card redemption at checkout is not enabled. Your existing balances are shown for reference only.")</p></section>
 <section class="panel-box"><h2>Rewards history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Account</th><th>Activity</th><th>Amount</th><th>Points</th></tr></thead><tbody>
 @foreach(var t in History.Items){<tr><td>@t.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>@t.Kind</td><td>@t.Type</td><td>@(t.Amount.HasValue?"₹"+t.Amount.Value.ToString("N2"):"—")</td><td>@(t.Points?.ToString("N0")??"—")</td></tr>}
 </tbody></table></div>
