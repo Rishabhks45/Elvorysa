@@ -1,0 +1,35 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+<div class="form-grid">
+    <label>@Label</label>
+    @if(!string.IsNullOrWhiteSpace(Value)){<div class="cms-selected-image"><img src="@Value" alt="Selected media"/><button class="outline-btn" type="button" @onclick="Clear">Remove selection</button></div>}
+    <button type="button" class="outline-btn" @onclick="Toggle">@(Open?"Close library":"Choose from media library")</button>
+    @if(Open)
+    {
+        <div class="cms-picker">
+            <div class="action-row"><input placeholder="Search media" aria-label="Search media" @bind="Query"/><button type="button" class="outline-btn" disabled="@Busy" @onclick="Search">Search</button></div>
+            @if(Error!=""){<p class="catalog-error">@Error</p>}
+            <div class="cms-media-grid">
+            @foreach(var image in Data.Items)
+            {
+                <button type="button" class="cms-media-choice @(Value==image.Url?"selected":"")" @key="image.Id" @onclick="()=>Choose(image.Url)"><img src="@image.Url" alt=""/><span>@image.Name</span></button>
+            }
+            </div>
+            <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Load" ShowSummary="false"/>
+            @if(!Busy&&Data.TotalCount==0){<p class="muted">No media found. Upload images in Media library first.</p>}
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public string Label{get;set;}="Image";
+    [Parameter] public string? Value{get;set;}
+    [Parameter] public EventCallback<string?> ValueChanged{get;set;}
+    private PageResult<CmsMediaDto> Data=new([],0,1,12);
+    private string Query="",Error="";
+    private bool Open,Busy;
+    private async Task Toggle(){Open=!Open;if(Open)await Load(1);}
+    private async Task Search()=>await Load(1);
+    private async Task Load(int page){if(Busy)return;Busy=true;Error="";try{Data=await Api.Get<PageResult<CmsMediaDto>>("admin/cms/media"+UiApi.Query(("q",Query),("page",page.ToString()),("pageSize","12")));}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load media.";}finally{Busy=false;}}
+    private async Task Choose(string url){await ValueChanged.InvokeAsync(url);Open=false;}
+    private async Task Clear()=>await ValueChanged.InvokeAsync(null);
+}
