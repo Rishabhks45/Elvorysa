@@ -6,7 +6,7 @@
 <main class="shell elv-home">
 <section class="hero-section elv-editorial-hero" aria-label="Explore beauty">
 <div class="hero elv-hero" style="background:@Hero.Color">
-<div class="hero-copy"><p class="elv-kicker"><span></span>@Hero.Eyebrow</p><h1>@Hero.Title</h1><div class="hero-sub">@Hero.Subtitle</div><a class="black-btn hero-cta" href="@CategoryLink(Hero.Category)">Explore collection <Icon Name="arrow-right" Size="18"/></a><div class="elv-hero-index"><span>0@(Slide+1)</span><i></i><span>0@Slides.Length</span></div></div>
+<div class="hero-copy"><p class="elv-kicker"><span></span>@Hero.Eyebrow</p><h1>@Hero.Title</h1><div class="hero-sub">@Hero.Subtitle</div><div class="elv-hero-actions"><a class="black-btn hero-cta" href="@CategoryLink(Hero.Category)">Shop Now <Icon Name="arrow-right" Size="18"/></a><a class="elv-hero-secondary" href="/shop">Explore Collection</a></div><div class="elv-hero-index"><span>@((Slide+1).ToString("D2")) / @(Slides.Length.ToString("D2"))</span><progress max="@Slides.Length" value="@(Slide+1)" aria-label="Carousel position"></progress></div></div>
 <div class="elv-hero-visual"><img class="hero-image" src="@Hero.Image" alt="Beauty collection" fetchpriority="high"/><div class="elv-hero-caption">THE BEAUTY COLLECTION</div></div>
 <button class="hero-arrow prev" aria-label="Previous slide" @onclick="()=>MoveSlide(-1)"><Icon Name="left"/></button><button class="hero-arrow next" aria-label="Next slide" @onclick="()=>MoveSlide(1)"><Icon Name="chevron"/></button>
 </div><div class="dots elv-hero-dots">@for(int i=0;i<Slides.Length;i++){var index=i;<button aria-label="Slide @(index+1)" aria-current="@(Slide==index?"true":"false")" class="dot @(Slide==index?"active":"")" @onclick="()=>Slide=index"></button>}</div>
