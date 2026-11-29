@@ -3,8 +3,7 @@
 @inject UiApi Api
 <PageTitle>Wishlist | ELVORYSA</PageTitle>
 <StoreHeader/><main class="shell inner-page">
-<div class="breadcrumb"><a href="/">Home</a> / Wishlist</div>
-<div class="page-heading"><div><p class="eyebrow">THE BEAUTY EDIT</p><h1>Wishlist</h1><p>@Items.Length saved products</p></div><a class="outline-btn" href="/shop">Explore beauty</a></div>
+<PageHeader Title="Wishlist" Description="@($"{Items.Length} saved products")"><Actions><a class="outline-btn" href="/shop">Explore beauty</a></Actions></PageHeader>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}@if(Message!=""){<GlowBagAlert Message="@Message" OnDismiss="()=>Message=string.Empty"/>}
 <div class="catalog-layout"><aside class="filter-panel"><h3>Filters</h3>
 <GlowSelect TItem="CategoryDto" TValue="Guid?" Items="@Categories" TextSelector="CategoryPath" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Category" Placeholder="All categories"/>
