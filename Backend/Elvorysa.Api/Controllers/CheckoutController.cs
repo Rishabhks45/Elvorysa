@@ -21,6 +21,8 @@ public sealed class CheckoutController(ISender sender):ApiControllerBase
     [HttpPost("orders")]
     [ProducesResponseType<ApiResponse<CheckoutOrderDto>>(200)]
     public async Task<ActionResult<ApiResponse<CheckoutOrderDto>>> Place([FromBody]PlaceCheckoutOrderRequest request,CancellationToken ct)=>ApiOk(await sender.Send(new PlaceCheckoutOrderCommand(Actor,request),ct));
+    [HttpPost("orders/{id:guid}/cancel")]
+    public async Task<ActionResult<ApiResponse<bool>>> Cancel(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new CancelCustomerOrderCommand(id,Actor),ct));
     [HttpGet("orders/{id:guid}")]
     [ProducesResponseType<ApiResponse<CheckoutOrderDto>>(200)]
     public async Task<ActionResult<ApiResponse<CheckoutOrderDto>>> Get(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutOrderQuery(Actor,id),ct));
