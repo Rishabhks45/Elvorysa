@@ -45,15 +45,15 @@ public sealed class UiApiController(
     private const int MaxRequestBytes = 4 * 1024 * 1024;
 
     private static readonly Regex AdminPath = new(
-        @"^admin/(?:cms/(?:(?:media|banners|collections|sections)(?:/[0-9a-fA-F-]{36})?|options/(?:products|categories|brands|collections|hero))|(?:customers|backoffice-users)(?:/[0-9a-fA-F-]{36}/status)?|activity-logs|catalog/(?:categories|brands|attributes|attribute-values|category-attributes|tax-rates|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?|fulfillment/(?:orders|returns)(?:/[0-9a-fA-F-]{36}/status)?|store-configuration/(?:tax-rates|shipping-methods)(?:/[0-9a-fA-F-]{36})?|refunds/razorpay(?:/returns/[0-9a-fA-F-]{36}|/[0-9a-fA-F-]{36}/recover)?)$",
+        @"^admin/(?:marketing/(?:(?:coupons|bundles)(?:/[0-9a-fA-F-]{36})?|variants|reviews(?:/[0-9a-fA-F-]{36}/status)?|abandoned-carts)|cms/(?:(?:media|banners|collections|sections)(?:/[0-9a-fA-F-]{36})?|options/(?:products|categories|brands|collections|hero))|(?:customers|backoffice-users)(?:/[0-9a-fA-F-]{36}/status)?|activity-logs|catalog/(?:categories|brands|attributes|attribute-values|category-attributes|tax-rates|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?|fulfillment/(?:orders|returns)(?:/[0-9a-fA-F-]{36}/status)?|store-configuration/(?:tax-rates|shipping-methods)(?:/[0-9a-fA-F-]{36})?|refunds/razorpay(?:/returns/[0-9a-fA-F-]{36}|/[0-9a-fA-F-]{36}/recover)?)$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex CustomerPath = new(
-        @"^(?:customer/account(?:/avatar|/addresses(?:/[0-9a-fA-F-]{36}(?:/default)?)?)?|customer/returns(?:/orders/[0-9a-fA-F-]{36})?|shopping/(?:cart(?:/items/[0-9a-fA-F-]{36})?|wishlist(?:/[0-9a-fA-F-]{36})?)|checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36})?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$",
+        @"^(?:reviews/[0-9a-fA-F-]{36}|customer/account(?:/avatar|/addresses(?:/[0-9a-fA-F-]{36}(?:/default)?)?)?|customer/returns(?:/orders/[0-9a-fA-F-]{36})?|shopping/(?:cart(?:/items/[0-9a-fA-F-]{36})?|wishlist(?:/[0-9a-fA-F-]{36})?)|checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36})?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex PublicPath = new(
-        @"^(?:cms/(?:homepage|collections(?:/[a-z0-9-]{1,180})?)|categories|brands|catalog-filters|products(?:/[a-z0-9-]{1,220})?)$",
+        @"^(?:reviews/[0-9a-fA-F-]{36}|cms/(?:homepage|collections(?:/[a-z0-9-]{1,180})?)|categories|brands|catalog-filters|products(?:/[a-z0-9-]{1,220})?)$",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     private bool SafeUiRequest() => Request.Headers["X-Elvorysa-UI"] == "1" &&
@@ -158,7 +158,7 @@ public sealed class UiApiController(
 
         var isPublic = PublicPath.IsMatch(path) && HttpMethods.IsGet(Request.Method);
         var isAdmin = AdminPath.IsMatch(path);
-        var isCustomer = CustomerPath.IsMatch(path);
+        var isCustomer = !isPublic && CustomerPath.IsMatch(path);
         var isMe = path == "auth/me" && HttpMethods.IsGet(Request.Method);
         var isLogout = path == "auth/logout" && HttpMethods.IsPost(Request.Method);
         if (!isPublic && !isAdmin && !isCustomer && !isMe && !isLogout)
@@ -184,7 +184,7 @@ public sealed class UiApiController(
             }
             if (isAdmin && entry!.Auth.User.Role is not (UserRole.Admin or UserRole.BackofficeUser))
                 return StatusCode(StatusCodes.Status403Forbidden);
-            if (isAdmin && (path.StartsWith("admin/cms/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/customers", StringComparison.OrdinalIgnoreCase) ||
+            if (isAdmin && (path.StartsWith("admin/marketing/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/cms/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/customers", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("admin/backoffice-users", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("admin/activity-logs", StringComparison.OrdinalIgnoreCase)) && entry!.Auth.User.Role != UserRole.Admin)
                 return StatusCode(StatusCodes.Status403Forbidden);
