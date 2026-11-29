@@ -70,12 +70,13 @@ public sealed class StoreSettingsService(ElvorysaDbContext db,TimeProvider clock
         if(await db.NotificationTemplates.IgnoreQueryFilters().AnyAsync(x=>x.Code==input.Code&&x.Channel==input.Channel&&x.Id!=id,ct))
             throw new CatalogException("Template code and channel already exist.",409);
         var row=id.HasValue?await db.NotificationTemplates.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw new CatalogException("Template not found.",404):new NotificationTemplate{CreatedBy=actor,CreatedAt=Now};
-        if(row.IsActive)throw new CatalogException("Active templates cannot be edited until delivery integration is available.",409);
+        if(input.IsActive&&(input.Channel!="Email"||!EmailTemplates.Supported(input.Code,input.Subject,input.Body)))throw new CatalogException("Only supported email event codes and their allowed variables can be activated.");
+        if(row.IsActive&&(row.Code!=input.Code||row.Channel!=input.Channel))throw new CatalogException("Deactivate a template before changing its event code or channel.",409);
         if(!id.HasValue)db.NotificationTemplates.Add(row);
         row.Code=input.Code;row.Channel=input.Channel;row.Subject=string.IsNullOrWhiteSpace(input.Subject)?null:input.Subject.Trim();
         row.Body=input.Body;row.VariablesJson=JsonSerializer.Serialize(StoreSettingsRules.Variables(row.Subject+" "+row.Body));
-        row.IsActive=false;row.UpdatedBy=actor;row.UpdatedAt=Now;
-        Audit(actor,row.Id,"NotificationTemplate",id.HasValue?"TemplateDraftUpdated":"TemplateDraftCreated");
+        row.IsActive=input.IsActive;row.UpdatedBy=actor;row.UpdatedAt=Now;
+        Audit(actor,row.Id,"NotificationTemplate",id.HasValue?"TemplateUpdated":"TemplateCreated");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Dto(row);
     }
     public async Task ArchiveTemplate(Guid id,Guid actor,CancellationToken ct)
