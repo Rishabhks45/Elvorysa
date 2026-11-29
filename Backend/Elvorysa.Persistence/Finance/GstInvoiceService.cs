@@ -51,10 +51,13 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         if(order.Shipping!=0)throw Error("Delivery tax requires manual review.");
         var mixed=Elvorysa.Persistence.Rewards.RewardLifecycle.Mixed(order);
         if(mixed&&!options.Value.MixedTenderEnabled)throw Error("Mixed tender invoice issuance is disabled.");
-        var payment=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==orderId&&x.Gateway=="Razorpay"&&x.Status=="Paid"&&x.Amount==order.GrandTotal&&x.Currency=="INR"&&x.PaidAt!=null,ct)??throw Error("Verified captured payment is required.");
-        if(string.IsNullOrWhiteSpace(payment.TransactionId)||!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==payment.Id&&x.Type=="RazorpayCaptured"&&x.Amount==payment.Amount&&x.GatewayReference==payment.TransactionId,ct))
+        var internalPayment=order.GrandTotal==0;
+        var provider=internalPayment?"StoreCredits":"Razorpay";
+        var settled=internalPayment?order.Wallet+order.GiftCardAmount:order.GrandTotal;
+        var payment=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==orderId&&x.Gateway==provider&&x.Status=="Paid"&&x.Amount==settled&&x.Currency=="INR"&&x.PaidAt!=null,ct)??throw Error("Verified settlement is required.");
+        if(string.IsNullOrWhiteSpace(payment.TransactionId)||!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==payment.Id&&x.Type==(internalPayment?"StoreCreditsCaptured":"RazorpayCaptured")&&x.Amount==payment.Amount&&x.GatewayReference==payment.TransactionId,ct))
             throw Error("Verified capture record is missing.");
-        var intent=await db.PaymentTransactions.AsNoTracking().SingleOrDefaultAsync(x=>x.PaymentId==payment.Id&&x.Type=="RazorpayCreateIntent",ct)??throw Error("Payment mode missing.");
+        var intent=await db.PaymentTransactions.AsNoTracking().SingleOrDefaultAsync(x=>x.PaymentId==payment.Id&&x.Type==(internalPayment?"StoreCreditsCaptured":"RazorpayCreateIntent"),ct)??throw Error("Payment mode missing.");
         try
         {
             using var json=JsonDocument.Parse(intent.ResponseJson??"{}");
@@ -124,7 +127,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==refund.ReturnRequestId).ToListAsync(ct);
         if(items.Count==0||items.Any(x=>x.Status!="Inspected"||x.Quantity<=0||x.RefundAmount<=0)||items.Select(x=>x.OrderItemId).Distinct().Count()!=items.Count)
             throw Error("Return items need reconciliation.");
-        decimal gateway=refund.Amount,wallet=0,gift=0,loyalty=0;
+        decimal gateway=refund.Method=="StoreCredits"?0:refund.Amount,wallet=0,gift=0,loyalty=0;
         if(refund.TenderAllocationJson is not null)
         {
             var plan=Read<Elvorysa.Application.Rewards.TenderAllocationSnapshot>(refund.TenderAllocationJson);
@@ -135,7 +138,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
                 throw Error("Saved refund tender does not reconcile.");
             wallet=plan.Lines.Sum(x=>x.Tender.Wallet);gift=plan.Lines.Sum(x=>x.Tender.GiftCard);loyalty=plan.Lines.Sum(x=>x.Tender.Loyalty);
         }
-        if(items.Sum(x=>x.RefundAmount)!=gateway+wallet+gift+loyalty)throw Error("Refund total requires accounting review.");
+        if(refund.Method=="StoreCredits"&&(gateway!=0||loyalty!=0||refund.Amount!=wallet+gift)||items.Sum(x=>x.RefundAmount)!=gateway+wallet+gift+loyalty)throw Error("Refund total requires accounting review.");
         var lines=new List<GstInvoiceLine>();
         foreach(var item in items)
         {
