@@ -2,7 +2,7 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>Track order | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / Track order</div><div class="page-heading"><div><p class="eyebrow">WE'RE HERE FOR YOU</p><h1>Track order</h1><p>View your latest recorded delivery status.</p></div></div>
+<StoreHeader/><main class="shell inner-page"><PageHeader Title="Track order" Description="View your latest recorded delivery status." />
 <div class="support-grid"><section class="panel-box form-grid"><h2>Find your order</h2>@if(Error!=""){<p class="catalog-error">@Error</p>}
 @if(Busy){<p>Loading…</p>}
 <GlowSelect TItem="CheckoutOrderDto" TValue="Guid?" Items="@Orders.Items" TextSelector="@(x=>x.OrderNumber)" ValueSelector="@(x=>(Guid?)x.OrderId)" @bind-Value="Selected" Label="Order number" Placeholder="Select an order"/>
