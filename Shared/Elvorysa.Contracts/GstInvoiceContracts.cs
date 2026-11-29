@@ -1,0 +1,10 @@
+namespace Elvorysa.Contracts;
+
+public sealed record GstInvoiceSeller(string LegalName,string TradeName,string Gstin,string Address,string City,string StateCode,string PostalCode,string Prefix);
+public sealed record GstInvoiceBuyer(string Name,string Address,string City,string State,string StateCode,string PostalCode);
+public sealed record GstInvoiceLine(Guid OrderItemId,string Sku,string Name,string Hsn,int Quantity,decimal UnitPrice,decimal Discount,decimal Taxable,decimal Rate,decimal Cgst,decimal Sgst,decimal Igst,decimal Total);
+public sealed record GstInvoiceData(int Version,string OrderNumber,GstInvoiceLine[] Lines,decimal Subtotal,decimal Discount,decimal Taxable,decimal Cgst,decimal Sgst,decimal Igst,decimal Total);
+public sealed record GstInvoiceDocument(Guid Id,string Number,DateTimeOffset IssuedAt,GstInvoiceSeller Seller,GstInvoiceBuyer Buyer,GstInvoiceData Data);
+public sealed record GstInvoicePdf(string FileName,byte[] Content);
+public sealed record GstCreditPreview(Guid RefundId,string InvoiceNumber,DateTimeOffset RefundedAt,decimal RefundAmount,string Status);
+public sealed record IssueGstInvoiceRequest(Guid OrderId);
