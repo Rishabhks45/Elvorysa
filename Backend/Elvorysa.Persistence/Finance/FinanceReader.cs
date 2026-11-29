@@ -24,8 +24,8 @@ public sealed class FinanceReader(ElvorysaDbContext db):IFinanceReader
     }
     private IQueryable<Payment> Paid(FinanceSearch s)
     {
-        var from=FinanceDates.Start(s.From);var to=FinanceDates.Start(s.To.AddDays(1));
-        return Captures(s.Mode).Where(p=>p.PaidAt>=from&&p.PaidAt<to);
+        var start=FinanceDates.Start(s.From);var to=FinanceDates.Start(s.To.AddDays(1));
+        return Captures(s.Mode).Where(p=>p.PaidAt>=start&&p.PaidAt<to);
     }
     private static string Term(FinanceSearch s)=>s.Query?.Trim().ToUpperInvariant()??"";
     private static async Task<PageResult<T>> Page<T>(IQueryable<T> q,FinanceSearch s,CancellationToken ct)
@@ -35,10 +35,10 @@ public sealed class FinanceReader(ElvorysaDbContext db):IFinanceReader
         // Repeatable read keeps all totals and chart points aligned to one snapshot.
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead,ct);
         var paid=Paid(s);
-        var from=FinanceDates.Start(s.From);var to=FinanceDates.Start(s.To.AddDays(1));
+        var start=FinanceDates.Start(s.From);var to=FinanceDates.Start(s.To.AddDays(1));
         var refunds=from r in db.Refunds.AsNoTracking()
                     join p in Captures(s.Mode) on r.PaymentId equals (Guid?)p.Id
-                    where r.Status=="Succeeded"&&r.RefundedAt>=from&&r.RefundedAt<to select r;
+                    where r.Status=="Succeeded"&&r.RefundedAt>=start&&r.RefundedAt<to select r;
         var orders=from o in db.Orders.AsNoTracking() join p in paid on o.Id equals p.OrderId select o;
         var captured=await paid.SumAsync(p=>p.Amount,ct);
         var refunded=await refunds.SumAsync(r=>r.Amount,ct);
