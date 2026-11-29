@@ -100,25 +100,32 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
         if(!string.IsNullOrWhiteSpace(s.Query)){var term=s.Query.Trim().ToUpperInvariant();q=q.Where(x=>x.Title.ToUpper().Contains(term)||x.Type.ToUpper().Contains(term));}
         return Page(q.OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).Select(x=>new CmsSectionDto(x.Id,x.Type,x.Title,x.Subtitle,x.DisplayOrder,x.IsActive,db.HomepageSectionItems.Where(y=>y.HomepageSectionId==x.Id).OrderBy(y=>y.DisplayOrder).ThenBy(y=>y.Id).Select(y=>(y.ProductId??y.CategoryId??y.BrandId??y.CollectionId??y.BannerId)!.Value).ToArray())),s,ct);
     }
-    private IQueryable<CmsOption> OptionQuery(string kind)=>kind switch
-    {
-        "products"=>db.Products.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,null,x.Slug)),
-        "categories"=>db.Categories.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
-        "brands"=>db.Brands.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.LogoUrl,x.Slug)),
-        "collections"=>db.Collections.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
-        "hero"=>db.Banners.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Title,x.DesktopImageUrl,null)),
-        _=>throw new CatalogException("Unsupported CMS section type.")
-    };
     public Task<PageResult<CmsOption>> Options(string kind,CmsSearch s,CancellationToken ct)
     {
-        var q=OptionQuery(kind);
-        if(!string.IsNullOrWhiteSpace(s.Query)){var term=s.Query.Trim().ToUpperInvariant();q=q.Where(x=>x.Name.ToUpper().Contains(term));}
-        return Page(q.OrderBy(x=>x.Name).ThenBy(x=>x.Id),s,ct);
+        var term=s.Query?.Trim().ToUpperInvariant()??"";
+        return kind switch
+        {
+            "products"=>Page(db.Products.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,null,x.Slug)),s,ct),
+            "categories"=>Page(db.Categories.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),s,ct),
+            "brands"=>Page(db.Brands.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,x.LogoUrl,x.Slug)),s,ct),
+            "collections"=>Page(db.Collections.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),s,ct),
+            "hero"=>Page(db.Banners.AsNoTracking().Where(x=>term==""||x.Title.ToUpper().Contains(term)).OrderBy(x=>x.Title).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Title,x.DesktopImageUrl,null)),s,ct),
+            _=>throw new CatalogException("Unsupported CMS section type.")
+        };
     }
+    private IQueryable<Guid> OptionIds(string kind)=>kind switch
+    {
+        "products"=>db.Products.Select(x=>x.Id),
+        "categories"=>db.Categories.Select(x=>x.Id),
+        "brands"=>db.Brands.Select(x=>x.Id),
+        "collections"=>db.Collections.Select(x=>x.Id),
+        "hero"=>db.Banners.Select(x=>x.Id),
+        _=>throw new CatalogException("Unsupported CMS section type.")
+    };
     public async Task<CmsSectionDto> SaveSection(Guid? id,CmsSectionInput input,Guid actor,CancellationToken ct)
     {
         await using var tx=await Lock(ct);
-        if(await OptionQuery(input.Type).CountAsync(x=>input.ItemIds.Contains(x.Id),ct)!=input.ItemIds.Length)throw new CatalogException("One or more section items no longer exist.");
+        if(await OptionIds(input.Type).CountAsync(x=>input.ItemIds.Contains(x),ct)!=input.ItemIds.Length)throw new CatalogException("One or more section items no longer exist.");
         if(input.IsActive&&input.Type=="hero"&&await db.HomepageSections.AnyAsync(x=>x.Type=="hero"&&x.IsActive&&x.Id!=id,ct))throw new CatalogException("Only one hero section can be active.",409);
         if(!id.HasValue&&await db.HomepageSections.CountAsync(ct)>=100)throw new CatalogException("Maximum 100 homepage sections.");
         var row=id.HasValue?await db.HomepageSections.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new HomepageSection{CreatedBy=actor,CreatedAt=Now};
@@ -175,7 +182,6 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
     }
     public async Task<CmsHomepage> Homepage(CancellationToken ct)
     {
-        var configured=await db.HomepageSections.IgnoreQueryFilters().AnyAsync(ct);
         var sections=await db.HomepageSections.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).Take(100).ToListAsync(ct);
         var result=new List<CmsPublicSection>();var now=Now;
         foreach(var s in sections)
@@ -194,6 +200,6 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
             links=links.OrderBy(x=>{var i=Array.IndexOf(ids,x.Id);return i<0?int.MaxValue:i;}).ToArray();
             if(products.Length+links.Length+banners.Length>0)result.Add(new(s.Type,s.Title,s.Subtitle,products,links,banners));
         }
-        return new(configured,result.ToArray());
+        return new(sections.Count>0,result.ToArray());
     }
 }
