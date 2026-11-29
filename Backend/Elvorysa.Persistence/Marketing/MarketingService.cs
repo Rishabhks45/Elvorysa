@@ -26,32 +26,47 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
     private static string Term(MarketingSearch s)=>s.Query?.Trim().ToUpperInvariant()??"";
     private static async Task<PageResult<T>> Page<T>(IQueryable<T> q,MarketingSearch s,CancellationToken ct)
         =>new(await q.Skip((s.Page-1)*s.PageSize).Take(s.PageSize).ToListAsync(ct),await q.CountAsync(ct),s.Page,s.PageSize);
-    private static CouponDto CouponRow(Coupon x,int used)=>new(x.Id,x.Code,x.DiscountType,x.DiscountValue,x.MinOrder,x.MaxDiscount,x.UsageLimit,x.PerUserLimit,x.StartsAt,x.ExpiresAt,x.IsActive,used);
+    private static CouponDto CouponRow(Coupon x,int used,Guid[] products,Guid[] categories)=>new(x.Id,x.Code,x.DiscountType,x.DiscountValue,x.MinOrder,x.MaxDiscount,x.UsageLimit,x.PerUserLimit,x.StartsAt,x.ExpiresAt,x.IsActive,used,x.Automatic,x.MinQuantity,x.BuyQuantity,x.GetQuantity,products,categories);
     public Task<PageResult<CouponDto>> Coupons(MarketingSearch s,CancellationToken ct)
     {
         var term=Term(s);
         return Page(db.Coupons.AsNoTracking().Where(x=>term==""||x.Code.ToUpper().Contains(term)).OrderByDescending(x=>x.CreatedAt).ThenBy(x=>x.Id)
-            .Select(x=>new CouponDto(x.Id,x.Code,x.DiscountType,x.DiscountValue,x.MinOrder,x.MaxDiscount,x.UsageLimit,x.PerUserLimit,x.StartsAt,x.ExpiresAt,x.IsActive,db.CouponUsages.Count(u=>u.CouponId==x.Id))),s,ct);
+            .Select(x=>new CouponDto(x.Id,x.Code,x.DiscountType,x.DiscountValue,x.MinOrder,x.MaxDiscount,x.UsageLimit,x.PerUserLimit,x.StartsAt,x.ExpiresAt,x.IsActive,db.CouponUsages.Count(u=>u.CouponId==x.Id),x.Automatic,x.MinQuantity,x.BuyQuantity,x.GetQuantity,db.CouponProducts.Where(p=>p.CouponId==x.Id).Select(p=>p.ProductId).ToArray(),db.CouponCategories.Where(c=>c.CouponId==x.Id).Select(c=>c.CategoryId).ToArray())),s,ct);
     }
     public async Task<CouponDto> SaveCoupon(Guid? id,CouponInput input,Guid actor,CancellationToken ct)
     {
-        if(input.IsActive&&!checkout.Value.CouponsEnabled)throw new CatalogException("Coupon redemption is disabled in server configuration.");
+        if(input.IsActive&&(!checkout.Value.CouponsEnabled||input.Automatic&&!checkout.Value.AutomaticPromotionsEnabled))throw new CatalogException("Coupon redemption is disabled in server configuration.");
         await using var tx=await Lock(ct);
         var code=input.Code.Trim().ToUpperInvariant();
         if(await db.Coupons.IgnoreQueryFilters().AnyAsync(x=>x.Code.ToUpper()==code&&x.Id!=id,ct))throw new CatalogException("Coupon code already exists.",409);
         var row=id.HasValue?await db.Coupons.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new Coupon{CreatedBy=actor,CreatedAt=Now};
         var used=id.HasValue?await db.CouponUsages.CountAsync(x=>x.CouponId==row.Id,ct):0;
+        var products=await db.CouponProducts.IgnoreQueryFilters().Where(x=>x.CouponId==row.Id).ToListAsync(ct);
+        var categories=await db.CouponCategories.IgnoreQueryFilters().Where(x=>x.CouponId==row.Id).ToListAsync(ct);
         if(used>0)
         {
-            if(input.IsActive||row.Code!=code||row.DiscountType!=input.DiscountType||row.DiscountValue!=input.DiscountValue||row.MinOrder!=input.MinOrder||row.MaxDiscount!=input.MaxDiscount||row.UsageLimit!=input.UsageLimit||row.PerUserLimit!=input.PerUserLimit||row.StartsAt!=input.StartsAt||row.ExpiresAt!=input.ExpiresAt)
+            if(input.IsActive||row.Automatic!=input.Automatic||row.MinQuantity!=input.MinQuantity||row.BuyQuantity!=input.BuyQuantity||row.GetQuantity!=input.GetQuantity||!products.Where(x=>!x.IsDeleted).Select(x=>x.ProductId).ToHashSet().SetEquals(input.ProductIds)||!categories.Where(x=>!x.IsDeleted).Select(x=>x.CategoryId).ToHashSet().SetEquals(input.CategoryIds)||row.Code!=code||row.DiscountType!=input.DiscountType||row.DiscountValue!=input.DiscountValue||row.MinOrder!=input.MinOrder||row.MaxDiscount!=input.MaxDiscount||row.UsageLimit!=input.UsageLimit||row.PerUserLimit!=input.PerUserLimit||row.StartsAt!=input.StartsAt||row.ExpiresAt!=input.ExpiresAt)
                 throw new CatalogException("Used coupons may only be deactivated without changing their terms.",409);
         }
+        if(used==0)
+        {
+            if(await db.Products.CountAsync(x=>input.ProductIds.Contains(x.Id),ct)!=input.ProductIds.Length||
+                await db.Categories.CountAsync(x=>input.CategoryIds.Contains(x.Id),ct)!=input.CategoryIds.Length)
+                throw new CatalogException("Invalid promotion scope.");
+            foreach(var p in products){p.IsDeleted=!input.ProductIds.Contains(p.ProductId);p.UpdatedAt=Now;}
+            foreach(var c in categories){c.IsDeleted=!input.CategoryIds.Contains(c.CategoryId);c.UpdatedAt=Now;}
+            foreach(var pid in input.ProductIds.Where(pid=>!products.Any(x=>x.ProductId==pid)))
+                db.CouponProducts.Add(new CouponProduct{CouponId=row.Id,ProductId=pid,CreatedAt=Now});
+            foreach(var cid in input.CategoryIds.Where(cid=>!categories.Any(x=>x.CategoryId==cid)))
+                db.CouponCategories.Add(new CouponCategory{CouponId=row.Id,CategoryId=cid,CreatedAt=Now});
+        }
         if(!id.HasValue)db.Coupons.Add(row);
+        row.Automatic=input.Automatic;row.MinQuantity=input.MinQuantity;row.BuyQuantity=input.BuyQuantity;row.GetQuantity=input.GetQuantity;
         row.Code=code;row.DiscountType=input.DiscountType;row.DiscountValue=input.DiscountValue;row.MinOrder=input.MinOrder;
         row.MaxDiscount=input.MaxDiscount;row.UsageLimit=input.UsageLimit;row.PerUserLimit=input.PerUserLimit;
         row.StartsAt=input.StartsAt?.ToUniversalTime();row.ExpiresAt=input.ExpiresAt?.ToUniversalTime();row.IsActive=input.IsActive;row.UpdatedAt=Now;row.UpdatedBy=actor;
         Audit(actor,row.Id,"Coupon",id.HasValue?"CouponUpdated":"CouponCreated");
-        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CouponRow(row,used);
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CouponRow(row,used,input.ProductIds,input.CategoryIds);
     }
     public async Task ArchiveCoupon(Guid id,Guid actor,CancellationToken ct)
     {
