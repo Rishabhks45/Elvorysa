@@ -2,7 +2,7 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>My returns | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><h1>My returns</h1>
+<StoreHeader/><main class="shell inner-page"><PageHeader Title="My returns" />
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(OrderId.HasValue){<form class="panel-box form-grid" @onsubmit="Submit" @onsubmit:preventDefault><h2>Request return</h2>
 <GlowSelect TItem="ReturnableItemDto" TValue="Guid?" Items="@Returnable" TextSelector="@(x=>x.ProductName+" · "+x.Sku+" ("+x.ReturnableQuantity+" available)")" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="ItemId" Label="Order item" Required="true" ShowValidation="true"/>
