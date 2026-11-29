@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Elvorysa.Persistence.Finance;
-public sealed partial class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOptions> options,IGstInvoicePdfRenderer pdf,TimeProvider clock):IGstInvoices
+public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOptions> options,IGstInvoicePdfRenderer pdf,TimeProvider clock):IGstInvoices
 {
     private static GatewayConfigurationException Error(string message,int status=409)=>new(message,status);
     private static T Read<T>(string? raw) where T:class
@@ -107,5 +107,119 @@ public sealed partial class GstInvoiceService(ElvorysaDbContext db,IOptions<GstI
         Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"INVOICE_ISSUED",order,row.Id.ToString("N"),now,("InvoiceNumber",row.InvoiceNumber));
         db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=row.Id,EntityName="Invoice",Action="GstInvoiceIssued",CreatedAt=now});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return doc;
+    }
+    private static GstInvoiceDocument CreditDocument(GstCreditNote row)
+    {
+        var doc=Read<GstInvoiceDocument>(row.DocumentJson);
+        if(doc.Id!=row.Id||doc.Number!=row.Number||doc.RefundId!=row.RefundId||doc.Data.Total!=row.Total||doc.OriginalInvoiceNumber is null)
+            throw Error("Invalid saved credit note.");
+        return doc;
+    }
+    private async Task<Elvorysa.Domain.Returns.Refund[]> SuccessfulRefunds(Guid orderId,CancellationToken ct)
+        =>await (from r in db.Refunds.AsNoTracking() join p in db.Payments.AsNoTracking() on r.PaymentId equals (Guid?)p.Id
+                where p.OrderId==orderId&&r.Status=="Succeeded"&&r.RefundedAt!=null
+                orderby r.RefundedAt,r.Id select r).ToArrayAsync(ct);
+    private async Task<GstInvoiceData> CreditData(GstInvoiceDocument invoice,Elvorysa.Domain.Returns.Refund refund,GstInvoiceDocument[] previous,CancellationToken ct)
+    {
+        var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==refund.ReturnRequestId).ToListAsync(ct);
+        if(items.Count==0||items.Any(x=>x.Status!="Inspected"||x.Quantity<=0||x.RefundAmount<=0)||items.Select(x=>x.OrderItemId).Distinct().Count()!=items.Count)
+            throw Error("Return items need reconciliation.");
+        decimal gateway=refund.Amount,wallet=0,gift=0;
+        if(refund.TenderAllocationJson is not null)
+        {
+            var plan=Read<Elvorysa.Application.Rewards.TenderAllocationSnapshot>(refund.TenderAllocationJson);
+            if(plan.Version!=1||plan.Lines is null||plan.Lines.Length!=items.Count||
+                plan.Lines.Any(x=>x is null||x.Tender is null||x.Tender.Total!=x.Payable||x.Tender.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v)||x.Tender.Loyalty!=0)||
+                plan.Lines.Sum(x=>x.Tender.Gateway)!=gateway||
+                items.Any(i=>plan.Lines.Count(l=>l.OrderItemId==i.OrderItemId&&l.Payable==i.RefundAmount)!=1))
+                throw Error("Saved refund tender does not reconcile.");
+            wallet=plan.Lines.Sum(x=>x.Tender.Wallet);gift=plan.Lines.Sum(x=>x.Tender.GiftCard);
+        }
+        if(items.Sum(x=>x.RefundAmount)!=gateway+wallet+gift)throw Error("Refund total requires accounting review.");
+        var lines=new List<GstInvoiceLine>();
+        foreach(var item in items)
+        {
+            var original=invoice.Data.Lines.SingleOrDefault(x=>x.OrderItemId==item.OrderItemId)??throw Error("Original invoice line missing.");
+            var earlier=previous.SelectMany(x=>x.Data.Lines).Where(x=>x.OrderItemId==original.OrderItemId).ToArray();
+            var used=earlier.Sum(x=>(long)x.Quantity);
+            if(used+item.Quantity>original.Quantity)throw Error("Return exceeds original invoiced quantity.");
+            decimal Part(decimal value)=>CheckoutDiscountRules.RefundSlice(value,original.Quantity,used,item.Quantity);
+            var taxable=Part(original.Taxable);var cgst=Part(original.Cgst);var sgst=Part(original.Sgst);var igst=Part(original.Igst);
+            var total=taxable+cgst+sgst+igst;
+            var discount=original.UnitPrice*item.Quantity-taxable;
+            if(discount<0||total!=item.RefundAmount||earlier.Sum(x=>x.Taxable)+taxable>original.Taxable||
+                earlier.Sum(x=>x.Cgst)+cgst>original.Cgst||earlier.Sum(x=>x.Sgst)+sgst>original.Sgst||earlier.Sum(x=>x.Igst)+igst>original.Igst)
+                throw Error("Partial refund tax rounding requires manual reconciliation.");
+            lines.Add(original with {Quantity=item.Quantity,Discount=discount,Taxable=taxable,Cgst=cgst,Sgst=sgst,Igst=igst,Total=total});
+        }
+        return new(1,invoice.Data.OrderNumber,lines.ToArray(),lines.Sum(x=>x.UnitPrice*x.Quantity),lines.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),gateway,wallet,gift);
+    }
+    public async Task<GstInvoiceDocument[]> IssuedCredits(Guid orderId,Guid? customer,CancellationToken ct)
+    {
+        var invoice=await Get(orderId,customer,ct);
+        var rows=await db.GstCreditNotes.AsNoTracking().Where(x=>x.InvoiceId==invoice.Id).OrderBy(x=>x.IssuedAt).ThenBy(x=>x.Id).ToListAsync(ct);
+        return rows.Select(CreditDocument).ToArray();
+    }
+    public async Task<GstInvoicePdf> CreditPdf(Guid orderId,Guid refundId,Guid? customer,CancellationToken ct)
+    {
+        var docs=await IssuedCredits(orderId,customer,ct);
+        var doc=docs.SingleOrDefault(x=>x.RefundId==refundId)??throw Error("Credit note not found.",404);
+        return new(doc.Number.Replace('/','-')+".pdf",pdf.Render(doc));
+    }
+    public async Task<GstCreditPreview[]> CreditPreviews(Guid orderId,CancellationToken ct)
+    {
+        var invoice=await Get(orderId,null,ct);var previous=await IssuedCredits(orderId,null,ct);
+        var refunds=await SuccessfulRefunds(orderId,ct);var results=new List<GstCreditPreview>();var blocked=false;
+        foreach(var refund in refunds)
+        {
+            var existing=previous.SingleOrDefault(x=>x.RefundId==refund.Id);
+            if(existing is not null)
+            {
+                results.Add(new(refund.Id,invoice.Number,refund.RefundedAt!.Value,existing.Data.Total,"Issued",existing.Data.Taxable,existing.Data.Cgst,existing.Data.Sgst,existing.Data.Igst,existing.Number));continue;
+            }
+            if(blocked){results.Add(new(refund.Id,invoice.Number,refund.RefundedAt!.Value,refund.Amount,"Resolve earlier refund first"));continue;}
+            try
+            {
+                var data=await CreditData(invoice,refund,previous,ct);
+                results.Add(new(refund.Id,invoice.Number,refund.RefundedAt!.Value,data.Total,"Reconciled — accounting approval required",data.Taxable,data.Cgst,data.Sgst,data.Igst,null,options.Value.Enabled&&options.Value.CreditNotesEnabled));
+            }
+            catch(GatewayConfigurationException ex){results.Add(new(refund.Id,invoice.Number,refund.RefundedAt!.Value,refund.Amount,ex.Message));}
+            blocked=true;
+        }
+        return results.ToArray();
+    }
+    public async Task<GstInvoiceDocument> IssueCredit(Guid orderId,Guid refundId,Guid actor,CancellationToken ct)
+    {
+        if(!options.Value.Enabled||!options.Value.CreditNotesEnabled)throw Error("GST credit note issuance is disabled.",503);
+        await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
+        var invoice=await Get(orderId,null,ct);
+        var previous=await IssuedCredits(orderId,null,ct);
+        var existing=previous.SingleOrDefault(x=>x.RefundId==refundId);
+        if(existing is not null){await tx.CommitAsync(ct);return existing;}
+        var refunds=await SuccessfulRefunds(orderId,ct);
+        var refund=refunds.FirstOrDefault(x=>!previous.Any(p=>p.RefundId==x.Id));
+        if(refund is null||refund.Id!=refundId)throw Error("Issue reconciled successful refunds in chronological order.");
+        var data=await CreditData(invoice,refund,previous,ct);
+        var now=clock.GetUtcNow();var day=FinanceDates.IndiaDate(now);
+        var prefix=options.Value.CreditNotePrefix??"";
+        _=GstInvoiceRules.Number(prefix,day,1);
+        if(prefix==invoice.Seller.Prefix)throw Error("Configure a separate credit note series.");
+        var series=prefix+"/"+GstInvoiceRules.FinancialYear(day)+"/";
+        if(await db.Invoices.AnyAsync(x=>x.InvoiceNumber.StartsWith(series),ct))throw Error("Credit note prefix conflicts with invoice series.");
+        var numbers=await db.GstCreditNotes.AsNoTracking().Where(x=>x.Number.StartsWith(series)).Select(x=>x.Number).ToListAsync(ct);
+        int last=0;
+        foreach(var n in numbers)
+        {
+            var suffix=n[series.Length..];
+            if(suffix.Length!=5||!suffix.All(char.IsAsciiDigit)||!int.TryParse(suffix,out var serial)||serial<1)throw Error("Credit note sequence requires review.");
+            last=Math.Max(last,serial);
+        }
+        var row=new GstCreditNote{InvoiceId=invoice.Id,RefundId=refund.Id,IssuedBy=actor,Number=GstInvoiceRules.Number(prefix,day,last+1),IssuedAt=now,Total=data.Total};
+        var document=new GstInvoiceDocument(row.Id,row.Number,now,invoice.Seller,invoice.Buyer,data,invoice.Number,invoice.IssuedAt,refund.Id);
+        row.DocumentJson=JsonSerializer.Serialize(document);
+        _=pdf.Render(document);
+        db.GstCreditNotes.Add(row);
+        db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=row.Id,EntityName="GstCreditNote",Action="GstCreditNoteIssued",CreatedAt=now});
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return document;
     }
 }
