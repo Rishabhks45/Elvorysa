@@ -45,7 +45,7 @@ public sealed class MarketingAuthorizationTests(AuthTestFactory factory):IClassF
         Assert.Equal(HttpStatusCode.Forbidden,update.StatusCode);
     }
     [Fact]
-    public async Task DraftCouponCannotBeActivated()
+    public async Task CouponCannotBeActivatedWhenFeatureDisabled()
     {
         using var client=Client(Role.Admin);
         using var response=await client.PostAsJsonAsync("/api/v1/admin/marketing/coupons",new CouponInput{Code="TEST10",DiscountType="Percentage",DiscountValue=10,IsActive=true});
