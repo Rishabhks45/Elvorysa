@@ -96,8 +96,8 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
     {
         var mode="{\"Mode\":"+(int)PaymentGatewayMode.Live+"}";
         return db.Payments.FromSqlInterpolated($"""
-            SELECT p.* FROM payments p WHERE p.gateway = 'Razorpay'
-            AND EXISTS (SELECT 1 FROM payment_transactions t WHERE t.payment_id=p.id AND t.type='RazorpayCreateIntent'
+            SELECT p.* FROM payments p WHERE p.gateway IN ('Razorpay','StoreCredits')
+            AND EXISTS (SELECT 1 FROM payment_transactions t WHERE t.payment_id=p.id AND ((p.gateway='Razorpay' AND t.type='RazorpayCreateIntent') OR (p.gateway='StoreCredits' AND t.type='StoreCreditsCaptured' AND t.status='Paid'))
                 AND t.response_json @> CAST({mode} AS jsonb))
             """).AsNoTracking().AnyAsync(p=>p.OrderId==orderId&&p.PaidAt!=null&&(p.Status=="Paid"||p.Status=="PartiallyRefunded"||p.Status=="Refunded"),ct);
     }
