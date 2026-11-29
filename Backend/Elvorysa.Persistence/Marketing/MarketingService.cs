@@ -98,7 +98,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
     {
         await using var tx=await Lock(ct);
         var product=await db.Products.SingleOrDefaultAsync(x=>x.Id==input.ProductId,ct)??throw new CatalogException("Parent product not found.",404);
-        if(product.Status==ProductStatus.Active)throw new CatalogException("Choose a non-active parent product. Bundle stock integration is pending.");
+        if(product.Status==ProductStatus.Active)throw new CatalogException("Choose a non-active parent product for the separately published bundle.");
         if(await db.ProductBundles.IgnoreQueryFilters().AnyAsync(x=>x.ProductId==product.Id&&x.Id!=id,ct))throw new CatalogException("A bundle definition already exists for this parent product.",409);
         var ids=input.Items.Select(x=>x.VariantId).ToArray();
         var variants=await db.ProductVariants.AsNoTracking().Where(x=>ids.Contains(x.Id)&&x.IsActive).Select(x=>new{x.Id,x.ProductId}).ToListAsync(ct);
@@ -120,7 +120,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
             if(item is null){item=new ProductBundleItem{ProductBundleId=row.Id,ProductVariantId=inputItem.VariantId,CreatedAt=Now};db.ProductBundleItems.Add(item);}
             item.IsDeleted=false;item.Quantity=inputItem.Quantity;
         }
-        Audit(actor,row.Id,"ProductBundle",id.HasValue?"BundleDraftUpdated":"BundleDraftCreated");
+        Audit(actor,row.Id,"ProductBundle",id.HasValue?"BundleUpdated":"BundleCreated");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         return new(row.Id,product.Id,product.Name,row.BundleName,row.IsActive,input.Items,row.BundlePrice,preview.Subtotal,preview.Capacity);
     }
@@ -154,7 +154,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
     {
         if(!checkout.Value.Enabled)return new([],[]);
         var now=Now;
-        var offers=checkout.Value.CouponsEnabled&&checkout.Value.AutomaticPromotionsEnabled
+        PublicOfferDto[] offers=checkout.Value.CouponsEnabled&&checkout.Value.AutomaticPromotionsEnabled
             ?await db.Coupons.AsNoTracking().Where(x=>x.Automatic&&x.IsActive&&(!x.StartsAt.HasValue||x.StartsAt<=now)&&(!x.ExpiresAt.HasValue||x.ExpiresAt>now))
                 .OrderBy(x=>x.Code).Take(100).Select(x=>new PublicOfferDto(x.Code,x.DiscountType,x.DiscountValue,x.MinQuantity,x.MinOrder,x.MaxDiscount,x.BuyQuantity,x.GetQuantity,
                     db.CouponProducts.Any(p=>p.CouponId==x.Id)||db.CouponCategories.Any(c=>c.CouponId==x.Id),x.ExpiresAt)).ToArrayAsync(ct):[];
