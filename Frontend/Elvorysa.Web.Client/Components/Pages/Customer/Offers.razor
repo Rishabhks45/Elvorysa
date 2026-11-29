@@ -1,6 +1,6 @@
 @page "/offers"
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject IPublicStoreReader Api
 <PageTitle>Offers | ELVORYSA</PageTitle>
 <StoreHeader/>
 <main class="shell inner-page">
@@ -51,7 +51,7 @@
 <StoreFooter/>
 @code{
 private PublicOffersDto? Data;private bool Busy=true;private string Error="";
-protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();await InvokeAsync(StateHasChanged);}}
+protected override Task OnInitializedAsync()=>Load();
 private async Task Load(){Busy=true;Error="";Data=null;try{Data=await Api.Get<PublicOffersDto>("offers");}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load offers.";}finally{Busy=false;}}
 private static string OfferTitle(PublicOfferDto x)=>x.BuyQuantity.HasValue?$"Buy {x.BuyQuantity}, get {x.GetQuantity} free":x.DiscountType=="Percentage"?$"{x.DiscountValue:0.##}% off":$"₹{x.DiscountValue:N2} off";
 }
