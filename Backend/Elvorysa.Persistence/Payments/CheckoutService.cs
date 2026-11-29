@@ -1,4 +1,6 @@
 using Elvorysa.Application.Inventory;
+using Elvorysa.Application.Rewards;
+using Elvorysa.Persistence.Rewards;
 using Elvorysa.Application.Payments;
 using Elvorysa.Contracts;
 using Elvorysa.Domain.Catalog;
@@ -26,7 +28,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var enabled=options.Value.Enabled;
         if(enabled){try{await Enabled(ct);}catch(GatewayConfigurationException){enabled=false;}}
         var methods=await db.ShippingMethods.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.Charge).Select(x=>new CheckoutShippingMethod(x.Id,x.Name,x.Charge,x.FreeShippingThreshold,x.EstimatedDays)).ToListAsync(ct);
-        return new(enabled,Mode(),methods,enabled&&options.Value.CouponsEnabled,enabled&&options.Value.BundlesEnabled);
+        return new(enabled,Mode(),methods,enabled&&options.Value.CouponsEnabled,enabled&&options.Value.BundlesEnabled,enabled&&options.Value.WalletRedemptionEnabled,enabled&&options.Value.GiftCardRedemptionEnabled);
     }
     private static string Field(string? v,int max,string name,bool optional=false)
     {
@@ -86,8 +88,15 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         }
         // Preserve the existing pre-discount free-delivery threshold.
         var charge=shipping.FreeShippingThreshold.HasValue&&subtotal>=shipping.FreeShippingThreshold.Value?0:shipping.Charge;
-        var total=subtotal-discount+tax+charge;_=RazorpayPaymentRules.ToMinor(total);
-        return new(lines,subtotal,tax,charge,total,discount,coupon?.Code,coupon?.Automatic??false,bundle);
+        var total=subtotal-discount+tax+charge;
+        if(request.WalletAmount!=0&&!options.Value.WalletRedemptionEnabled||request.GiftCardAmount!=0&&!options.Value.GiftCardRedemptionEnabled)
+            throw Error("Reward checkout is disabled.",409);
+        await RewardLifecycle.Funding(db,actor,request.WalletAmount,request.GiftCardCode,request.GiftCardAmount,Now,ct);
+        var online=total-request.WalletAmount-request.GiftCardAmount;
+        _=RazorpayPaymentRules.ToMinor(online);
+        if(request.WalletAmount>0||request.GiftCardAmount>0)
+            _=RewardAllocationRules.AllocateMixed(lines.Select(x=>x.Total).Append(charge).ToArray(),lines.Select(x=>x.Quantity).Append(0).ToArray(),new(online,request.WalletAmount,0,request.GiftCardAmount));
+        return new(lines,subtotal,tax,charge,online,discount,coupon?.Code,coupon?.Automatic??false,bundle,request.WalletAmount,request.GiftCardAmount);
     }
     private async Task<(Elvorysa.Domain.Marketing.Coupon? Coupon,decimal[]? Allocations)> ResolvePromotion(Guid actor,string? code,IReadOnlyList<CheckoutQuoteLine> lines,CancellationToken ct)
     {
@@ -134,7 +143,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
     private async Task<CheckoutOrderDto> Dto(Order order,CancellationToken ct)
     {
         var lines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.Id).Select(x=>new CheckoutQuoteLine(x.ProductVariantId,x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.TaxRate,x.TaxAmount,x.Total,x.Discount)).ToListAsync(ct);
-        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping,order.CreatedAt,order.Discount,order.CouponCode,order.BundleSnapshot is null?null:System.Text.Json.JsonSerializer.Deserialize<BundleCheckoutSnapshot>(order.BundleSnapshot));
+        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping,order.CreatedAt,order.Discount,order.CouponCode,order.BundleSnapshot is null?null:System.Text.Json.JsonSerializer.Deserialize<BundleCheckoutSnapshot>(order.BundleSnapshot),order.Wallet,order.GiftCardAmount);
     }
     public async Task<CheckoutOrderDto> Place(Guid actor,PlaceCheckoutOrderRequest request,CancellationToken ct)
     {
@@ -160,13 +169,13 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             var cartLines=await db.CartItems.AsNoTracking().Where(x=>x.CartId==cart.Id).Select(x=>new CheckoutLine(x.ProductVariantId,x.Quantity)).ToListAsync(ct);
             if(request.Items is null||!cartLines.OrderBy(x=>x.VariantId).SequenceEqual(request.Items.OrderBy(x=>x.VariantId)))throw Error("Cart changed. Refresh checkout.",409);
         }
-        var quote=await Calculate(actor,new(request.Items,request.ShippingMethodId,request.CouponCode,request.BundleId,request.BundleQuantity),ct);
+        var quote=await Calculate(actor,new(request.Items,request.ShippingMethodId,request.CouponCode,request.BundleId,request.BundleQuantity,request.WalletAmount,request.GiftCardCode,request.GiftCardAmount),ct);
         if(request.BundleId.HasValue&&(request.ExpectedBundle is not {} expected||quote.Bundle is not {} actual||
             expected.Id!=actual.Id||expected.Name!=actual.Name||expected.Quantity!=actual.Quantity||expected.UnitPrice!=actual.UnitPrice||
             expected.Components is null||!expected.Components.OrderBy(x=>x.VariantId).SequenceEqual(actual.Components.OrderBy(x=>x.VariantId))))
             throw Error("Bundle composition or price changed. Review a fresh quote.",409);
         if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
-        var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,CreatedAt=Now,PlacedAt=Now};
+        var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,Wallet=quote.WalletAmount,GiftCardAmount=quote.GiftCardAmount,CreatedAt=Now,PlacedAt=Now};
         if(quote.Bundle is not null)order.BundleSnapshot=System.Text.Json.JsonSerializer.Serialize(quote.Bundle);
         var business=await store.Business(ct);
         if(!string.IsNullOrWhiteSpace(business.Gstin)&&!string.IsNullOrWhiteSpace(business.LegalName))
@@ -179,10 +188,13 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         }
         // Planned tender snapshot, not proof of payment capture.
         var payable=items.Select(x=>x.Total).Append(order.Shipping).ToArray();
-        var allocation=Elvorysa.Application.Rewards.RewardAllocationRules.Allocate(payable,new(order.GrandTotal,0,0,0));
+        var sources=await RewardLifecycle.Funding(db,actor,order.Wallet,request.GiftCardCode,order.GiftCardAmount,Now,ct);
+        var tender=new RewardTender(order.GrandTotal,order.Wallet,0,order.GiftCardAmount);
+        var allocation=RewardLifecycle.Mixed(order)?RewardAllocationRules.AllocateMixed(payable,items.Select(x=>x.Quantity).Append(0).ToArray(),tender):RewardAllocationRules.Allocate(payable,tender);
+        RewardLifecycle.Reserve(db,order,sources.Wallet,sources.Gift,Now);
         var tenderLines=items.Select((x,i)=>new Elvorysa.Application.Rewards.TenderAllocationLine(x.Id,x.Total,allocation[i]))
             .Append(new(null,order.Shipping,allocation[^1])).ToArray();
-        order.TenderAllocationJson=System.Text.Json.JsonSerializer.Serialize(new Elvorysa.Application.Rewards.TenderAllocationSnapshot(1,tenderLines));
+        order.TenderAllocationJson=System.Text.Json.JsonSerializer.Serialize(new Elvorysa.Application.Rewards.TenderAllocationSnapshot(1,tenderLines,sources.Wallet?.Id,sources.Gift?.Id,Mode().ToString()));
         db.OrderItems.AddRange(items);
         if(quote.CouponCode is not null)
         {
