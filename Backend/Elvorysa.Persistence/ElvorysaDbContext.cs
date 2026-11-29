@@ -72,6 +72,8 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
 
     public DbSet<Elvorysa.Domain.Fulfillment.PaymentWebhookEvent> PaymentWebhookEvents => Set<Elvorysa.Domain.Fulfillment.PaymentWebhookEvent>();
 
+    public DbSet<Elvorysa.Domain.Settings.EmailOutbox> EmailOutbox => Set<Elvorysa.Domain.Settings.EmailOutbox>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         ElvorysaModel.Configure(b);
@@ -79,5 +81,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         WebhookModel.Configure(b);
         b.Entity<Elvorysa.Domain.Orders.Order>().Property(x=>x.GstSellerSnapshot).HasColumnName("gst_seller_snapshot").HasColumnType("jsonb");
         b.Entity<Elvorysa.Domain.Orders.OrderItem>().Property(x=>x.HsnSnapshot).HasColumnName("hsn_snapshot").HasColumnType("character varying(20)").HasMaxLength(20);
+        Migrations.EmailNotificationSchemaModel.Configure(b);
     }
 }
