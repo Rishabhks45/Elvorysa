@@ -1,7 +1,7 @@
 @page "/brands"
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
-<PageTitle>Brands | ELVORYSA</PageTitle>
+<PublicPageSeo Title="Brands" Description="Discover beauty brands available at ELVORYSA." NoIndex="@(Error!=string.Empty)"/>
 <StoreHeader/><main class="shell inner-page"><PageHeader Title="Brands" Description="Discover the ELVORYSA collection." />
 @if(Error!=""){<p class="catalog-error">@Error</p>}
 <div class="elv-brand-grid">@foreach(var b in BrandItems){<a class="elv-brand-card" href="@("/shop?brandId="+b.Id)">@if(!string.IsNullOrWhiteSpace(b.LogoUrl)){<img src="@b.LogoUrl" alt="@b.Name" loading="lazy"/>}else{<span class="elv-brand-letter" aria-hidden="true">@string.Concat(b.Name.Split(" ",StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x=>x[0])).ToUpperInvariant()</span>}<strong>@b.Name</strong><span class="elv-brand-shop">Shop collection <Icon Name="arrow-right" Size="14"/></span></a>}</div>
