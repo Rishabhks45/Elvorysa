@@ -6,7 +6,7 @@ using Elvorysa.Domain.Identity;
 using Elvorysa.Persistence.Inventory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using System.Security.Cryptography;
+using System.Text.Json;
 using Role=Elvorysa.Domain.Identity.UserRole;
 
 namespace Elvorysa.Persistence.Rewards;
@@ -68,9 +68,8 @@ public sealed class RewardsService(ElvorysaDbContext db,TimeProvider clock,IOpti
         var card=new GiftCard{Id=input.RequestId,CodeHash=GiftCodeRules.Hash(code),InitialAmount=input.Amount,RemainingAmount=input.Amount,ExpiresAt=input.ExpiresAt.ToUniversalTime(),Status="Active",CreatedAt=now};
         db.GiftCards.Add(card);
         db.GiftCardTransactions.Add(new GiftCardTransaction{GiftCardId=card.Id,UserId=user.Id,Amount=input.Amount,Type="Issue",IdempotencyKey="admin-gift:"+input.RequestId.ToString("N"),CreatedAt=now});
-        // Reason is kept as an internal activity action only if the activity model permits it;
-        // never include the generated code or hash in audit data.
-        db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=card.Id,EntityName="GiftCard",Action="PromotionalGiftCardIssued",CreatedAt=now});
+        // Keep the business reason in the internal audit, never the bearer secret.
+        db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=card.Id,EntityName="GiftCard",Action="PromotionalGiftCardIssued",NewValues=JsonSerializer.Serialize(new{RecipientId=user.Id,Amount=input.Amount,Reason=input.Reason.Trim(),ExpiresAt=card.ExpiresAt}),CreatedAt=now});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         return new(card.Id,code,card.InitialAmount,card.ExpiresAt!.Value);
     }
