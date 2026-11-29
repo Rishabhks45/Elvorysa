@@ -58,6 +58,10 @@ public sealed class CouponInputValidator:AbstractValidator<CouponInput>
 {
     public CouponInputValidator()
     {
+        RuleFor(x=>x.MinQuantity).InclusiveBetween(1,1000);
+        RuleFor(x=>x.ProductIds).Must(x=>x is {Length:<=50}&&x.All(y=>y!=Guid.Empty)&&x.Distinct().Count()==x.Length);
+        RuleFor(x=>x.CategoryIds).Must(x=>x is {Length:<=50}&&x.All(y=>y!=Guid.Empty)&&x.Distinct().Count()==x.Length);
+        RuleFor(x=>x).Must(x=>(x.BuyQuantity is null&&x.GetQuantity is null)||(x.Automatic&&x.DiscountType=="Percentage"&&x.DiscountValue==100&&x.BuyQuantity is >=1 and <=19&&x.GetQuantity is >=1 and <=19&&x.BuyQuantity+x.GetQuantity<=20)).WithMessage("Buy/Get requires an automatic 100% reward, with a combined quantity of at most 20.");
         RuleFor(x=>x.Code).NotEmpty().MaximumLength(100).Matches("^[A-Za-z0-9_-]+$");
         RuleFor(x=>x.DiscountType).Must(x=>x is "Fixed" or "Percentage");
         RuleFor(x=>x.DiscountValue).GreaterThan(0).LessThanOrEqualTo(1000000000m).PrecisionScale(18,2,true);
