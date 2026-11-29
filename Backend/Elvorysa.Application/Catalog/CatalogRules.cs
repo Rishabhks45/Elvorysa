@@ -52,7 +52,8 @@ public static class CatalogRules
         var seen = new HashSet<Guid>();
         foreach (var axis in axes!)
         {
-            Require(axis is not null && axis.AttributeId != Guid.Empty && seen.Add(axis.AttributeId) && axis.ValueIds is { Count: > 0 } && axis.ValueIds.Distinct().Count() == axis.ValueIds.Count && axis.ValueIds.All(x => x != Guid.Empty), "Invalid or duplicate axis values.");
+            if(axis is null)throw new CatalogException("Axis is required.");
+            Require(axis.AttributeId != Guid.Empty && seen.Add(axis.AttributeId) && axis.ValueIds is { Count: > 0 } && axis.ValueIds.Distinct().Count() == axis.ValueIds.Count && axis.ValueIds.All(x => x != Guid.Empty), "Invalid or duplicate axis values.");
             Require((long)rows.Count * axis.ValueIds.Count <= 200, "Maximum 200 variant combinations.");
             rows = rows.SelectMany(row => axis.ValueIds.Select(value => (IReadOnlyList<VariantOptionInput>)row.Append(new VariantOptionInput(axis.AttributeId, value)).ToArray())).ToList();
         }
