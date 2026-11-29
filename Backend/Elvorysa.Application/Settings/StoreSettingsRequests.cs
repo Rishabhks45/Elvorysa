@@ -77,7 +77,7 @@ public sealed class BusinessSettingsValidator:AbstractValidator<BusinessSettings
 }
 public sealed class SeoSettingsValidator:AbstractValidator<SeoSettingsInput>
 {
-    public SeoSettingsValidator(){RuleFor(x=>x.HomeTitle).NotEmpty().MaximumLength(120);RuleFor(x=>x.Description).MaximumLength(320);RuleFor(x=>x.CanonicalOrigin).MaximumLength(250).Must(StoreSettingsRules.Origin).WithMessage("Use a HTTPS origin without path, query or credentials.");}
+    public SeoSettingsValidator(){RuleFor(x=>x.HomeTitle).NotEmpty().MaximumLength(120);RuleFor(x=>x.Description).NotNull().MaximumLength(320);RuleFor(x=>x.CanonicalOrigin).MaximumLength(250).Must(StoreSettingsRules.Origin).WithMessage("Use a HTTPS origin without path, query or credentials.");}
 }
 public sealed class NotificationTemplateSearchValidator:AbstractValidator<NotificationTemplateSearch>
 {
