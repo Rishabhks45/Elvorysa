@@ -1,4 +1,7 @@
 using Elvorysa.Application.Inventory;
+using Elvorysa.Application.Rewards;
+using Elvorysa.Persistence.Rewards;
+using System.Text.Json;
 using Elvorysa.Application.Payments;
 using Elvorysa.Contracts;
 using Elvorysa.Domain.Orders;
@@ -66,7 +69,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         await db.SaveChangesAsync(ct);var result=await Summary(o,ct);await tx.CommitAsync(ct);return result;
     }
     private Task<long> ReservedReturns(Guid line,CancellationToken ct)=>(from ri in db.ReturnItems join rr in db.ReturnRequests on ri.ReturnRequestId equals rr.Id where ri.OrderItemId==line&&rr.Status!="Cancelled"&&rr.Status!="Rejected"&&ri.Status!="Rejected" select (long)ri.Quantity).SumAsync(ct);
-    private static bool ReturnAllowed(Order o)=>o.OrderStatus is ("Delivered" or "PartiallyReturned")&&o.PaymentStatus is ("Paid" or "PartiallyRefunded")&&o.Wallet==0&&o.Loyalty==0&&o.GiftCardAmount==0&&(o.BundleSnapshot!=null&&o.CouponCode is null||o.BundleSnapshot==null&&(o.Discount==0&&o.CouponCode is null||o.Discount>0&&o.CouponCode is not null));
+    private static bool ReturnAllowed(Order o)=>o.OrderStatus is ("Delivered" or "PartiallyReturned")&&o.PaymentStatus is ("Paid" or "PartiallyRefunded")&&o.Loyalty==0&&(!RewardLifecycle.Mixed(o)||o.TenderAllocationJson!=null)&&(o.BundleSnapshot!=null&&o.CouponCode is null||o.BundleSnapshot==null&&(o.Discount==0&&o.CouponCode is null||o.Discount>0&&o.CouponCode is not null));
     public async Task<IReadOnlyList<ReturnableItemDto>> Returnable(Guid actor,Guid orderId,CancellationToken ct)
     {
         var o=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==orderId&&x.UserId==actor,ct)??throw Error("Order not found.",404);
@@ -124,7 +127,14 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
             if(await ReservedReturns(original.Id,ct)>original.Quantity)throw Error("Return exceeds purchased quantity.");
             line.Condition=input.Condition;line.Restock=input.Condition=="Sellable";
             var inspected=await db.ReturnItems.AsNoTracking().Where(x=>x.OrderItemId==original.Id&&x.Id!=line.Id&&x.Status=="Inspected").SumAsync(x=>(long)x.Quantity,ct);
-            line.RefundAmount=o.CouponCode is null&&o.BundleSnapshot is null?decimal.Round(original.Total*line.Quantity/original.Quantity,2,MidpointRounding.ToZero):CheckoutDiscountRules.RefundSlice(original.Total,original.Quantity,inspected,line.Quantity);
+            if(RewardLifecycle.Mixed(o))
+            {
+                var snapshot=await RewardLifecycle.Verify(db,o,null,ct);
+                var source=snapshot.Lines.Single(x=>x.OrderItemId==original.Id);
+                var split=RewardAllocationRules.Slice(source.Tender,original.Quantity,inspected,line.Quantity);
+                line.TenderAllocationJson=JsonSerializer.Serialize(split);line.RefundAmount=split.Total;
+            }
+            else line.RefundAmount=o.CouponCode is null&&o.BundleSnapshot is null?decimal.Round(original.Total*line.Quantity/original.Quantity,2,MidpointRounding.ToZero):CheckoutDiscountRules.RefundSlice(original.Total,original.Quantity,inspected,line.Quantity);
             if(line.RefundAmount<=0)throw Error("Zero-value return requires manual review.");
         }
         r.Status=input.Status;r.UpdatedAt=Now;line.Status=input.Status;line.UpdatedAt=Now;
@@ -146,6 +156,11 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         {
             var reserved=await db.InventoryTransactions.Where(x=>x.ReferenceType=="OrderItem"&&x.ReferenceId==item.Id&&x.ProductVariantId==item.ProductVariantId).SumAsync(x=>(long)x.ReservedQuantityChange,ct);
             if(reserved>0)await stock.ReleaseAsync(item.Id,checked((int)reserved),Guid.NewGuid(),null,ct);
+        }
+        if(RewardLifecycle.Mixed(o))
+        {
+            var source=await RewardLifecycle.Verify(db,o,null,ct);
+            await RewardLifecycle.Restore(db,o,source,new(0,o.Wallet,0,o.GiftCardAmount),"release:"+o.Id.ToString("N"),Now,ct);
         }
         History(o,"Cancelled",null,"Unpaid reservation expired before payment initiation.");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return true;
