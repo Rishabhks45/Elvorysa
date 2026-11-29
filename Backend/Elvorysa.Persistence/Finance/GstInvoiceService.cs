@@ -93,7 +93,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
             if(!seller.ShippingGstInclusiveApproved||lines.Select(x=>new{x.Hsn,x.Rate}).Distinct().Count()!=1)
                 throw Error("Historical approved inclusive shipping treatment and one merchandise HSN/rate required.");
             var principal=lines[0];
-            var shippingTax=CheckoutDiscountRules.Round(order.Shipping*principal.Rate/(100m+principal.Rate));
+            var shippingTax=GstInvoiceRules.InclusiveShippingTax(order.Shipping,principal.Rate);
             var split=GstInvoiceRules.Split(shippingTax,seller.StateCode,state);
             lines.Add(new(Guid.Empty,"DELIVERY","Delivery (incidental to merchandise)",principal.Hsn,1,order.Shipping-shippingTax,0,order.Shipping-shippingTax,principal.Rate,split.Cgst,split.Sgst,split.Igst,order.Shipping));
         }
