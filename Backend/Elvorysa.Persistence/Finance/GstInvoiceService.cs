@@ -141,16 +141,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         {
             var original=invoice.Data.Lines.SingleOrDefault(x=>x.OrderItemId==item.OrderItemId)??throw Error("Original invoice line missing.");
             var earlier=previous.SelectMany(x=>x.Data.Lines).Where(x=>x.OrderItemId==original.OrderItemId).ToArray();
-            var used=earlier.Sum(x=>(long)x.Quantity);
-            if(used+item.Quantity>original.Quantity)throw Error("Return exceeds original invoiced quantity.");
-            decimal Part(decimal value)=>CheckoutDiscountRules.RefundSlice(value,original.Quantity,used,item.Quantity);
-            var taxable=Part(original.Taxable);var cgst=Part(original.Cgst);var sgst=Part(original.Sgst);var igst=Part(original.Igst);
-            var total=taxable+cgst+sgst+igst;
-            var discount=original.UnitPrice*item.Quantity-taxable;
-            if(discount<0||total!=item.RefundAmount||earlier.Sum(x=>x.Taxable)+taxable>original.Taxable||
-                earlier.Sum(x=>x.Cgst)+cgst>original.Cgst||earlier.Sum(x=>x.Sgst)+sgst>original.Sgst||earlier.Sum(x=>x.Igst)+igst>original.Igst)
-                throw Error("Partial refund tax rounding requires manual reconciliation.");
-            lines.Add(original with {Quantity=item.Quantity,Discount=discount,Taxable=taxable,Cgst=cgst,Sgst=sgst,Igst=igst,Total=total});
+            lines.Add(GstCreditAllocationRules.Allocate(original,earlier,item.Quantity,item.RefundAmount));
         }
         return new(1,invoice.Data.OrderNumber,lines.ToArray(),lines.Sum(x=>x.UnitPrice*x.Quantity),lines.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),gateway,wallet,gift);
     }
