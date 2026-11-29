@@ -7,10 +7,12 @@ using Elvorysa.Domain.Catalog;
 using Elvorysa.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Elvorysa.Application.Payments;
+using Microsoft.Extensions.Options;
 
 namespace Elvorysa.Persistence.Marketing;
 
-public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IMarketingService
+public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOptions<RazorpayCheckoutOptions> checkout):IMarketingService
 {
     private DateTimeOffset Now=>clock.GetUtcNow();
     private static CatalogException Missing()=>new("Marketing record not found.",404);
@@ -34,17 +36,22 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IM
     public async Task<CouponDto> SaveCoupon(Guid? id,CouponInput input,Guid actor,CancellationToken ct)
     {
         await using var tx=await Lock(ct);
-        if(input.IsActive)throw new CatalogException("Coupon redemption is not enabled. Save a draft.");
+        if(input.IsActive&&!checkout.Value.CouponsEnabled)throw new CatalogException("Coupon redemption is disabled in server configuration.");
         var code=input.Code.Trim().ToUpperInvariant();
         if(await db.Coupons.IgnoreQueryFilters().AnyAsync(x=>x.Code.ToUpper()==code&&x.Id!=id,ct))throw new CatalogException("Coupon code already exists.",409);
         var row=id.HasValue?await db.Coupons.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new Coupon{CreatedBy=actor,CreatedAt=Now};
-        if(id.HasValue&&(row.IsActive||await db.CouponUsages.AnyAsync(x=>x.CouponId==row.Id,ct)))throw new CatalogException("Existing active or redeemed coupon cannot be edited in draft mode.",409);
+        var used=id.HasValue?await db.CouponUsages.CountAsync(x=>x.CouponId==row.Id,ct):0;
+        if(used>0)
+        {
+            if(input.IsActive||row.Code!=code||row.DiscountType!=input.DiscountType||row.DiscountValue!=input.DiscountValue||row.MinOrder!=input.MinOrder||row.MaxDiscount!=input.MaxDiscount||row.UsageLimit!=input.UsageLimit||row.PerUserLimit!=input.PerUserLimit||row.StartsAt!=input.StartsAt||row.ExpiresAt!=input.ExpiresAt)
+                throw new CatalogException("Used coupons may only be deactivated without changing their terms.",409);
+        }
         if(!id.HasValue)db.Coupons.Add(row);
         row.Code=code;row.DiscountType=input.DiscountType;row.DiscountValue=input.DiscountValue;row.MinOrder=input.MinOrder;
         row.MaxDiscount=input.MaxDiscount;row.UsageLimit=input.UsageLimit;row.PerUserLimit=input.PerUserLimit;
-        row.StartsAt=input.StartsAt?.ToUniversalTime();row.ExpiresAt=input.ExpiresAt?.ToUniversalTime();row.IsActive=false;row.UpdatedAt=Now;row.UpdatedBy=actor;
-        Audit(actor,row.Id,"Coupon",id.HasValue?"CouponDraftUpdated":"CouponDraftCreated");
-        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CouponRow(row,0);
+        row.StartsAt=input.StartsAt?.ToUniversalTime();row.ExpiresAt=input.ExpiresAt?.ToUniversalTime();row.IsActive=input.IsActive;row.UpdatedAt=Now;row.UpdatedBy=actor;
+        Audit(actor,row.Id,"Coupon",id.HasValue?"CouponUpdated":"CouponCreated");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CouponRow(row,used);
     }
     public async Task ArchiveCoupon(Guid id,Guid actor,CancellationToken ct)
     {
