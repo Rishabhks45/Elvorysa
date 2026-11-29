@@ -19,15 +19,24 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         if(request.Status!="Inspected"||request.ApprovedBy is null||request.ApprovedAt is null)throw Conflict("An approved, inspected return is required.");
         var order=await LoadOrder(request.OrderId,null,ct);
         if(order.OrderStatus is not ("Delivered" or "PartiallyReturned" or "Returned")||order.PaymentStatus is not ("Paid" or "PartiallyRefunded"))throw Conflict("Order is not eligible for refund.");
-        // Promotion/credit allocation needs its own accounting policy; fail closed.
-        if(order.Discount!=0||order.Wallet!=0||order.Loyalty!=0||order.GiftCardAmount!=0||order.CouponCode is not null)throw Conflict("Discount or credit allocation requires manual review.");
+        // Only persisted coupon discounts are supported; mixed-tender refunds still fail closed.
+        if(order.Wallet!=0||order.Loyalty!=0||order.GiftCardAmount!=0||(order.Discount>0)!=(order.CouponCode is not null))throw Conflict("Credit or unsupported discount allocation requires manual review.");
+        if(order.CouponCode is not null)
+        {
+            var snapshots=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).ToListAsync(ct);
+            if(snapshots.Sum(x=>x.Discount)!=order.Discount||snapshots.Sum(x=>x.Total)+order.Shipping!=order.GrandTotal||
+                !await db.CouponUsages.AnyAsync(x=>x.OrderId==order.Id&&x.Discount==order.Discount&&x.UserId==order.UserId,ct))
+                throw Conflict("Coupon order allocation does not reconcile.");
+        }
         var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==request.Id).ToListAsync(ct);
         if(items.Count==0||items.Any(x=>x.Status!="Inspected"||x.Quantity<=0||x.RefundAmount<0))throw Conflict("Return items must be inspected.");
         foreach(var item in items)
         {
             var original=await db.OrderItems.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==item.OrderItemId&&x.OrderId==request.OrderId,ct)??throw Conflict("Invalid return item.");
-            var max=decimal.Round(original.Total*item.Quantity/original.Quantity,2,MidpointRounding.ToZero);
-            if(item.Quantity>original.Quantity||item.RefundAmount>max)throw Conflict("Return exceeds original line value.");
+            if(original.Quantity<=0||item.Quantity>original.Quantity)throw Conflict("Invalid return quantity.");
+            var max=order.CouponCode is null?decimal.Round(original.Total*item.Quantity/original.Quantity,2,MidpointRounding.ToZero):CheckoutDiscountRules.MaximumSlice(original.Total,original.Quantity,item.Quantity);
+            var inspectedValue=await db.ReturnItems.AsNoTracking().Where(x=>x.OrderItemId==original.Id&&x.Status=="Inspected").SumAsync(x=>x.RefundAmount,ct);
+            if(inspectedValue>original.Total||item.RefundAmount>max)throw Conflict("Return exceeds original line value.");
             var prior=await (from ri in db.ReturnItems join rr in db.ReturnRequests on ri.ReturnRequestId equals rr.Id
                               where ri.OrderItemId==original.Id&&rr.Id!=request.Id&&rr.Status!="Rejected"&&rr.Status!="Cancelled"&&ri.Status!="Rejected"
                               select (long)ri.Quantity).SumAsync(ct);
