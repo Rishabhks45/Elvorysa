@@ -59,6 +59,12 @@ public static class GstInvoiceRules
             throw new GatewayConfigurationException("Invalid or exhausted invoice series.",409);
         return $"{prefix}/{FinancialYear(day)}/{serial:D5}";
     }
+    public static decimal InclusiveShippingTax(decimal gross,decimal rate)
+    {
+        if(gross<0||decimal.Round(gross,2)!=gross||rate<=0||rate>100)
+            throw new GatewayConfigurationException("Invalid inclusive shipping tax.",409);
+        return CheckoutDiscountRules.Round(gross*rate/(100m+rate));
+    }
     public static bool Hsn(string? value)=>value is {Length:8}&&value.All(char.IsAsciiDigit);
     // Ordinary states and Delhi/Puducherry/Jammu and Kashmir only for intrastate SGST.
     // Other union territories may require UTGST, which is outside this first version.
