@@ -21,9 +21,16 @@ else{
 <p class="muted">GSTIN is checked for format, checksum and state match, not government registration status. Legal name and address remain private in this configuration API.</p></section>
 <section class="panel-box form-grid"><h2>Customer support</h2><div class="store-settings-grid"><label>Public support email<input type="email" maxlength="254" @bind="Input.SupportEmail"/></label><label>Public support phone<input type="tel" maxlength="20" @bind="Input.SupportPhone"/></label></div><p class="muted">These contact details appear in the storefront footer. Only publish business contact information.</p></section>
 <section class="panel-box form-grid"><h2>Invoice configuration</h2><label>Invoice prefix *<input required maxlength="5" pattern="[A-Z0-9]{1,5}" @bind="Input.InvoicePrefix"/></label><p class="muted">Reserved configuration for the future financial-year invoice sequence. No statutory invoice is issued by saving this form.</p><a href="/admin/invoices" class="text-link">Open invoice register →</a></section>
+<section class="panel-box form-grid"><h2>Published store policies</h2><p class="muted">Paste the business-approved plain-text policies. Editing a document clears approval. Only approved policies are published to customers.</p>
+<label>Privacy policy<textarea rows="8" maxlength="32000" @bind="Input.PrivacyPolicy" @bind:after="Unapprove"/></label>
+<label>Terms and conditions<textarea rows="8" maxlength="32000" @bind="Input.TermsPolicy" @bind:after="Unapprove"/></label>
+<label>Return and refund policy<textarea rows="8" maxlength="32000" @bind="Input.ReturnPolicy" @bind:after="Unapprove"/></label>
+<label class="catalog-checkbox"><input type="checkbox" @bind="Input.PoliciesApproved"/> Confirm all three policies have been approved by the business and may be published.</label>
+</section>
 <div class="action-row"><button class="black-btn" type="submit" disabled="@Busy">@(Busy?"Saving…":"Save settings")</button><button class="outline-btn" type="button" disabled="@Busy" @onclick="Load">Reload saved settings</button></div>
 </form>}
 @code{
+private void Unapprove()=>Input.PoliciesApproved=false;
 private const string Endpoint="admin/store-settings/business";
 private BusinessSettingsInput Input=new();private bool Ready,Busy;private string Error="",Message="";
 protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();await InvokeAsync(StateHasChanged);}}
