@@ -23,7 +23,7 @@
 <div class="drawer-body form-grid cms-editor-body">
 <p class="notice">Preview only — not a GST tax invoice.</p>
 @if(PreviewError!=""){<p class="catalog-error">@PreviewError</p>}
-@if(PreviewData is {} p){<strong>@p.OrderNumber</strong><p>Captured @Date(p.PaidAt)</p>
+@if(PreviewData is {} p){<strong>@p.OrderNumber</strong><p>Settled @Date(p.PaidAt)</p>
 @foreach(var line in p.Items){<div class="panel-box"><strong>@line.Name</strong><p>@line.Sku · @line.Quantity × @Money(line.UnitPrice)</p><p>Tax @line.TaxRate% · @Money(line.TaxAmount)</p><p>Discount @Money(line.Discount)</p><strong>@Money(line.Total)</strong></div>}
 <p>Subtotal: @Money(p.Subtotal)</p><p>Tax: @Money(p.Tax)</p><p>Delivery: @Money(p.Shipping)</p><p>Discount: @Money(p.Discount)</p><h3>Total: @Money(p.Total)</h3>
 @if(LoadedMode==PaymentGatewayMode.Live){<GstInvoiceActions @key="p.OrderId" OrderId="@p.OrderId" Admin="true" AllowIssue="@(Kind=="sales")"/>}}
@@ -31,9 +31,9 @@
 @code{
 [Parameter]public string Kind{get;set;}="sales";
 private string Heading=>Kind switch{"products"=>"Product reports","customers"=>"Customer reports","invoices"=>"GST invoices",_=>"Sales reports"};
-private string Description=>Kind switch{"products"=>"Gross captured-order product lines, grouped by historical SKU and product name. Before refunds.","customers"=>"Gross captured payments grouped by purchasing customer. Before refunds.","invoices"=>"Browse existing invoice records by invoice date.",_=>"Captured orders by payment date, with lifetime successful refunds."};
+private string Description=>Kind switch{"products"=>"Gross captured-order product lines, grouped by historical SKU and product name. Before refunds.","customers"=>"Gross captured payments grouped by purchasing customer. Before refunds.","invoices"=>"Browse existing invoice records by invoice date.",_=>"Settled orders by payment date. Online receipts and credit-funded sales are shown separately."};
 private string SearchHint=>Kind switch{"products"=>"SKU, product or brand","customers"=>"Customer name","invoices"=>"Invoice or order number",_=>"Order number"};
-private string[] Headers=>Kind switch{"products"=>["SKU","Product","Brand","Units","Gross line total","Tax"],"customers"=>["Customer","Paid orders","Gross captured","Last paid"],"invoices"=>["Invoice number","Order number","Invoice date","Total"],_=>["Order number","Paid at","Subtotal","Tax","Delivery","Discount","Captured","Lifetime refunds","Status"]};
+private string[] Headers=>Kind switch{"products"=>["SKU","Product","Brand","Units","Gross line total","Tax"],"customers"=>["Customer","Paid orders","Gross captured","Last paid"],"invoices"=>["Invoice number","Order number","Invoice date","Total"],_=>["Order number","Paid at","Subtotal","Tax","Delivery","Discount","Online captured","Credits applied","Gateway refunds","Internal-only refunds","Method","Status"]};
 private sealed record Row(Guid Id,string[] Cells);
 private List<Row> Rows=[];
 private static DateOnly Today()=>DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).DateTime);
@@ -59,7 +59,7 @@ private async Task Load(int page)
             case "products":Apply(await Api.Get<PageResult<FinanceProduct>>(url),x=>new(Guid.Empty,[x.Sku,x.ProductName,x.BrandName,x.Units.ToString(),Money(x.GrossLineTotal),Money(x.Tax)]));break;
             case "customers":Apply(await Api.Get<PageResult<FinanceCustomer>>(url),x=>new(x.UserId??Guid.Empty,[x.Name,x.PaidOrders.ToString(),Money(x.Captured),Date(x.LastPaidAt)]));break;
             case "invoices":Apply(await Api.Get<PageResult<FinanceInvoice>>(url),x=>new(x.OrderId,[x.InvoiceNumber,x.OrderNumber,Date(x.InvoiceDate),Money(x.Total)]));break;
-            default:Apply(await Api.Get<PageResult<FinanceSale>>(url),x=>new(x.OrderId,[x.OrderNumber,Date(x.PaidAt),Money(x.Subtotal),Money(x.Tax),Money(x.Shipping),Money(x.Discount),Money(x.Captured),Money(x.LifetimeRefunded),x.PaymentStatus]));break;
+            default:Apply(await Api.Get<PageResult<FinanceSale>>(url),x=>new(x.OrderId,[x.OrderNumber,Date(x.PaidAt),Money(x.Subtotal),Money(x.Tax),Money(x.Shipping),Money(x.Discount),Money(x.Captured),Money(x.StoreCreditsApplied),Money(x.LifetimeRefunded),Money(x.InternalRefunded),x.PaymentMethod,x.PaymentStatus]));break;
         }
     }
     catch(UiApiException e){Error=e.Message;}
