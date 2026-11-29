@@ -1,7 +1,7 @@
 name: ELVORYSA commerce CI
 on:
   push:
-    branches: ['feature/elvorysa-*', master, main]
+    branches: ['feature/elvorysa-*', developer, master, main]
   pull_request:
   workflow_dispatch:
 concurrency:
