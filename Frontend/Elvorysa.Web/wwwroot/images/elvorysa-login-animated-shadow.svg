@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 720" role="img" aria-labelledby="title desc">
+<title id="title">Elvorysa — Beauty begins with you</title><desc id="desc">Luxury cosmetics with gently floating serum, face cream, lipstick and sunscreen on a warm ivory background.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#fbf3e9"/><stop offset=".55" stop-color="#f0e0d1"/><stop offset="1" stop-color="#d9b8a6"/></linearGradient>
+ <radialGradient id="halo"><stop stop-color="#fffaf0"/><stop offset="1" stop-color="#fffaf0" stop-opacity="0"/></radialGradient>
+ <linearGradient id="wine" x2="1" y2=".15"><stop stop-color="#47131f"/><stop offset=".2" stop-color="#a34a59"/><stop offset=".45" stop-color="#702333"/><stop offset=".8" stop-color="#481421"/><stop offset="1" stop-color="#8f3949"/></linearGradient>
+ <linearGradient id="gold" x2="1" y2="0"><stop stop-color="#8c5c30"/><stop offset=".19" stop-color="#e5c28a"/><stop offset=".35" stop-color="#fff0c4"/><stop offset=".53" stop-color="#b48547"/><stop offset=".8" stop-color="#e5c78d"/><stop offset="1" stop-color="#946633"/></linearGradient>
+ <linearGradient id="cream" x2="1" y2="0"><stop stop-color="#cbb19a"/><stop offset=".18" stop-color="#fffaf1"/><stop offset=".6" stop-color="#f5e4d3"/><stop offset="1" stop-color="#caa78c"/></linearGradient>
+ <linearGradient id="rose" x2="1" y2="1"><stop stop-color="#b96070"/><stop offset=".5" stop-color="#803243"/><stop offset="1" stop-color="#521626"/></linearGradient>
+ <linearGradient id="stone" x2=".2" y2="1"><stop stop-color="#f9eee1"/><stop offset="1" stop-color="#c9a995"/></linearGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="12"/></filter>
+ <filter id="shadow" x="-60%" y="-60%" width="220%" height="240%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#3b1020" flood-opacity=".12"/><feDropShadow dx="0" dy="22" stdDeviation="16" flood-color="#5d2430" flood-opacity=".18"/></filter>
+ <filter id="panelShadow" x="-8%" y="-8%" width="116%" height="120%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#4b2030" flood-opacity=".10"/></filter>
+ <pattern id="grain" width="72" height="72" patternUnits="userSpaceOnUse"><circle cx="14" cy="18" r=".7" fill="#936c55" opacity=".13"/><circle cx="49" cy="42" r=".6" fill="#936c55" opacity=".12"/></pattern>
+ <style>
+ .serum{animation:float 5.2s ease-in-out infinite}.jar{animation:float 5.8s ease-in-out -1.9s infinite}.tube{animation:float 6s ease-in-out -3s infinite}.lip{animation:float 4.9s ease-in-out -2.5s infinite}.spark{animation:twinkle 3.7s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.s2{animation-delay:-1.3s}.s3{animation-delay:-2.5s}.glow{animation:glow 7s ease-in-out infinite}.shadow{animation:breathe 5.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.sh2{animation-delay:-1.9s}.sh3{animation-delay:-3s}.sh4{animation-delay:-2.5s}
+ @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-13px)}}@keyframes twinkle{0%,100%{opacity:.25;transform:scale(.65)}50%{opacity:1;transform:scale(1.12)}}@keyframes glow{0%,100%{opacity:.65}50%{opacity:1}}@keyframes breathe{0%,100%{opacity:.23;transform:scaleX(1)}50%{opacity:.12;transform:scaleX(.8)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+ </style>
+ <g id="star"><path d="M0-10Q1-1 10 0Q1 1 0 10Q-1 1-10 0Q-1-1 0-10Z" fill="#b68a51"/></g>
+ <clipPath id="panel"><rect width="600" height="720" rx="18"/></clipPath>
+</defs>
+<rect x="8" y="8" width="584" height="704" rx="18" fill="#fffaf5" opacity=".01" filter="url(#panelShadow)"/>
+<g clip-path="url(#panel)">
+ <rect width="600" height="720" fill="url(#bg)"/><rect width="600" height="720" fill="url(#grain)"/>
+ <ellipse class="glow" cx="390" cy="356" rx="270" ry="290" fill="url(#halo)"/>
+ <path d="M520 -70C440 100 565 240 640 267M542 -70C462 100 587 240 662 267" fill="none" stroke="#b88b56" stroke-width="1" opacity=".28"/>
+ <g fill="#762c39"><path d="M48 78H76" stroke="#b58a54" stroke-width="1.5"/><text x="89" y="82" font-family="Arial,sans-serif" font-size="11" font-weight="600" letter-spacing="3">THE GOOD BEAUTY CLUB</text>
+ <text x="47" y="142" font-family="Georgia, 'Times New Roman',serif" font-size="49" letter-spacing="-2">Beauty begins</text><text x="47" y="199" font-family="Georgia, 'Times New Roman',serif" font-size="55" font-style="italic" letter-spacing="-2">with you.</text></g>
+ <text x="49" y="236" fill="#86665d" font-family="Arial,sans-serif" font-size="14" letter-spacing=".25">Your everyday ritual, beautifully elevated.</text>
+ <!-- architectural arch and display pedestal -->
+ <path d="M100 578V448a200 200 0 0 1 400 0v130" fill="#fff8ef" fill-opacity=".36" stroke="#b89161" stroke-opacity=".52" stroke-width="1.4"/>
+ <path d="M117 578V449a183 183 0 0 1 366 0v129" fill="none" stroke="#fffaf2" stroke-opacity=".85" stroke-width="1.5"/>
+ <ellipse cx="304" cy="631" rx="233" ry="28" fill="#724033" opacity=".14" filter="url(#blur)"/>
+ <path d="M76 572v38c0 23 101 42 226 42s226-19 226-42v-38" fill="url(#stone)"/>
+ <ellipse cx="302" cy="573" rx="226" ry="42" fill="#f7ede1" stroke="#e3ccba"/>
+ <path d="M76 610c0 23 101 42 226 42s226-19 226-42" fill="none" stroke="url(#gold)" stroke-width="4"/>
+ <path d="M102 600c63 18 124 13 178 36m79-49c32 5 50 19 109 21" fill="none" stroke="#bfa08d" stroke-width="1" opacity=".35"/>
+ <!-- contact shadows -->
+ <g fill="#522928" opacity=".72" filter="url(#blur)"><ellipse class="shadow" cx="166" cy="566" rx="52" ry="12"/><ellipse class="shadow sh2" cx="294" cy="582" rx="86" ry="14"/><ellipse class="shadow sh3" cx="426" cy="556" rx="56" ry="12"/><ellipse class="shadow sh4" cx="377" cy="590" rx="32" ry="9"/></g>
+ <!-- serum -->
+ <g transform="translate(115 333)"><g class="serum" filter="url(#shadow)">
+ <rect x="32" y="0" width="38" height="62" rx="19" fill="#48202b"/><path d="M40 14Q43 4 50 5" fill="none" stroke="#ab7079" stroke-width="3" opacity=".55"/>
+ <rect x="18" y="48" width="66" height="36" rx="5" fill="url(#gold)"/><rect x="18" y="73" width="66" height="3" fill="#78512c" opacity=".4"/>
+ <rect x="0" y="80" width="102" height="147" rx="23" fill="url(#wine)" stroke="#7f3945"/>
+ <rect x="8" y="90" width="86" height="127" rx="17" fill="none" stroke="#f4acb1" opacity=".22"/><path d="M12 104v89" stroke="#f2b4b8" stroke-width="4" stroke-linecap="round" opacity=".35"/>
+ <g text-anchor="middle" font-family="Arial,sans-serif" fill="#f5dfb8"><text x="51" y="131" font-size="11" letter-spacing="1.5">ELVORYSA</text><path d="M31 140h40" stroke="#dfb880" stroke-width=".7"/><text x="51" y="157" font-size="8" letter-spacing=".8">RADIANCE</text><text x="51" y="169" font-size="8" letter-spacing=".8">FACE SERUM</text><text x="51" y="202" font-size="8">30 ml</text></g>
+ </g></g>
+ <!-- sunscreen -->
+ <g transform="translate(373 294)"><g class="tube" filter="url(#shadow)">
+ <path d="M0 0H108L91 192Q90 203 80 204H28Q18 203 17 192Z" fill="url(#cream)" stroke="#c9ad94"/><path d="M0 0h108v10H0Z" fill="url(#gold)"/><path d="M12 19l15 167" stroke="#fff" stroke-width="5" opacity=".5" stroke-linecap="round"/>
+ <rect x="23" y="198" width="62" height="39" rx="5" fill="url(#gold)"/><path d="M25 226h58" stroke="#8c5c30" opacity=".4"/>
+ <g fill="#795334" text-anchor="middle" font-family="Arial,sans-serif"><text x="54" y="61" font-size="10" letter-spacing="1.3">ELVORYSA</text><path d="M31 70h46" stroke="#b89260"/><circle cx="54" cy="92" r="9" fill="none" stroke="#b89260"/><path d="M54 78v-5m0 38v-5m-14-14h-5m38 0h-5" stroke="#b89260"/><text x="54" y="126" font-size="9" letter-spacing="1">DAILY UV</text><text x="54" y="145" font-size="17" font-family="Georgia,serif">SPF 50</text><text x="54" y="173" font-size="8">50 ml</text></g>
+ </g></g>
+ <!-- face cream -->
+ <g transform="translate(211 441)"><g class="jar" filter="url(#shadow)">
+ <rect x="4" y="30" width="159" height="108" rx="24" fill="url(#cream)" stroke="#d0ad95"/><rect x="0" y="0" width="167" height="43" rx="10" fill="url(#gold)"/><rect x="9" y="6" width="149" height="3" rx="1.5" fill="#fff2d5" opacity=".8"/><path d="M5 35h157" stroke="#84592f" opacity=".42"/><path d="M16 55v58" stroke="#fff" stroke-width="4" opacity=".65" stroke-linecap="round"/>
+ <g text-anchor="middle" fill="#79523f" font-family="Arial,sans-serif"><text x="83" y="76" font-size="12" letter-spacing="2">ELVORYSA</text><text x="83" y="92" font-size="8" letter-spacing="1">RENEWAL FACE CREAM</text><path d="M60 101h46" stroke="#bf9a68"/><text x="83" y="119" font-size="8">50 g</text></g>
+ </g></g>
+ <!-- lipstick -->
+ <g transform="translate(359 434)"><g class="lip" filter="url(#shadow)"><path d="M8 77V35Q8 13 27 0Q39 9 39 26v51Z" fill="url(#rose)"/><path d="M9 35Q19 20 37 13" stroke="#ce8793" fill="none" opacity=".65"/><rect x="4" y="69" width="39" height="40" rx="3" fill="url(#gold)"/><rect y="103" width="47" height="49" rx="5" fill="url(#wine)"/><rect y="104" width="47" height="4" fill="url(#gold)"/><text x="23.5" y="133" text-anchor="middle" font-family="Georgia,serif" font-size="15" fill="#efcf9c">EV</text></g></g>
+ <!-- understated glints -->
+ <g transform="translate(103 310)"><use href="#star" class="spark"/></g><g transform="translate(333 320)"><use href="#star" class="spark s2"/></g><g transform="translate(500 405) scale(.7)"><use href="#star" class="spark s3"/></g><g transform="translate(242 369) scale(.55)"><use href="#star" class="spark s3"/></g>
+ <g opacity=".75" fill="none" stroke="#a97a4b"><path d="M48 676h171m162 0h171" stroke-width=".7"/></g><text x="300" y="680" font-family="Arial,sans-serif" text-anchor="middle" fill="#86584e" font-size="10" letter-spacing="3.2">E L V O R Y S A</text>
+</g></svg>
