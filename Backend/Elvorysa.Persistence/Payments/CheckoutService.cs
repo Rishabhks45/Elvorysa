@@ -76,7 +76,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         // Preserve the existing pre-discount free-delivery threshold.
         var charge=shipping.FreeShippingThreshold.HasValue&&subtotal>=shipping.FreeShippingThreshold.Value?0:shipping.Charge;
         var total=subtotal-discount+tax+charge;_=RazorpayPaymentRules.ToMinor(total);
-        return new(lines,subtotal,tax,charge,total,discount,coupon?.Code);
+        return new(lines,subtotal,tax,charge,total,discount,coupon?.Code,coupon?.Automatic??false);
     }
     private async Task<(Elvorysa.Domain.Marketing.Coupon? Coupon,decimal[]? Allocations)> ResolvePromotion(Guid actor,string? code,IReadOnlyList<CheckoutQuoteLine> lines,CancellationToken ct)
     {
