@@ -60,18 +60,15 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             if(v.SellingPrice+decimal.Round(v.SellingPrice*rate.Rate/100m,2,MidpointRounding.AwayFromZero)>v.Mrp)throw Error("Tax-inclusive price exceeds MRP for "+v.Sku+".",409);
             lines.Add(new(v.Id,v.Product.Name,v.Sku,item.Quantity,v.SellingPrice,rate.Rate,lineTax,net+lineTax));subtotal+=net;tax+=lineTax;
         }
-        var coupon=await ResolveCoupon(actor,request.CouponCode,subtotal,ct);
-        var discount=0m;
-        if(coupon is not null)
+        var promotion=await ResolvePromotion(actor,request.CouponCode,lines,ct);
+        var coupon=promotion.Coupon;
+        var discount=promotion.Allocations?.Sum()??0m;
+        if(promotion.Allocations is {} allocated)
         {
-            discount=CheckoutDiscountRules.Discount(coupon.DiscountType,coupon.DiscountValue,subtotal,coupon.MaxDiscount);
-            if(discount<=0)throw Error("Coupon does not reduce the order price.",409);
-            var allocated=CheckoutDiscountRules.Allocate(lines.Select(x=>x.UnitPrice*x.Quantity).ToArray(),discount);
             for(var i=0;i<lines.Count;i++)
             {
                 var line=lines[i];var net=line.UnitPrice*line.Quantity-allocated[i];
                 var lineTax=CheckoutDiscountRules.Round(net*line.TaxRate/100m);
-                if(net+lineTax<0.01m*line.Quantity)throw Error("Coupon would create a zero-value return unit; choose a smaller discount.",409);
                 lines[i]=line with {Discount=allocated[i],TaxAmount=lineTax,Total=net+lineTax};
             }
             tax=lines.Sum(x=>x.TaxAmount);
@@ -81,24 +78,46 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var total=subtotal-discount+tax+charge;_=RazorpayPaymentRules.ToMinor(total);
         return new(lines,subtotal,tax,charge,total,discount,coupon?.Code);
     }
-    private async Task<Elvorysa.Domain.Marketing.Coupon?> ResolveCoupon(Guid actor,string? code,decimal subtotal,CancellationToken ct)
+    private async Task<(Elvorysa.Domain.Marketing.Coupon? Coupon,decimal[]? Allocations)> ResolvePromotion(Guid actor,string? code,IReadOnlyList<CheckoutQuoteLine> lines,CancellationToken ct)
     {
-        if(string.IsNullOrWhiteSpace(code))return null;
-        if(!options.Value.CouponsEnabled)throw Error("Coupon checkout is disabled.",409);
-        code=code.Trim().ToUpperInvariant();
-        if(code.Length>100||code.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c!='_'&&c!='-'))throw Error("Invalid coupon code.");
+        var manual=!string.IsNullOrWhiteSpace(code);
+        if(!options.Value.CouponsEnabled)
+        {
+            if(manual)throw Error("Coupon checkout is disabled.",409);
+            return (null,null);
+        }
+        if(!manual&&!options.Value.AutomaticPromotionsEnabled)return (null,null);
+        code=code?.Trim().ToUpperInvariant();
+        if(manual&&(code!.Length>100||code.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c!='_'&&c!='-')))throw Error("Invalid coupon code.");
         var now=Now;
-        var coupon=await db.Coupons.AsNoTracking().SingleOrDefaultAsync(x=>x.Code==code&&x.IsActive&&(!x.StartsAt.HasValue||x.StartsAt<=now)&&(!x.ExpiresAt.HasValue||x.ExpiresAt>now),ct)
-            ??throw Error("Coupon is invalid or unavailable.",409);
-        if(subtotal<coupon.MinOrder)throw Error("Order does not meet the coupon minimum.",409);
-        if(await db.CouponProducts.AnyAsync(x=>x.CouponId==coupon.Id,ct)||await db.CouponCategories.AnyAsync(x=>x.CouponId==coupon.Id,ct))
-            throw Error("Product- or category-restricted coupons are not supported.",409);
-        // Reservations consume a use until the order is safely cancelled. Refunded orders retain usage.
-        var uses=from u in db.CouponUsages.AsNoTracking() join o in db.Orders.AsNoTracking() on u.OrderId equals o.Id
-                 where u.CouponId==coupon.Id&&o.OrderStatus!="Cancelled" select u;
-        if(coupon.UsageLimit.HasValue&&await uses.CountAsync(ct)>=coupon.UsageLimit.Value)throw Error("Coupon usage limit reached.",409);
-        if(coupon.PerUserLimit.HasValue&&await uses.CountAsync(x=>x.UserId==actor,ct)>=coupon.PerUserLimit.Value)throw Error("Your coupon usage limit is reached.",409);
-        return coupon;
+        var query=db.Coupons.AsNoTracking().Where(x=>x.IsActive&&(!x.StartsAt.HasValue||x.StartsAt<=now)&&(!x.ExpiresAt.HasValue||x.ExpiresAt>now));
+        query=manual?query.Where(x=>!x.Automatic&&x.Code==code):query.Where(x=>x.Automatic);
+        var candidates=await query.OrderBy(x=>x.Code).Take(101).ToListAsync(ct);
+        if(candidates.Count>100)throw Error("Too many active promotions; contact support.",409);
+        var variantIds=lines.Select(x=>x.VariantId).ToArray();
+        var variants=await db.ProductVariants.AsNoTracking().Where(x=>variantIds.Contains(x.Id)).Select(x=>new{x.Id,x.ProductId}).ToDictionaryAsync(x=>x.Id,x=>x.ProductId,ct);
+        var productIds=variants.Values.Distinct().ToArray();
+        var memberships=await db.ProductCategories.AsNoTracking().Where(x=>productIds.Contains(x.ProductId)&&x.Category.IsActive).Select(x=>new{x.ProductId,x.CategoryId}).ToListAsync(ct);
+        Elvorysa.Domain.Marketing.Coupon? best=null;decimal[]? bestAllocation=null;decimal bestBenefit=0;
+        foreach(var coupon in candidates)
+        {
+            var products=await db.CouponProducts.Where(x=>x.CouponId==coupon.Id).Select(x=>x.ProductId).ToArrayAsync(ct);
+            var categories=await db.CouponCategories.Where(x=>x.CouponId==coupon.Id).Select(x=>x.CategoryId).ToArrayAsync(ct);
+            // Product and category selections form a union. No selection means store-wide.
+            var eligible=lines.Select(x=>products.Length==0&&categories.Length==0||products.Contains(variants[x.VariantId])||
+                memberships.Any(m=>m.ProductId==variants[x.VariantId]&&categories.Contains(m.CategoryId))).ToArray();
+            var allocation=PromotionRules.Calculate(lines,eligible,coupon.DiscountType,coupon.DiscountValue,coupon.MinOrder,coupon.MaxDiscount,coupon.MinQuantity,coupon.BuyQuantity,coupon.GetQuantity);
+            if(allocation is null)continue;
+            var uses=from u in db.CouponUsages.AsNoTracking() join o in db.Orders.AsNoTracking() on u.OrderId equals o.Id
+                     where u.CouponId==coupon.Id&&o.OrderStatus!="Cancelled" select u;
+            if(coupon.UsageLimit.HasValue&&await uses.CountAsync(ct)>=coupon.UsageLimit.Value)continue;
+            if(coupon.PerUserLimit.HasValue&&await uses.CountAsync(x=>x.UserId==actor,ct)>=coupon.PerUserLimit.Value)continue;
+            // Rank by tax-inclusive saving, not just pre-tax discount.
+            var benefit=lines.Select((l,i)=>allocation[i]+l.TaxAmount-CheckoutDiscountRules.Round((l.UnitPrice*l.Quantity-allocation[i])*l.TaxRate/100m)).Sum();
+            if(benefit>bestBenefit){best=coupon;bestAllocation=allocation;bestBenefit=benefit;}
+        }
+        if(manual&&best is null)throw Error("Coupon is invalid, exhausted or not eligible for these items.",409);
+        return (best,bestAllocation);
     }
     public async Task<CheckoutQuote> Quote(Guid actor,CheckoutQuoteRequest request,CancellationToken ct){await Enabled(ct);return await Calculate(actor,request,ct);}
     private async Task<CheckoutOrderDto> Dto(Order order,CancellationToken ct)
