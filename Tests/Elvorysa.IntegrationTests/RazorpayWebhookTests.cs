@@ -1,7 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Elvorysa.Application.Payments;
+using Elvorysa.Contracts;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Elvorysa.IntegrationTests;
@@ -9,6 +14,50 @@ public sealed class RazorpayWebhookTests(AuthTestFactory factory) : IClassFixtur
 {
     private const string Secret = "test-only-webhook-secret";
     private static string Sign(byte[] bytes) => Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Secret), bytes));
+
+    [Fact]
+    public async Task ReceiveForwardsExactSignedBytesAndReturnsRawReceipt()
+    {
+        var inbox = new RecordingInbox();
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IRazorpayWebhookInbox>();
+            services.AddSingleton<IRazorpayWebhookInbox>(inbox);
+        }));
+        using var client = app.CreateClient();
+        var payload = Encoding.UTF8.GetBytes("{ \"entity\" : \"event\" }\n");
+        var signature = Sign(payload);
+        using var message = new HttpRequestMessage(HttpMethod.Post, "/api/v1/webhooks/razorpay/test");
+        message.Content = new ByteArrayContent(payload);
+        message.Headers.Add("X-Razorpay-Signature", signature);
+        message.Headers.Add("x-razorpay-event-id", "evt_test");
+
+        using var response = await client.SendAsync(message);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new WebhookReceipt(true), await response.Content.ReadFromJsonAsync<WebhookReceipt>());
+        Assert.Equal(PaymentGatewayMode.Test, inbox.Mode);
+        Assert.Equal("evt_test", inbox.EventId);
+        Assert.Equal(signature, inbox.Signature);
+        Assert.Equal(payload, inbox.Body);
+    }
+
+    private sealed class RecordingInbox : IRazorpayWebhookInbox
+    {
+        public PaymentGatewayMode? Mode { get; private set; }
+        public string? EventId { get; private set; }
+        public string? Signature { get; private set; }
+        public byte[]? Body { get; private set; }
+
+        public Task<WebhookReceipt> ReceiveAsync(PaymentGatewayMode mode, string eventId, string signature, byte[] rawBody, CancellationToken ct)
+        {
+            (Mode, EventId, Signature, Body) = (mode, eventId, signature, rawBody);
+            return Task.FromResult(new WebhookReceipt(true));
+        }
+
+        public Task<PageResult<RazorpayWebhookEventDto>> ListAsync(WebhookEventSearch search, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
 
     [Fact]
     public void SignatureUsesExactRawBodyAndSecret()

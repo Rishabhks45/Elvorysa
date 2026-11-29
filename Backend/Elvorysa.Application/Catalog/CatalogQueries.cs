@@ -9,6 +9,9 @@ public interface ICatalogReader
     Task<CatalogFilterMetadata> FiltersAsync(Guid? categoryId,CancellationToken ct);
     Task<PageResult<ProductDto>> ProductsAsync(ProductSearch search,CancellationToken ct);
 }
+public sealed record ListPublicCategoriesQuery() : IRequest<IReadOnlyList<CategoryDto>>;
+public sealed record ListPublicBrandsQuery() : IRequest<IReadOnlyList<BrandDto>>;
+public sealed record PublicCatalogFiltersQuery(Guid? CategoryId) : IRequest<CatalogFilterMetadata>;
 public sealed record ListProductsQuery(ProductSearch Search):IRequest<PageResult<ProductDto>>;
 public sealed class ProductSearchValidator:AbstractValidator<ProductSearch>
 {
@@ -24,6 +27,24 @@ public sealed class ProductSearchValidator:AbstractValidator<ProductSearch>
         RuleFor(x=>x).Must(x=>!x.MinPrice.HasValue || !x.MaxPrice.HasValue || x.MinPrice.Value<=x.MaxPrice.Value).WithMessage("Minimum price cannot exceed maximum price.");
     }
 }
+public sealed class ListPublicCategoriesHandler(ICatalogReader reader) : IRequestHandler<ListPublicCategoriesQuery, IReadOnlyList<CategoryDto>>
+{
+    public Task<IReadOnlyList<CategoryDto>> Handle(ListPublicCategoriesQuery request, CancellationToken ct) =>
+        reader.CategoriesAsync(ct);
+}
+
+public sealed class ListPublicBrandsHandler(ICatalogReader reader) : IRequestHandler<ListPublicBrandsQuery, IReadOnlyList<BrandDto>>
+{
+    public Task<IReadOnlyList<BrandDto>> Handle(ListPublicBrandsQuery request, CancellationToken ct) =>
+        reader.BrandsAsync(ct);
+}
+
+public sealed class PublicCatalogFiltersHandler(ICatalogReader reader) : IRequestHandler<PublicCatalogFiltersQuery, CatalogFilterMetadata>
+{
+    public Task<CatalogFilterMetadata> Handle(PublicCatalogFiltersQuery request, CancellationToken ct) =>
+        reader.FiltersAsync(request.CategoryId, ct);
+}
+
 public sealed class ListProductsHandler(ICatalogReader reader):IRequestHandler<ListProductsQuery,PageResult<ProductDto>>
 {
     public Task<PageResult<ProductDto>> Handle(ListProductsQuery request,CancellationToken ct)=>reader.ProductsAsync(request.Search,ct);

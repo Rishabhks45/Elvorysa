@@ -81,6 +81,15 @@ public interface IRazorpayWebhookInbox
     Task<PageResult<RazorpayWebhookEventDto>> ListAsync(WebhookEventSearch search, CancellationToken ct);
 }
 public sealed record RazorpayWebhookEventsQuery(WebhookEventSearch Search) : IRequest<PageResult<RazorpayWebhookEventDto>>;
+public sealed record ReceiveRazorpayWebhookCommand(PaymentGatewayMode Mode, string EventId, string Signature, byte[] RawBody)
+    : IRequest<WebhookReceipt>;
+
+public sealed class ReceiveRazorpayWebhookHandler(IRazorpayWebhookInbox inbox) : IRequestHandler<ReceiveRazorpayWebhookCommand, WebhookReceipt>
+{
+    public Task<WebhookReceipt> Handle(ReceiveRazorpayWebhookCommand request, CancellationToken ct) =>
+        inbox.ReceiveAsync(request.Mode, request.EventId, request.Signature, request.RawBody, ct);
+}
+
 public sealed class RazorpayWebhookEventsHandler(IRazorpayWebhookInbox inbox) : IRequestHandler<RazorpayWebhookEventsQuery, PageResult<RazorpayWebhookEventDto>>
 {
     public Task<PageResult<RazorpayWebhookEventDto>> Handle(RazorpayWebhookEventsQuery request, CancellationToken ct) => inbox.ListAsync(request.Search, ct);

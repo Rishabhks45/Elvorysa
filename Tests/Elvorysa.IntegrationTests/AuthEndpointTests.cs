@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Elvorysa.Application.Auth;
 using Elvorysa.Contracts;
 using Elvorysa.Domain.Identity;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Role = Elvorysa.Domain.Identity.UserRole;
@@ -106,5 +107,40 @@ public sealed class AuthEndpointTests(AuthTestFactory factory) : IClassFixture<A
         Assert.NotEqual(password, user.PasswordHash);
         Assert.True(hasher.Verify(user, password, out _));
         Assert.False(hasher.Verify(user, "another-test-password", out _));
+    }
+
+    [Fact]
+    public async Task ProductionRequiresHttpsOrValidTrustedBffSecret()
+    {
+        var secret = "test-trusted-bff-secret-at-least-32-chars-2026";
+        using var prodFactory = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.UseSetting("TrustedBff:AllowHttp", "true");
+            b.UseSetting("TrustedBff:Secret", secret);
+            b.UseSetting("PaymentSecrets:EncryptionKey", Convert.ToBase64String(new byte[32]));
+        });
+        using var client = prodFactory.CreateClient();
+
+        using var noHeader = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest("test@example.invalid", "AnyPassword123!"));
+        Assert.Equal(HttpStatusCode.BadRequest, noHeader.StatusCode);
+
+        using var badSecretReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
+        {
+            Content = JsonContent.Create(new LoginRequest("test@example.invalid", "AnyPassword123!"))
+        };
+        badSecretReq.Headers.Add("X-Elvorysa-Forwarded-Proto", "https");
+        badSecretReq.Headers.Add("X-Elvorysa-Bff-Secret", "wrong-secret-0000000000000000000000000");
+        using var badSecretResp = await client.SendAsync(badSecretReq);
+        Assert.Equal(HttpStatusCode.BadRequest, badSecretResp.StatusCode);
+
+        using var trustedReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
+        {
+            Content = JsonContent.Create(new LoginRequest("test@example.invalid", "AnyPassword123!"))
+        };
+        trustedReq.Headers.Add("X-Elvorysa-Forwarded-Proto", "https");
+        trustedReq.Headers.Add("X-Elvorysa-Bff-Secret", secret);
+        using var trustedResp = await client.SendAsync(trustedReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, trustedResp.StatusCode);
     }
 }

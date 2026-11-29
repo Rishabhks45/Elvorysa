@@ -15,9 +15,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 var bootstrap = args.Contains("--bootstrap-admin", StringComparer.Ordinal);
-var seedDemo = args.Contains("--seed-demo-catalog", StringComparer.Ordinal);
-if(bootstrap&&seedDemo)throw new InvalidOperationException("Choose one CLI operation.");
-var builder=WebApplication.CreateBuilder(args.Where(x => x != "--bootstrap-admin" && x != "--seed-demo-catalog").ToArray());
+var builder=WebApplication.CreateBuilder(args.Where(x => x != "--bootstrap-admin").ToArray());
 builder.Host.UseSerilog((context,services,log)=>log.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -33,7 +31,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
 builder.Services.AddScoped<ICatalogReader,CatalogReader>();
 builder.Services.AddScoped<Elvorysa.Application.Auth.ICustomerAccount,Elvorysa.Persistence.Auth.CustomerAccountService>();
-builder.Services.AddSingleton<Elvorysa.Api.Account.AvatarStore>();
+builder.Services.AddSingleton<Elvorysa.Application.Auth.ICustomerAvatarStore, Elvorysa.Api.Account.AvatarStore>();
 builder.Services.AddScoped<ICatalogManagement,CatalogManagementService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddSingleton<IGatewaySecretProtector,GatewaySecretProtector>();
@@ -52,6 +50,7 @@ builder.Services.AddScoped<ICheckoutService,CheckoutService>();
 builder.Services.AddScoped<IStoreConfiguration,StoreConfiguration>();
 builder.Services.AddScoped<IShoppingService,ShoppingService>();
 builder.Services.AddScoped<IFulfillmentService,FulfillmentService>();
+builder.Services.AddScoped<IPaymentMaintenanceReader, PaymentMaintenanceReader>();
 builder.Services.AddHostedService<Elvorysa.Api.Payments.UnpaidOrderExpiryWorker>();
 builder.Services.AddScoped<IInventoryManagement>(sp => sp.GetRequiredService<InventoryService>());
 builder.Services.AddScoped<IOrderStockService>(sp => sp.GetRequiredService<InventoryService>());
@@ -70,39 +69,25 @@ if (bootstrap)
     await AdminBootstrap.RunAsync(app.Services, app.Configuration);
     return;
 }
-if(seedDemo)
-{
-    await Elvorysa.Api.Catalog.DemoCatalogSeeder.RunAsync(app.Services,app.Environment,app.Configuration);
-    return;
-}
 app.UseExceptionHandler();
-var demoImageRoot=Path.Combine(app.Environment.WebRootPath??Path.Combine(app.Environment.ContentRootPath,"wwwroot"),"uploads","catalog-demo");
-// Existing demo catalog records keep their original URLs. Only known bundled
-// image names can resolve to a newer photographic WebP; no database rewrite.
-var photoDemoNames = new HashSet<string>(StringComparer.Ordinal)
+void UseSafeImageStaticFiles(string root, string requestPath, string? cacheControl = null)
 {
-    "serum", "lipstick", "cream", "oil", "perfume", "wash", "sunscreen",
-    "blush", "clarify", "cleanser", "baby", "sponge"
-};
-app.Use(async (context, next) =>
-{
-    var original = context.Request.Path;
-    if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
-        && original.StartsWithSegments("/uploads/catalog-demo", out var rest))
+    if (!Directory.Exists(root)) return;
+    app.UseStaticFiles(new StaticFileOptions
     {
-        var path = rest.Value ?? "";
-        if (path.StartsWith('/') && path.EndsWith(".svg", StringComparison.Ordinal))
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(root),
+        ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider { Mappings = { [".webp"] = "image/webp" } },
+        RequestPath = requestPath,
+        OnPrepareResponse = ctx =>
         {
-            var name = path[1..^4];
-            if (photoDemoNames.Contains(name) && File.Exists(Path.Combine(demoImageRoot, name + ".webp")))
-                context.Request.Path = "/uploads/catalog-demo/" + name + ".webp";
+            ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+            if (!string.IsNullOrEmpty(cacheControl)) ctx.Context.Response.Headers["Cache-Control"] = cacheControl;
         }
-    }
-    try { await next(context); }
-    finally { context.Request.Path = original; }
-});
-if(Directory.Exists(demoImageRoot))
-    app.UseStaticFiles(new StaticFileOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(demoImageRoot), ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider { Mappings = { [".webp"] = "image/webp" } }, RequestPath="/uploads/catalog-demo", OnPrepareResponse=ctx=> {ctx.Context.Response.Headers["X-Content-Type-Options"]="nosniff";ctx.Context.Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";} });
+    });
+}
+var productImageRoot = Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "uploads", "products");
+UseSafeImageStaticFiles(productImageRoot, "/uploads/products", "public,max-age=86400");
 app.UseStatusCodePages(async context =>
 {
     var response = context.HttpContext.Response;
@@ -118,6 +103,21 @@ app.UseStatusCodePages(async context =>
 app.UseSerilogRequestLogging();
 app.UseRouting();
 app.UseCors("Web");
+static bool IsTrustedBffHttpsProxy(HttpRequest request, IConfiguration config)
+{
+    if (!string.Equals(config["TrustedBff:AllowHttp"], "true", StringComparison.OrdinalIgnoreCase))
+        return false;
+    var secret = config["TrustedBff:Secret"];
+    if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
+        return false;
+    if (!string.Equals(request.Headers["X-Elvorysa-Forwarded-Proto"].ToString(), "https", StringComparison.OrdinalIgnoreCase))
+        return false;
+    var supplied = request.Headers["X-Elvorysa-Bff-Secret"].ToString();
+    var expectedBytes = System.Text.Encoding.UTF8.GetBytes(secret);
+    var suppliedBytes = System.Text.Encoding.UTF8.GetBytes(supplied);
+    return expectedBytes.Length == suppliedBytes.Length &&
+        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes);
+}
 app.Use(async (context, next) =>
 {
     var isAuth = context.Request.Path.StartsWithSegments("/api/v1/auth") ||
@@ -125,7 +125,7 @@ app.Use(async (context, next) =>
     if (isAuth || context.Request.Headers.ContainsKey("Authorization"))
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!app.Environment.IsDevelopment() && !context.Request.IsHttps)
+        if (!app.Environment.IsDevelopment() && !context.Request.IsHttps && !IsTrustedBffHttpsProxy(context.Request, app.Configuration))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             await context.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("HTTPS is required."));

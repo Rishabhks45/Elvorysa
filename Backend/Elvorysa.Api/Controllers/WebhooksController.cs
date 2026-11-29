@@ -7,7 +7,7 @@ namespace Elvorysa.Api.Controllers;
 
 [Route("api/v1/webhooks/razorpay")]
 [AllowAnonymous]
-public sealed class WebhooksController(IRazorpayWebhookInbox inbox, IWebHostEnvironment environment) : ControllerBase
+public sealed class WebhooksController(ISender sender, IWebHostEnvironment environment) : ControllerBase
 {
     private const int MaxBody = 262144;
 
@@ -39,6 +39,7 @@ public sealed class WebhooksController(IRazorpayWebhookInbox inbox, IWebHostEnvi
             if (body.Length + read > MaxBody) return StatusCode(413);
             await body.WriteAsync(buffer.AsMemory(0, read), ct);
         }
-        return Ok(await inbox.ReceiveAsync(parsed, events[0]!, signature, body.ToArray(), ct));
+        var command = new ReceiveRazorpayWebhookCommand(parsed, events[0]!, signature, body.ToArray());
+        return Ok(await sender.Send(command, ct));
     }
 }

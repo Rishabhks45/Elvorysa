@@ -76,7 +76,13 @@ public sealed class UiApiController(
     }
 
     private string? CurrentSessionId() => Request.Cookies[SessionCookie];
-    private HttpClient BackendClient() => factory.CreateClient("BackendBff");
+    private HttpClient BackendClient()
+    {
+        var client = factory.CreateClient("BackendBff");
+        if (Request.IsHttps)
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Elvorysa-Forwarded-Proto", "https");
+        return client;
+    }
 
     private async Task<IActionResult> CopyResponseAsync(HttpResponseMessage response, CancellationToken ct)
     {

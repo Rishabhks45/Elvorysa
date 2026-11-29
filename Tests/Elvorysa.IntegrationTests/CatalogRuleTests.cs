@@ -33,7 +33,17 @@ public sealed class CatalogRuleTests
     [InlineData("javascript:alert(1)")]
     [InlineData("http://example.com/image.png")]
     [InlineData("https://user:password@example.com/image.png")]
+    [InlineData("/uploads/catalog-demo/serum.svg")]
+    [InlineData("/uploads/products/../secret/1.webp")]
+    [InlineData("/uploads/products/serum/5.webp")]
+    [InlineData("/uploads/products/serum/1.png")]
     public void RejectsUnsafeImageUrls(string url) => Assert.Throws<CatalogException>(() => CatalogRules.ImageUrl(url));
+    [Fact]
+    public void AcceptsBundledProductImageUrls()
+    {
+        Assert.Equal("/uploads/products/vitamin-c-brightening-serum/1.webp", CatalogRules.ImageUrl("/uploads/products/vitamin-c-brightening-serum/1.webp"));
+        Assert.Equal("https://cdn.example.com/product.webp", CatalogRules.ImageUrl("https://cdn.example.com/product.webp"));
+    }
     [Fact] public void NormalizesSkuAndSlug()
     {
         Assert.Equal("ABC-1", CatalogRules.Sku(" abc-1 "));

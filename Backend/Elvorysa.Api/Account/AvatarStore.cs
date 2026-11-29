@@ -1,9 +1,10 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Elvorysa.Application.Auth;
 using Elvorysa.Application.Catalog;
 namespace Elvorysa.Api.Account;
 
-public sealed class AvatarStore(IWebHostEnvironment env)
+public sealed class AvatarStore(IWebHostEnvironment env) : ICustomerAvatarStore
 {
     private string PathFor(Guid actor)=>Path.Combine(env.ContentRootPath,"App_Data","uploads","profiles",actor.ToString("N")+".png");
     public bool Exists(Guid actor)=>File.Exists(PathFor(actor));

@@ -51,6 +51,7 @@ public interface IRazorpayPayments
     Task<RazorpayCheckoutSession> CreateAsync(Guid orderId, Guid actor, CancellationToken ct);
     Task<RazorpayPaymentStatus> VerifyAsync(Guid orderId, Guid actor, VerifyRazorpayPaymentRequest input, CancellationToken ct);
     Task<RazorpayPaymentStatus> ReconcileAsync(Guid paymentId, string gatewayPaymentId, CancellationToken ct);
+    Task ReconcilePaymentEvent(Guid eventId, CancellationToken ct);
     Task<PageResult<RazorpayPaymentSummary>> ListAsync(RazorpayPaymentSearch search, CancellationToken ct);
     Task<RazorpayPaymentStatus> StatusAsync(Guid orderId, Guid actor, CancellationToken ct);
     Task<RazorpayCheckoutSession> RecoverAsync(Guid paymentId, string gatewayOrderId, CancellationToken ct);

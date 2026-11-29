@@ -7,24 +7,27 @@ namespace Elvorysa.Api.Controllers;
 
 [Route("api/v1")]
 [AllowAnonymous]
-public sealed class CatalogController(ISender sender, ICatalogReader reader) : ApiControllerBase
+public sealed class CatalogController(ISender sender) : ApiControllerBase
 {
     [HttpGet("categories")]
     [ProducesResponseType<ApiResponse<IReadOnlyList<CategoryDto>>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<CategoryDto>>>> Categories(CancellationToken cancellationToken)
     {
-        return ApiOk(await reader.CategoriesAsync(cancellationToken));
+        return ApiOk(await sender.Send(new ListPublicCategoriesQuery(), cancellationToken));
     }
 
     [HttpGet("brands")]
     [ProducesResponseType<ApiResponse<IReadOnlyList<BrandDto>>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<BrandDto>>>> Brands(CancellationToken cancellationToken)
     {
-        return ApiOk(await reader.BrandsAsync(cancellationToken));
+        return ApiOk(await sender.Send(new ListPublicBrandsQuery(), cancellationToken));
     }
 
     [HttpGet("catalog-filters")]
-    public async Task<ActionResult<ApiResponse<CatalogFilterMetadata>>> Filters([FromQuery] Guid? categoryId,CancellationToken cancellationToken)=>ApiOk(await reader.FiltersAsync(categoryId,cancellationToken));
+    public async Task<ActionResult<ApiResponse<CatalogFilterMetadata>>> Filters([FromQuery] Guid? categoryId, CancellationToken cancellationToken)
+    {
+        return ApiOk(await sender.Send(new PublicCatalogFiltersQuery(categoryId), cancellationToken));
+    }
 
     [HttpGet("products")]
     [ProducesResponseType<ApiResponse<PageResult<ProductDto>>>(StatusCodes.Status200OK)]

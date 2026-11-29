@@ -9,8 +9,13 @@ builder.Services.AddControllers();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents().AddInteractiveWebAssemblyComponents();
 builder.Services.AddSingleton<WebSessions>();
 builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient("BackendBff", client => client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5081/"))
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+var bffSecret = builder.Configuration["Api:BffSecret"];
+builder.Services.AddHttpClient("BackendBff", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5081/");
+    if (!string.IsNullOrWhiteSpace(bffSecret))
+        client.DefaultRequestHeaders.Add("X-Elvorysa-Bff-Secret", bffSecret);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<UiApi>();
 builder.Services.AddScoped<UiSession>();
 builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configuration["Api:BaseUrl"]??"http://localhost:5081/")});

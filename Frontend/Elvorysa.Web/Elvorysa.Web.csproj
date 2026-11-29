@@ -8,6 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../Elvorysa.Web.Client/Elvorysa.Web.Client.csproj" />
     <ProjectReference Include="../../Shared/Elvorysa.ApiClient/Elvorysa.ApiClient.csproj" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.14" />
   </ItemGroup>
 </Project>
