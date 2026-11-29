@@ -77,5 +77,7 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         ElvorysaModel.Configure(b);
         PaymentGatewayModel.Configure(b);
         WebhookModel.Configure(b);
+        b.Entity<Elvorysa.Domain.Orders.Order>().Property(x=>x.GstSellerSnapshot).HasColumnName("gst_seller_snapshot").HasColumnType("jsonb");
+        b.Entity<Elvorysa.Domain.Orders.OrderItem>().Property(x=>x.HsnSnapshot).HasColumnName("hsn_snapshot").HasColumnType("character varying(20)").HasMaxLength(20);
     }
 }
