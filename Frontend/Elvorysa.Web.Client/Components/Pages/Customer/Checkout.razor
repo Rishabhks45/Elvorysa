@@ -18,8 +18,9 @@ else if(Order is {} order){
 @if(order.PaymentStatus=="Paid"){<p>Payment verified.</p><a class="black-btn" href="/account/orders">My orders</a>}
 else if(order.OrderStatus=="Confirmed"&&order.PaymentStatus is ("Pending" or "Authorized")){
 <div class="payment-method-box"><Icon Name="card" Size="24"/><div><strong>Razorpay</strong><p class="muted">Pay using available UPI, card or banking methods.</p></div></div>
-@if(order.PaymentStatus=="Pending"&&Availability?.Enabled==true){<button class="black-btn checkout-action" disabled="@Busy" @onclick="Pay">Pay ₹@order.Total.ToString("N2") with Razorpay</button>}
-<p class="muted">If money has already been debited, refresh payment status before attempting again.</p><button class="outline-btn" disabled="@Busy" @onclick="Refresh">Refresh order status</button>@if(order.PaymentStatus=="Pending"){<button type="button" class="outline-btn" disabled="@Busy" @onclick="Cancel">Cancel unstarted order</button>}}
+@if(order.CancellationRequestedAt.HasValue){<p class="notice">Cancellation requested. Reserved balances are held pending provider reconciliation. Contact support for resolution.</p><button class="outline-btn" disabled="@Busy" @onclick="Withdraw">Withdraw cancellation request</button>}
+@if(order.PaymentStatus=="Pending"&&!order.CancellationRequestedAt.HasValue&&Availability?.Enabled==true){<button class="black-btn checkout-action" disabled="@Busy" @onclick="Pay">Pay ₹@order.Total.ToString("N2") with Razorpay</button>}
+<p class="muted">If money has already been debited, refresh payment status before attempting again.</p><button class="outline-btn" disabled="@Busy" @onclick="Refresh">Refresh order status</button>@if(order.PaymentStatus is ("Pending" or "Authorized" or "Paid")&&order.OrderStatus=="Confirmed"&&!order.CancellationRequestedAt.HasValue){<button type="button" class="outline-btn" disabled="@Busy" @onclick="Cancel">Request cancellation</button>}}
 else{<a href="/account/orders" class="outline-btn">My orders</a>}
 </section><aside class="panel-box checkout-summary"><h2>Order summary</h2>
 @if(order.Bundle is {} orderedBundle){<h3>@orderedBundle.Name × @orderedBundle.Quantity</h3>}
@@ -91,15 +92,22 @@ Order=await Api.Save<CheckoutOrderDto>("POST","checkout/orders",new PlaceCheckou
 GiftCode="";
 Nav.NavigateTo("/checkout?orderId="+Order.OrderId,replace:true);Message=Order.PaymentStatus=="Paid"?"Order placed and settled using store credits.":"Order placed. Complete the payment below.";
 }catch(UiApiException e){Error=e.Message;}catch{Error="Order outcome uncertain. Check My orders or retry this same request.";}finally{Busy=false;}}
+private async Task Withdraw()
+{
+    if(Busy||Order is null)return;
+    Busy=true;Error=Message="";
+    try{await Api.Save<bool>("POST","checkout/orders/"+Order.OrderId+"/withdraw-cancellation",new{});Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+Order.OrderId);Message="Cancellation request withdrawn.";}
+    catch(UiApiException e){Error=e.Message;}catch{Error="Outcome unknown. Refresh order status.";}finally{Busy=false;}
+}
 private async Task Cancel()
 {
     if(Busy||Order is null)return;
-    if(!await JS.InvokeAsync<bool>("confirm","Cancel this order and release any reserved credits? Only orders without a payment attempt can be cancelled."))return;
+    if(!await JS.InvokeAsync<bool>("confirm","Request cancellation? Started payments require reconciliation before stock or credits can be released."))return;
     Busy=true;Error=Message="";
     try
     {
         var cancelled=await Api.Save<bool>("POST","checkout/orders/"+Order.OrderId+"/cancel",new {});
-        Message=cancelled?"Order cancelled. Reserved credits released.":"Payment may have started. Refresh status or contact support.";
+        Message=cancelled?"Order cancelled. Reserved credits released.":"Payment may have started. Review the cancellation status and contact support.";
         Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+Order.OrderId);
     }
     catch(UiApiException e){Error=e.Message;}
