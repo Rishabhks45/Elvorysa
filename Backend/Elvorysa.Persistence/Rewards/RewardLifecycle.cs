@@ -66,6 +66,7 @@ public static class RewardLifecycle
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).ToListAsync(ct);
         var snapshot=Read(order,items);var key="reserve:"+order.Id.ToString("N");
         if(mode is not null&&snapshot.Mode!=mode)throw Conflict("Reward payment mode changed.");
+        if(order.Wallet>0&&!await db.Wallets.AnyAsync(w=>w.Id==snapshot.WalletId&&w.UserId==order.UserId,ct))throw Conflict("Original wallet missing.");
         if(order.Wallet>0&&!await db.WalletTransactions.AnyAsync(t=>t.IdempotencyKey==key&&t.WalletId==snapshot.WalletId&&t.ReferenceId==order.Id&&t.Amount==-order.Wallet,ct))
             throw Conflict("Wallet reservation missing.");
         if(order.GiftCardAmount>0&&!await db.GiftCardTransactions.AnyAsync(t=>t.IdempotencyKey==key&&t.GiftCardId==snapshot.GiftCardId&&t.OrderId==order.Id&&t.UserId==order.UserId&&t.Amount==-order.GiftCardAmount,ct))
@@ -80,6 +81,7 @@ public static class RewardLifecycle
         {
             var wallet=await db.Wallets.SingleOrDefaultAsync(w=>w.Id==source.WalletId&&w.UserId==order.UserId,ct)??throw Conflict("Original wallet missing.");
             if(await db.WalletTransactions.AnyAsync(t=>t.IdempotencyKey==key,ct))throw Conflict("Wallet restoration already posted.");
+            if(wallet.Balance+tender.Wallet>9999999999999999.99m)throw Conflict("Wallet restoration exceeds balance limit.");
             wallet.Balance+=tender.Wallet;wallet.UpdatedAt=now;
             db.WalletTransactions.Add(new WalletTransaction{WalletId=wallet.Id,Amount=tender.Wallet,BalanceAfter=wallet.Balance,Type="Refund",ReferenceType="Order",ReferenceId=order.Id,IdempotencyKey=key,CreatedAt=now});
         }
