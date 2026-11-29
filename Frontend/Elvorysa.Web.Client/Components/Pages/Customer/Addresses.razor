@@ -1,7 +1,7 @@
 @page "/account/addresses"
 @inject UiSession Session
 <PageTitle>Saved addresses | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page account-profile-page"><div class="breadcrumb"><a href="/">Home</a> / Saved addresses</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>Saved addresses</h1><p>Manage your delivery and billing details.</p></div></div>
+<StoreHeader/><main class="shell inner-page account-profile-page"><PageHeader Title="Saved addresses" Description="Manage your delivery and billing details." />
 @if(Error!=""){<p class="catalog-error">@Error</p>}
 @if(!Ready){<p>Loading account…</p>}else if(Session.User is null){<a class="black-btn" href="/login">Sign in</a>}else if(Session.Staff){<p>Customer account required.</p>}else{<div class="account-grid"><CustomerAccountMenu/><div class="account-content-stack"><AddressBook Profile="@Session.User"/></div></div>}</main><StoreFooter/>
 @code{private bool Ready;private string Error="";protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){try{await Session.LoadAsync();}catch{Error="Could not load account.";}finally{Ready=true;StateHasChanged();}}}}
