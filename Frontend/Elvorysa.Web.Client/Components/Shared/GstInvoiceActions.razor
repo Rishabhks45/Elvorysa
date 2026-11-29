@@ -20,11 +20,12 @@
                 @if(Credits.Length==0){<p>No successful refunds recorded.</p>}
                 @foreach(var credit in Credits)
                 {
-                    <div class="panel-box"><strong>Refund ₹@credit.RefundAmount.ToString("N2")</strong><p>@credit.RefundedAt.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</p><small>@credit.Status · @credit.RefundId</small>@if(credit.Taxable.HasValue){<p>Taxable ₹@credit.Taxable.Value.ToString("N2") · CGST ₹@credit.Cgst?.ToString("N2") · SGST ₹@credit.Sgst?.ToString("N2") · IGST ₹@credit.Igst?.ToString("N2")</p>}</div>
+                    <div class="panel-box"><strong>Refund ₹@credit.RefundAmount.ToString("N2")</strong><p>@credit.RefundedAt.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</p><small>@credit.Status · @credit.RefundId</small>@if(credit.Taxable.HasValue){<p>Taxable ₹@credit.Taxable.Value.ToString("N2") · CGST ₹@credit.Cgst?.ToString("N2") · SGST ₹@credit.Sgst?.ToString("N2") · IGST ₹@credit.Igst?.ToString("N2")</p>}@if(credit.CreditNoteNumber is not null){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>DownloadCredit(credit.RefundId)">Download @credit.CreditNoteNumber</button>}else if(credit.CanIssue){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>IssueCredit(credit.RefundId)">Issue credit note</button>}</div>
                 }
-                <p class="muted">Refund review only. Statutory credit notes require separate tax allocation and approval.</p>
+                <p class="muted">Only reconciled refunds may be issued after accounting approval. Non-reconciling tax rounding requires manual review.</p>
             }
         }
+        else{<button type="button" class="outline-btn" disabled="@Busy" @onclick="LoadCustomerCredits">View credit notes</button>@if(CustomerCredits is not null){@if(CustomerCredits.Length==0){<p>No issued credit notes.</p>}@foreach(var doc in CustomerCredits){<div class="panel-box"><strong>@doc.Number · ₹@doc.Data.Total.ToString("N2")</strong><button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>DownloadCredit(doc.RefundId!.Value)">Download credit note</button></div>}}}
     }
     else if(Checked&&!Busy&&Error=="")
     {
@@ -46,6 +47,7 @@
     [Parameter] public bool AllowIssue{get;set;}
     private GstInvoiceDocument? Invoice;
     private GstCreditPreview[]? Credits;
+    private GstInvoiceDocument[]? CustomerCredits;
     private bool Busy,Checked,ConfirmIssue;
     private string Error="",Message="";
     private string Endpoint=>(Admin?"admin":"customer")+"/gst-invoices/"+OrderId;
@@ -78,6 +80,33 @@
         try{var file=await Api.Get<GstInvoicePdf>(Endpoint+"/pdf");await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));}
         catch(UiApiException e){Error=e.Message;}
         catch{Error="Could not download PDF.";}
+        finally{Busy=false;}
+    }
+    private async Task IssueCredit(Guid refundId)
+    {
+        if(Busy||!Admin||Invoice is null)return;
+        if(!await JS.InvokeAsync<bool>("confirm","Issue an immutable credit note? Confirm accounting review before continuing."))return;
+        Busy=true;Error="";
+        try{var doc=await Api.Save<GstInvoiceDocument>("POST",Endpoint+"/credits/"+refundId,new{});Message="Credit note "+doc.Number+" issued.";}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Issuance outcome unknown. Reload refunds.";}
+        finally{Busy=false;}
+        await LoadCredits();
+    }
+    private async Task DownloadCredit(Guid refundId)
+    {
+        if(Busy)return;Busy=true;Error="";
+        try{var file=await Api.Get<GstInvoicePdf>(Endpoint+"/credits/"+refundId+"/pdf");await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Could not download credit note.";}
+        finally{Busy=false;}
+    }
+    private async Task LoadCustomerCredits()
+    {
+        if(Busy||Admin||Invoice is null)return;Busy=true;Error="";
+        try{CustomerCredits=await Api.Get<GstInvoiceDocument[]>(Endpoint+"/credits");}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Could not load credit notes.";}
         finally{Busy=false;}
     }
     private async Task LoadCredits()
