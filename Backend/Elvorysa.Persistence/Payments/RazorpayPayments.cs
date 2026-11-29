@@ -45,6 +45,7 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
         if(order.OrderStatus!="Confirmed" || order.PaymentStatus is not ("Pending" or "Authorized") || order.Currency!="INR" || order.UserId is null)
             throw Conflict("Order must be confirmed, unpaid, and owned by a customer.");
         _=RazorpayPaymentRules.ToMinor(order.GrandTotal);
+        if(Elvorysa.Persistence.Rewards.RewardLifecycle.Mixed(order))await Elvorysa.Persistence.Rewards.RewardLifecycle.Verify(db,order,options.Value.Mode,ct);
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).ToListAsync(ct);
         if(items.Count==0 || !await db.OrderAddresses.AnyAsync(x=>x.OrderId==order.Id&&x.Type=="Shipping",ct))
             throw Conflict("Order must have items and a shipping address.");
