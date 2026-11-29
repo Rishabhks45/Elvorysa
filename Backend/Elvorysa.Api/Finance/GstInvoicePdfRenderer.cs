@@ -1,0 +1,98 @@
+using Elvorysa.Application.Finance;
+using Elvorysa.Application.Payments;
+using Elvorysa.Contracts;
+using Microsoft.Extensions.Options;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+
+namespace Elvorysa.Api.Finance;
+public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):IGstInvoicePdfRenderer
+{
+    private static readonly object Gate=new();
+    private static string Money(decimal amount)=>amount.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);
+    public byte[] Render(GstInvoiceDocument d)
+    {
+        lock(Gate)
+        {
+            // Require the operator to explicitly select a license they are entitled to use.
+            QuestPDF.Settings.License=options.Value.PdfLicense switch
+            {
+                "Community"=>LicenseType.Community,"Professional"=>LicenseType.Professional,"Enterprise"=>LicenseType.Enterprise,
+                _=>throw new GatewayConfigurationException("Configure the appropriate PDF library license before generating invoices.",503)
+            };
+            QuestPDF.Settings.ThrowOnMissingTextGlyphs=true;
+            return Document.Create(root=>root.Page(page=>
+            {
+                page.Size(PageSizes.A4);page.Margin(30);
+                page.DefaultTextStyle(x=>x.FontSize(9));
+                page.Header().Column(c=>
+                {
+                    c.Item().Text(d.Seller.TradeName).FontSize(20).Bold().FontColor("#70202D");
+                    c.Item().Text("TAX INVOICE · INR").FontSize(14).Bold();
+                    c.Item().Text("Invoice "+d.Number+" | "+FinanceDates.IndiaDate(d.IssuedAt).ToString("dd MMM yyyy"));
+                    c.Item().Text("Order "+d.Data.OrderNumber);
+                });
+                page.Content().PaddingVertical(12).Column(c=>
+                {
+                    c.Spacing(9);
+                    c.Item().Row(r=>
+                    {
+                        r.RelativeItem().Column(s=>
+                        {
+                            s.Item().Text("Supplier").Bold();
+                            s.Item().Text(d.Seller.LegalName);
+                            s.Item().Text(d.Seller.Address);
+                            s.Item().Text(d.Seller.City+" · "+d.Seller.PostalCode+" · State "+d.Seller.StateCode);
+                            s.Item().Text("GSTIN: "+d.Seller.Gstin);
+                        });
+                        r.RelativeItem().Column(b=>
+                        {
+                            b.Item().Text("Buyer / delivery address (B2C)").Bold();
+                            b.Item().Text(d.Buyer.Name);
+                            b.Item().Text(d.Buyer.Address);
+                            b.Item().Text(d.Buyer.City+", "+d.Buyer.State+" "+d.Buyer.PostalCode);
+                            b.Item().Text("Place of supply: "+d.Buyer.State+" ("+d.Buyer.StateCode+")");
+                        });
+                    });
+                    c.Item().Text("Reverse charge: No · Quantity unit: NOS · Delivery: 0.00");
+                    c.Item().Table(t=>
+                    {
+                        t.ColumnsDefinition(cols=>{cols.RelativeColumn(3);cols.RelativeColumn(1.2f);cols.RelativeColumn(1);cols.RelativeColumn(1.2f);cols.RelativeColumn(1.2f);cols.RelativeColumn(1.2f);});
+                        t.Header(h=>{foreach(var label in new[]{"Product / SKU / HSN","Qty","Rate","Discount","Taxable","Total"})h.Cell().Background("#70202D").Padding(5).Text(label).FontColor(Colors.White).Bold();});
+                        foreach(var l in d.Data.Lines)
+                        {
+                            t.Cell().BorderBottom(0.5f).Padding(4).Text(l.Name+"\n"+l.Sku+" / "+l.Hsn);
+                            t.Cell().Padding(4).Text(l.Quantity.ToString());
+                            t.Cell().Padding(4).Text(Money(l.UnitPrice));
+                            t.Cell().Padding(4).Text(Money(l.Discount));
+                            t.Cell().Padding(4).Text(Money(l.Taxable));
+                            t.Cell().Padding(4).Text(Money(l.Total));
+                        }
+                    });
+                    c.Item().Text("GST breakdown by HSN and rate").Bold();
+                    c.Item().Table(t=>
+                    {
+                        t.ColumnsDefinition(cols=>{for(int i=0;i<6;i++)cols.RelativeColumn();});
+                        t.Header(h=>{foreach(var label in new[]{"HSN","GST rate","Taxable","CGST","SGST","IGST"})h.Cell().Background("#EEE6E0").Padding(5).Text(label).Bold();});
+                        foreach(var g in d.Data.Lines.GroupBy(x=>new{x.Hsn,x.Rate}))
+                        {
+                            foreach(var value in new[]{g.Key.Hsn,Money(g.Key.Rate)+"%",Money(g.Sum(x=>x.Taxable)),Money(g.Sum(x=>x.Cgst)),Money(g.Sum(x=>x.Sgst)),Money(g.Sum(x=>x.Igst))})
+                                t.Cell().Padding(4).Text(value);
+                        }
+                    });
+                    c.Item().AlignRight().Column(s=>
+                    {
+                        s.Item().Text("Subtotal: "+Money(d.Data.Subtotal));
+                        s.Item().Text("Discount: "+Money(d.Data.Discount));
+                        s.Item().Text("Taxable: "+Money(d.Data.Taxable));
+                        s.Item().Text("CGST: "+Money(d.Data.Cgst)+" · SGST: "+Money(d.Data.Sgst)+" · IGST: "+Money(d.Data.Igst));
+                        s.Item().Text("Total INR "+Money(d.Data.Total)).FontSize(15).Bold();
+                    });
+                    c.Item().PaddingTop(12).Text("Authorised supplier signature: __________________");
+                });
+                page.Footer().AlignCenter().Text(t=>{t.Span(d.Number+" · Page ");t.CurrentPageNumber();t.Span(" / ");t.TotalPages();});
+            })).GeneratePdf();
+        }
+    }
+}
