@@ -328,3 +328,7 @@
 .elv-login-page>.breadcrumb{width:100%;max-width:960px;justify-self:center;align-self:end;margin:0 0 16px}
 .elv-login-page>.auth-layout{width:100%;min-width:0;justify-self:center;align-self:center}
 @media(max-height:680px){.inner-page.elv-login-page{padding:16px 0}}
+
+/* Blazor FocusOnNavigate intentionally focuses page headings for accessibility.
+   Hide the browser's outline on non-interactive headings, not on controls. */
+h1:focus{outline:none}
