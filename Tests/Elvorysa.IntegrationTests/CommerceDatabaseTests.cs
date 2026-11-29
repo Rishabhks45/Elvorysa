@@ -109,13 +109,13 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(100m,(await reader.FiltersAsync(aliasCategory.Id,ct)).MaxPrice);
         var stock=new InventoryService(db,clock);var creds=new TestCredentials();var gateway=new TestGateway();
         var options=Options.Create(new RazorpayCheckoutOptions{Enabled=true,Mode="Test"});
-        var checkout=new CheckoutService(db,stock,creds,options,clock);
+        var checkout=new CheckoutService(db,stock,creds,options,clock,new Elvorysa.Persistence.Settings.StoreSettingsService(db,clock));
         var shopping=new ShoppingService(db,clock);var fulfillment=new FulfillmentService(db,stock,clock);
         var payments=new RazorpayPayments(db,creds,gateway,options,clock);
         var cart=await shopping.SetItem(customer.Id,variant.Id,2,ct);Assert.Single(cart.Items);
         Assert.Single(await shopping.SetWish(customer.Id,product,true,ct));
         var items=new[]{new CheckoutLine(variant.Id,2)};
-        var quote=await checkout.Quote(new(items,shipping.Id),ct);Assert.Equal(220m,quote.Total);
+        var quote=await checkout.Quote(customer.Id,new(items,shipping.Id),ct);Assert.Equal(220m,quote.Total);
         var address=new CheckoutAddress("CI customer","9999999999","Test address",null,"Delhi","Delhi","110001");
         var request=new PlaceCheckoutOrderRequest(Guid.NewGuid(),items,shipping.Id,address,quote.Total,cart.Id);
         var order=await checkout.Place(customer.Id,request,ct);db.ChangeTracker.Clear();
