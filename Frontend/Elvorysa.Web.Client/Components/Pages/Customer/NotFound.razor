@@ -1,0 +1,25 @@
+@page "/not-found"
+@page "/404"
+<PageTitle>Page not found | ELVORYSA</PageTitle>
+<StoreHeader />
+<main class="shell inner-page elv-status-page">
+    <div class="breadcrumb"><a href="/">Home</a> / Page not found</div>
+    <RouteStatusPanel
+        StatusCode="404"
+        Eyebrow="PAGE NOT FOUND"
+        Title="We couldn't find that page"
+        Description="The page you're looking for may have moved, expired, or had its address mistyped."
+        IconName="search"
+        PrimaryHref="/"
+        PrimaryLabel="Return home"
+        SecondaryHref="/shop"
+        SecondaryLabel="Explore collection">
+        <nav class="elv-status-links" aria-label="Helpful storefront links">
+            <a href="/brands">Brands</a>
+            <a href="/offers">Offers</a>
+            <a href="/track-order">Track order</a>
+            <a href="/help">Help Centre</a>
+        </nav>
+    </RouteStatusPanel>
+</main>
+<StoreFooter />

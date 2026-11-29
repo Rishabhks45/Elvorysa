@@ -1,0 +1,39 @@
+<section class="panel-box elv-status-card" aria-labelledby="elv-status-title">
+    <div class="elv-status-icon" aria-hidden="true">
+        <Icon Name="@IconName" Size="28" />
+    </div>
+    <span class="elv-status-badge">HTTP @StatusCode</span>
+    <p class="eyebrow">@Eyebrow</p>
+    <h1 id="elv-status-title">@Title</h1>
+    <p class="elv-status-desc">@Description</p>
+    @if (!string.IsNullOrWhiteSpace(PrimaryHref) || !string.IsNullOrWhiteSpace(SecondaryHref))
+    {
+        <div class="elv-status-actions">
+            @if (!string.IsNullOrWhiteSpace(PrimaryHref))
+            {
+                <a class="black-btn" href="@PrimaryHref">@PrimaryLabel</a>
+            }
+            @if (!string.IsNullOrWhiteSpace(SecondaryHref))
+            {
+                <a class="outline-btn" href="@SecondaryHref">@SecondaryLabel</a>
+            }
+        </div>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="elv-status-extra">@ChildContent</div>
+    }
+</section>
+
+@code {
+    [Parameter] public string StatusCode { get; set; } = "404";
+    [Parameter] public string Eyebrow { get; set; } = "";
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public string IconName { get; set; } = "shield";
+    [Parameter] public string? PrimaryHref { get; set; }
+    [Parameter] public string? PrimaryLabel { get; set; }
+    [Parameter] public string? SecondaryHref { get; set; }
+    [Parameter] public string? SecondaryLabel { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

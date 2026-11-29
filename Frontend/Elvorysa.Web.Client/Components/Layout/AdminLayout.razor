@@ -9,7 +9,21 @@
 }
 else if(!Session.Staff)
 {
-    <main class="shell inner-page"><div class="empty-state"><h1>Staff sign in required</h1><p>Sign in with your registered staff account.</p><a class="black-btn" href="/login">Sign in</a><a href="/">Return to store</a></div></main>
+    <StoreHeader />
+    <main class="shell inner-page elv-status-page">
+        @if(Session.User is null)
+        {
+            <RouteStatusPanel StatusCode="401" Eyebrow="STAFF ACCESS" Title="Staff sign in required" Description="Sign in with your registered administrator or backoffice account to continue." IconName="shield" PrimaryHref="/login" PrimaryLabel="Sign in" SecondaryHref="/" SecondaryLabel="Return to store" />
+        }
+        else
+        {
+            <RouteStatusPanel StatusCode="403" Eyebrow="ACCESS RESTRICTED" Title="You're not authorized to open the staff portal" Description="@($"Signed in as {Session.User.Email} ({Session.User.Role}). Administrator or backoffice access is required.")" IconName="shield" PrimaryHref="/" PrimaryLabel="Return to store" SecondaryHref="/account/orders" SecondaryLabel="My orders">
+                <button type="button" class="text-link" @onclick="Logout">Sign out and switch account</button>
+                @if(LogoutError!=""){<p class="catalog-error" role="alert">@LogoutError</p>}
+            </RouteStatusPanel>
+        }
+    </main>
+    <StoreFooter />
 }
 else
 {
@@ -42,7 +56,7 @@ else
                     @if(Integrated.Contains(Section??"dashboard")||PendingModuleLayout.All.Any(x=>x.Key==Section)){@Body}
                     else{<div class="empty-state"><h1>Module not connected yet</h1><p>This module will be enabled when its backend is ready.</p></div>}
                 }
-                else{<div class="empty-state"><h1>Access restricted</h1><p>Your role cannot access this module.</p><a href="/admin/dashboard" class="black-btn">Dashboard</a></div>}
+                else{<RouteStatusPanel StatusCode="403" Eyebrow="ROLE PERMISSION REQUIRED" Title="Access restricted" Description="@($"Your {Role} role cannot access the {PageLabel} module.")" IconName="shield" PrimaryHref="/admin/dashboard" PrimaryLabel="Dashboard" SecondaryHref="/" SecondaryLabel="Storefront" />}
             </main>
         </div>
     </div>

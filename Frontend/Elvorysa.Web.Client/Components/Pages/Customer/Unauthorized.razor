@@ -1,0 +1,105 @@
+@page "/unauthorized"
+@page "/access-denied"
+@page "/403"
+@implements IDisposable
+@inject UiSession Session
+@inject NavigationManager Nav
+
+<PageTitle>@(Session.User is null ? "Sign in required" : "Not authorized") | ELVORYSA</PageTitle>
+<StoreHeader />
+<main class="shell inner-page elv-status-page">
+    <div class="breadcrumb"><a href="/">Home</a> / @(Session.User is null ? "Sign in required" : "Not authorized")</div>
+    @if (!Session.Ready)
+    {
+        <RouteStatusPanel
+            StatusCode="403"
+            Eyebrow="ACCESS VERIFICATION"
+            Title="Checking your permissions"
+            Description="Verifying your current ELVORYSA session..."
+            IconName="shield"
+            PrimaryHref="/login"
+            PrimaryLabel="Sign in"
+            SecondaryHref="/"
+            SecondaryLabel="Return home" />
+    }
+    else if (Session.User is null)
+    {
+        <RouteStatusPanel
+            StatusCode="401"
+            Eyebrow="AUTHENTICATION REQUIRED"
+            Title="Sign in to continue"
+            Description="This page requires an active ELVORYSA account session. Please sign in to verify your access."
+            IconName="shield"
+            PrimaryHref="/login"
+            PrimaryLabel="Sign in"
+            SecondaryHref="/"
+            SecondaryLabel="Return home">
+            <div class="elv-status-links">
+                <a href="/register">Create account</a>
+                <a href="/forgot-password">Forgot password</a>
+            </div>
+        </RouteStatusPanel>
+    }
+    else
+    {
+        <RouteStatusPanel
+            StatusCode="403"
+            Eyebrow="ACCESS RESTRICTED"
+            Title="You're not authorized to view this page"
+            Description="@($"Signed in as {Session.User.Email} ({Session.User.Role}). Your current role does not have permission to access this area.")"
+            IconName="shield"
+            PrimaryHref="@(Session.Staff ? "/admin/dashboard" : "/")"
+            PrimaryLabel="@(Session.Staff ? "Open dashboard" : "Return home")"
+            SecondaryHref="@(Session.Staff ? "/" : "/account/orders")"
+            SecondaryLabel="@(Session.Staff ? "Storefront" : "My orders")">
+            <button type="button" class="text-link" disabled="@Busy" @onclick="SwitchAccount">
+                @(Busy ? "Signing out…" : "Sign out and switch account")
+            </button>
+            @if (Error != "")
+            {
+                <p class="catalog-error" role="alert">@Error</p>
+            }
+        </RouteStatusPanel>
+    }
+</main>
+<StoreFooter />
+
+@code {
+    private bool Busy;
+    private string Error = "";
+
+    protected override void OnInitialized() => Session.Changed += SessionChanged;
+    private void SessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !Session.Ready)
+        {
+            try { await Session.LoadAsync(); }
+            catch { }
+            StateHasChanged();
+        }
+    }
+
+    private async Task SwitchAccount()
+    {
+        if (Busy) return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            await Session.SignOutAsync();
+            Nav.NavigateTo("/login");
+        }
+        catch
+        {
+            Error = "Unable to sign out cleanly. Try again.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public void Dispose() => Session.Changed -= SessionChanged;
+}
