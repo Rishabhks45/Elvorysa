@@ -11,7 +11,7 @@
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Busy){<p role="status">Loading report…</p>}
 @if(LoadedMode==PaymentGatewayMode.Test){<p class="notice">Test data — not actual revenue.</p>}
-@if(Kind=="invoices"){<p class="notice">Existing invoice register only. Order previews are not GST tax invoices. Issuance requires verified seller registration, tax and historical HSN details.</p>}
+@if(Kind=="invoices"){<p class="notice">Invoice register. Open a paid order in Sales reports to issue an eligible GST invoice. Existing invoices can be downloaded here.</p>}
 <div class="table-wrap"><table><thead><tr>@foreach(var h in Headers){<th>@h</th>}@if(Kind=="sales"||Kind=="invoices"){<th>Actions</th>}</tr></thead><tbody>
 @foreach(var row in Rows){<tr>@foreach(var cell in row.Cells){<td>@cell</td>}@if(Kind=="sales"||Kind=="invoices"){<td><button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Preview(row.Id)">Order preview</button></td>}</tr>}
 </tbody></table></div>
@@ -25,7 +25,8 @@
 @if(PreviewError!=""){<p class="catalog-error">@PreviewError</p>}
 @if(PreviewData is {} p){<strong>@p.OrderNumber</strong><p>Captured @Date(p.PaidAt)</p>
 @foreach(var line in p.Items){<div class="panel-box"><strong>@line.Name</strong><p>@line.Sku · @line.Quantity × @Money(line.UnitPrice)</p><p>Tax @line.TaxRate% · @Money(line.TaxAmount)</p><p>Discount @Money(line.Discount)</p><strong>@Money(line.Total)</strong></div>}
-<p>Subtotal: @Money(p.Subtotal)</p><p>Tax: @Money(p.Tax)</p><p>Delivery: @Money(p.Shipping)</p><p>Discount: @Money(p.Discount)</p><h3>Total: @Money(p.Total)</h3>}
+<p>Subtotal: @Money(p.Subtotal)</p><p>Tax: @Money(p.Tax)</p><p>Delivery: @Money(p.Shipping)</p><p>Discount: @Money(p.Discount)</p><h3>Total: @Money(p.Total)</h3>
+@if(LoadedMode==PaymentGatewayMode.Live){<GstInvoiceActions @key="p.OrderId" OrderId="@p.OrderId" Admin="true" AllowIssue="@(Kind=="sales")"/>}}
 </div></aside>}
 @code{
 [Parameter]public string Kind{get;set;}="sales";
