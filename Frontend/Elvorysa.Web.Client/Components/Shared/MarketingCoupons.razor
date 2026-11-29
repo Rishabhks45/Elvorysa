@@ -1,15 +1,15 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>@Heading | ELVORYSA</PageTitle>
-<div class="page-heading"><div><h1>@Heading</h1><p>@(Campaigns?"Review coupon campaign dates and planned discounts.":"Configure coupon rules for checkout redemption.")</p></div><button type="button" class="black-btn" disabled="@Busy" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button></div>
-<p class="notice">Manual coupon codes only. Redemption requires the server CouponsEnabled setting and verified checkout. Automatic promotions are not enabled.</p>
+<div class="page-heading"><div><h1>@Heading</h1><p>@(Campaigns?"Configure automatic promotional discounts and quantity offers.":"Configure coupon rules for checkout redemption.")</p></div><button type="button" class="black-btn" disabled="@Busy" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button></div>
+<p class="notice">One offer per order. Manual codes override automatic offers; otherwise the best eligible automatic offer applies at checkout. Both feature flags must be enabled for automatic promotions.</p>
 @if(Error!=""&&!Open){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice">@Message</p>}
 <section class="panel-box">
 <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault><input placeholder="Search coupon code" maxlength="200" @bind="Query"/><button class="outline-btn" type="submit" disabled="@Busy">Search</button></form>
 @if(Busy){<p role="status">Loading…</p>}
-<div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Minimum order</th><th>Schedule (UTC)</th><th>Recorded uses / limit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-@foreach(var c in Data.Items){<tr @key="c.Id"><td><strong>@c.Code</strong></td><td>@(c.DiscountType=="Percentage"?c.DiscountValue.ToString("0.##")+"%":"₹"+c.DiscountValue.ToString("N2"))</td><td>₹@c.MinOrder.ToString("N2")</td><td>@(c.StartsAt?.ToString("u")??"Not set")<p>@(c.ExpiresAt?.ToString("u")??"No expiry")</p></td><td>@c.UsageCount / @(c.UsageLimit?.ToString()??"Unlimited")</td><td>@(c.IsActive?"Active":c.UsageCount>0?"Used / inactive":"Draft")</td><td><div class="action-row">@if(c.UsageCount==0){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Edit</button>@if(!c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Archive(c)">Archive</button>}}else if(c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Deactivate</button>}</div></td></tr>}
+<div class="table-wrap"><table><thead><tr><th>Code</th><th>Application</th><th>Discount</th><th>Minimum order</th><th>Schedule (UTC)</th><th>Recorded uses / limit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+@foreach(var c in Data.Items){<tr @key="c.Id"><td><strong>@c.Code</strong></td><td>@(c.Automatic?"Automatic":"Manual")</td><td>@(c.DiscountType=="Percentage"?c.DiscountValue.ToString("0.##")+"%":"₹"+c.DiscountValue.ToString("N2"))</td><td>₹@c.MinOrder.ToString("N2")</td><td>@(c.StartsAt?.ToString("u")??"Not set")<p>@(c.ExpiresAt?.ToString("u")??"No expiry")</p></td><td>@c.UsageCount / @(c.UsageLimit?.ToString()??"Unlimited")</td><td>@(c.IsActive?"Active":c.UsageCount>0?"Used / inactive":"Draft")</td><td><div class="action-row">@if(c.UsageCount==0){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Edit</button>@if(!c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Archive(c)">Archive</button>}}else if(c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Deactivate</button>}</div></td></tr>}
 </tbody></table></div>
 @if(!Busy&&Data.TotalCount==0&&Error==""){<div class="empty-state"><p>No coupons found.</p></div>}
 <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Go"/>
@@ -25,6 +25,11 @@
 else if(Used){<p>Deactivate <strong>@Input.Code</strong>? Existing orders and historical usage will be retained.</p>}
 else{
 <label>Coupon code<input required maxlength="100" pattern="[A-Za-z0-9_\-]+" @bind="Input.Code"/></label>
+<label class="catalog-checkbox"><input type="checkbox" @bind="Input.Automatic"/> Apply automatically</label>
+<label>Minimum eligible quantity<input type="number" min="1" max="1000" @bind="Input.MinQuantity"/></label>
+@if(Input.Automatic){<label>Buy quantity (optional)<input type="number" min="1" max="19" @bind="Input.BuyQuantity"/></label><label>Get quantity (optional)<input type="number" min="1" max="19" @bind="Input.GetQuantity"/></label><p class="muted">Same SKU only: set both quantities and Percentage / 100 for a buy/get offer. The customer adds all units to the bag.</p>}
+<h3>Eligible products</h3><CmsItemPicker Kind="products" Value="@Input.ProductIds" ValueChanged="@(ids=>Input.ProductIds=ids)" Limit="50"/>
+<h3>Eligible categories</h3><CmsItemPicker Kind="categories" Value="@Input.CategoryIds" ValueChanged="@(ids=>Input.CategoryIds=ids)" Limit="50"/><p class="muted">Either selected product or category qualifies; leave both empty for store-wide. Minimum order applies to eligible items.</p>
 <label>Discount type<select @bind="Input.DiscountType"><option value="Percentage">Percentage</option><option value="Fixed">Fixed amount (INR)</option></select></label>
 <label>Discount value<input type="number" min="0.01" max="@(Input.DiscountType=="Percentage"?100m:1000000000m)" step="0.01" required @bind="Input.DiscountValue"/></label>
 <label>Minimum order (₹)<input type="number" min="0" max="1000000000" step="0.01" @bind="Input.MinOrder"/></label>
@@ -49,8 +54,8 @@ protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRende
 private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<CouponDto>>(Endpoint+UiApi.Query(("q",Query),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;Data=new([],0,Page,24);}catch{Error="Unable to load coupons.";Data=new([],0,Page,24);}finally{Busy=false;}}
 private async Task Search(){if(Busy)return;Page=1;await Load();}
 private async Task Go(int page){if(Busy||page<1||page>10000||(long)(page-1)*Data.PageSize>=Data.TotalCount)return;Page=page;await Load();}
-private void Create(){if(Busy)return;Id=null;Input=new();Starts=Ends=null;Archiving=Used=false;Open=true;Error=Message="";}
-private void Edit(CouponDto c){Create();Id=c.Id;Input=new(){Code=c.Code,DiscountType=c.DiscountType,DiscountValue=c.DiscountValue,MinOrder=c.MinOrder,MaxDiscount=c.MaxDiscount,UsageLimit=c.UsageLimit,PerUserLimit=c.PerUserLimit,IsActive=c.IsActive,StartsAt=c.StartsAt,ExpiresAt=c.ExpiresAt};Used=c.UsageCount>0;if(Used)Input.IsActive=false;Starts=c.StartsAt?.UtcDateTime;Ends=c.ExpiresAt?.UtcDateTime;}
+private void Create(){if(Busy)return;Id=null;Input=new(){Automatic=Campaigns};Starts=Ends=null;Archiving=Used=false;Open=true;Error=Message="";}
+private void Edit(CouponDto c){Create();Id=c.Id;Input=new(){Code=c.Code,Automatic=c.Automatic,MinQuantity=c.MinQuantity,BuyQuantity=c.BuyQuantity,GetQuantity=c.GetQuantity,ProductIds=c.ProductIds??[],CategoryIds=c.CategoryIds??[],DiscountType=c.DiscountType,DiscountValue=c.DiscountValue,MinOrder=c.MinOrder,MaxDiscount=c.MaxDiscount,UsageLimit=c.UsageLimit,PerUserLimit=c.PerUserLimit,IsActive=c.IsActive,StartsAt=c.StartsAt,ExpiresAt=c.ExpiresAt};Used=c.UsageCount>0;if(Used)Input.IsActive=false;Starts=c.StartsAt?.UtcDateTime;Ends=c.ExpiresAt?.UtcDateTime;}
 private void Archive(CouponDto c){Edit(c);Archiving=true;}
 private void Close(){if(!Busy){Open=false;Error="";}}
 private static DateTimeOffset? Utc(DateTime? value)=>value.HasValue?new DateTimeOffset(DateTime.SpecifyKind(value.Value,DateTimeKind.Utc)):null;
