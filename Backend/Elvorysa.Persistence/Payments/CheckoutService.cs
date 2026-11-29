@@ -182,8 +182,9 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,Wallet=quote.WalletAmount,GiftCardAmount=quote.GiftCardAmount,Loyalty=quote.LoyaltyAmount,CreatedAt=Now,PlacedAt=Now};
         if(quote.Bundle is not null)order.BundleSnapshot=System.Text.Json.JsonSerializer.Serialize(quote.Bundle);
         var business=await store.Business(ct);
+        order.ReturnWindowDays=business.ReturnWindowDays;
         if(!string.IsNullOrWhiteSpace(business.Gstin)&&!string.IsNullOrWhiteSpace(business.LegalName))
-            order.GstSellerSnapshot=System.Text.Json.JsonSerializer.Serialize(new GstInvoiceSeller(business.LegalName,business.TradeName,business.Gstin,business.Address,business.City,business.StateCode,business.PostalCode,business.InvoicePrefix));
+            order.GstSellerSnapshot=System.Text.Json.JsonSerializer.Serialize(new GstInvoiceSeller(business.LegalName,business.TradeName,business.Gstin,business.Address,business.City,business.StateCode,business.PostalCode,business.InvoicePrefix,business.ShippingGstInclusiveApproved));
         db.Orders.Add(order);var items=new List<OrderItem>();
         foreach(var line in quote.Items)
         {
