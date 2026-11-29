@@ -35,8 +35,8 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
     }
     public async Task<CouponDto> SaveCoupon(Guid? id,CouponInput input,Guid actor,CancellationToken ct)
     {
-        await using var tx=await Lock(ct);
         if(input.IsActive&&!checkout.Value.CouponsEnabled)throw new CatalogException("Coupon redemption is disabled in server configuration.");
+        await using var tx=await Lock(ct);
         var code=input.Code.Trim().ToUpperInvariant();
         if(await db.Coupons.IgnoreQueryFilters().AnyAsync(x=>x.Code.ToUpper()==code&&x.Id!=id,ct))throw new CatalogException("Coupon code already exists.",409);
         var row=id.HasValue?await db.Coupons.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new Coupon{CreatedBy=actor,CreatedAt=Now};
