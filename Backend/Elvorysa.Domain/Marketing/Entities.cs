@@ -92,6 +92,7 @@ public sealed class ProductBundle
     public Guid? UpdatedBy { get; set; }
     public Guid ProductId { get; set; }
     public string BundleName { get; set; } = "";
+    public decimal? BundlePrice {get;set;}
     public bool IsActive { get; set; } = true;
 }
 
