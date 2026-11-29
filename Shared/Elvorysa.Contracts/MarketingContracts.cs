@@ -23,14 +23,20 @@ public sealed class CouponInput
 }
 public sealed record BundleItemInput(Guid VariantId,int Quantity);
 public sealed record BundleOption(Guid Id,string Name);
-public sealed record BundleDto(Guid Id,Guid ProductId,string ProductName,string Name,bool IsActive,BundleItemInput[] Items);
+public sealed record BundleDto(Guid Id,Guid ProductId,string ProductName,string Name,bool IsActive,BundleItemInput[] Items,decimal? BundlePrice=null,decimal? ComponentSubtotal=null,int Capacity=0);
 public sealed class BundleInput
 {
     public Guid ProductId{get;set;}
     public string Name{get;set;}="";
     public BundleItemInput[] Items{get;set;}=[];
+    public decimal? BundlePrice{get;set;}
+    public bool IsActive{get;set;}
 }
 public sealed record ReviewDto(Guid Id,Guid ProductId,string ProductName,int Rating,string? Title,string? Comment,string Status,DateTimeOffset CreatedAt);
 public sealed record ReviewInput(int Rating,string? Title,string? Comment);
 public sealed record ReviewStatusInput(string Status);
 public sealed record AbandonedCartDto(Guid Id,Guid? UserId,string? CustomerName,int LineCount,int Units,decimal CurrentSubtotal,DateTimeOffset LastActivity,string Status);
+
+public sealed record PublicOfferDto(string Code,string DiscountType,decimal DiscountValue,int MinQuantity,decimal MinOrder,decimal? MaxDiscount,int? BuyQuantity,int? GetQuantity,bool Scoped,DateTimeOffset? ExpiresAt);
+public sealed record PublicBundleDto(Guid Id,string Name,decimal Price,int Capacity,string[] Components);
+public sealed record PublicOffersDto(PublicOfferDto[] Offers,PublicBundleDto[] Bundles);
