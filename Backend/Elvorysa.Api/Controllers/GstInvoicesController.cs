@@ -15,6 +15,10 @@ public sealed class GstInvoicesController(ISender sender):ApiControllerBase
     public async Task<ActionResult<ApiResponse<GstInvoiceDocument>>> Get(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoiceQuery(orderId,null),ct));
     [HttpGet("{orderId:guid}/pdf")]
     public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> Pdf(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoicePdfQuery(orderId,null),ct));
+    [HttpPost("{orderId:guid}/credits/{refundId:guid}")]
+    public async Task<ActionResult<ApiResponse<GstInvoiceDocument>>> IssueCredit(Guid orderId,Guid refundId,CancellationToken ct)=>ApiOk(await sender.Send(new IssueGstCreditCommand(orderId,refundId,Actor),ct));
+    [HttpGet("{orderId:guid}/credits/{refundId:guid}/pdf")]
+    public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> CreditPdf(Guid orderId,Guid refundId,CancellationToken ct)=>ApiOk(await sender.Send(new GstCreditPdfQuery(orderId,refundId,null),ct));
     [HttpGet("{orderId:guid}/credits")]
     public async Task<ActionResult<ApiResponse<GstCreditPreview[]>>> Credits(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstCreditPreviewsQuery(orderId),ct));
 }
@@ -22,6 +26,10 @@ public sealed class GstInvoicesController(ISender sender):ApiControllerBase
 [Route("api/v1/customer/gst-invoices")]
 public sealed class CustomerGstInvoicesController(ISender sender):ApiControllerBase
 {
+    [HttpGet("{orderId:guid}/credits")]
+    public async Task<ActionResult<ApiResponse<GstInvoiceDocument[]>>> Credits(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstIssuedCreditsQuery(orderId,Actor),ct));
+    [HttpGet("{orderId:guid}/credits/{refundId:guid}/pdf")]
+    public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> CreditPdf(Guid orderId,Guid refundId,CancellationToken ct)=>ApiOk(await sender.Send(new GstCreditPdfQuery(orderId,refundId,Actor),ct));
     [HttpGet("{orderId:guid}")]
     public async Task<ActionResult<ApiResponse<GstInvoiceDocument>>> Get(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoiceQuery(orderId,Actor),ct));
     [HttpGet("{orderId:guid}/pdf")]
