@@ -4,7 +4,7 @@
 @inject UiApi Api
 <PageTitle>Loyalty points | ELVORYSA</PageTitle>
 <div class="page-heading"><div><h1>Customer rewards</h1><p>Loyalty balances, wallet adjustments and promotional gift cards.</p></div></div>
-<p class="notice">Manual credits create point lots. Debits consume unexpired lots in FIFO order. Expiry is configurable; automatic earning and points checkout remain disabled. Manual corrections do not increase lifetime earned points.</p>
+<p class="notice">Manual credits create point lots. Debits consume unexpired lots in FIFO order. Expiry is configurable; automatic earning and points checkout depend on approved server configuration. Manual corrections do not increase lifetime earned points.</p>
 @if(Error!=""&&Selected is null){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice" role="status">@Message</p>}
 <section class="panel-box">
