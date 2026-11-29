@@ -7,8 +7,8 @@ public sealed record RewardTender(decimal Gateway,decimal Wallet,decimal Loyalty
     public decimal[] Amounts()=>[Gateway,Wallet,Loyalty,GiftCard];
     public static RewardTender From(decimal[] a)=>new(a[0],a[1],a[2],a[3]);
 }
-public sealed record TenderAllocationLine(Guid? OrderItemId,decimal Payable,RewardTender Tender);
-public sealed record TenderAllocationSnapshot(int Version,TenderAllocationLine[] Lines,Guid? WalletId=null,Guid? GiftCardId=null,string? Mode=null);
+public sealed record TenderAllocationLine(Guid? OrderItemId,decimal Payable,RewardTender Tender,RewardTender[]? Units=null);
+public sealed record TenderAllocationSnapshot(int Version,TenderAllocationLine[] Lines,Guid? WalletId=null,Guid? GiftCardId=null,string? Mode=null,Guid? LoyaltyAccountId=null,decimal? LoyaltyRate=null,LoyaltyLotUse[]? LoyaltyLots=null);
 public static class RewardAllocationRules
 {
     private static bool Valid(decimal value)=>value>=0&&value<=9999999999999999.99m&&decimal.Round(value,2)==value;
@@ -41,6 +41,45 @@ public static class RewardAllocationRules
     }
     public static RewardTender Slice(RewardTender original,int quantity,long previous,int returned)
         =>RewardTender.From(original.Amounts().Select(v=>CheckoutDiscountRules.RefundSlice(v,quantity,previous,returned)).ToArray());
+    public static RewardTender Sum(IEnumerable<RewardTender> values)
+    {
+        var a=values.ToArray();
+        return new(a.Sum(x=>x.Gateway),a.Sum(x=>x.Wallet),a.Sum(x=>x.Loyalty),a.Sum(x=>x.GiftCard));
+    }
+    // Allocate indivisible points to individual units BEFORE assigning money tenders.
+    // Each unit keeps its exact gross value and at least one gateway paise.
+    // Shipping may receive money credits, but never points.
+    public static RewardTender[][] AllocatePoints(IReadOnlyList<decimal> rows,IReadOnlyList<int> quantities,RewardTender tender,long points,decimal rate)
+    {
+        if(rows.Count!=quantities.Count||rows.Count==0||quantities.Any(q=>q<0||q>20)||
+            points<=0||RedemptionValue(points,rate)!=tender.Loyalty||tender.Total!=rows.Sum())
+            throw new GatewayConfigurationException("Invalid point allocation.",409);
+        var units=new List<(int Row,decimal Value,bool Merchandise)>();
+        for(var i=0;i<rows.Count;i++)
+        {
+            if(quantities[i]==0)units.Add((i,rows[i],false));
+            else for(var j=0;j<quantities[i];j++)units.Add((i,CheckoutDiscountRules.RefundSlice(rows[i],quantities[i],j,1),true));
+        }
+        var pointAmounts=new decimal[units.Count];var left=points;
+        foreach(var i in Enumerable.Range(0,units.Count).Where(i=>units[i].Merchandise).OrderByDescending(i=>units[i].Value).ThenBy(i=>i))
+        {
+            var capacity=Math.Max(0,decimal.Floor((units[i].Value-0.01m)/rate));
+            var take=(long)Math.Min(left,capacity);
+            pointAmounts[i]=take*rate;left-=take;if(left==0)break;
+        }
+        if(left!=0)throw new GatewayConfigurationException("Points exceed eligible merchandise capacity.",409);
+        var remaining=units.Select((u,i)=>u.Value-pointAmounts[i]).ToArray();
+        var money=AllocateMixed(remaining,units.Select(u=>u.Merchandise?1:0).ToArray(),tender with{Loyalty=0});
+        return Enumerable.Range(0,rows.Count).Select(row=>units.Select((u,i)=>(u,i)).Where(x=>x.u.Row==row)
+            .Select(x=>money[x.i] with{Loyalty=pointAmounts[x.i]}).ToArray()).ToArray();
+    }
+    public static RewardTender Slice(TenderAllocationLine line,int quantity,long previous,int returned)
+    {
+        if(line.Units is null)return Slice(line.Tender,quantity,previous,returned);
+        if(line.Units.Length!=quantity||previous<0||returned<=0||previous+returned>quantity)
+            throw new GatewayConfigurationException("Invalid unit tender snapshot.",409);
+        return Sum(line.Units.Skip((int)previous).Take(returned));
+    }
     // Persist this result before any provider operation. Reuse the saved split on retries.
     // Already-refunded includes reserved/in-flight refunds to prevent double allocation.
     public static RewardTender Refund(RewardTender original,RewardTender alreadyRefunded,decimal requested)
