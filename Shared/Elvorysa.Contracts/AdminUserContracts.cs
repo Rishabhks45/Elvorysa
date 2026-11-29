@@ -9,6 +9,6 @@ public sealed class CreateBackofficeRequest
     public string Email { get; set; } = "";
     public string Password { get; set; } = "";
 }
-public sealed record SetManagedUserStatusRequest(bool IsActive);
+public sealed record SetManagedUserStatusRequest([property: System.Text.Json.Serialization.JsonRequired] bool IsActive);
 public sealed record ActivityLogSearch(string? Query = null, Guid? UserId = null, int Page = 1, int PageSize = 24);
 public sealed record AdminActivityLogDto(Guid Id, DateTimeOffset CreatedAt, Guid? UserId, string? ActorName, string Action, string EntityName, Guid? EntityId);
