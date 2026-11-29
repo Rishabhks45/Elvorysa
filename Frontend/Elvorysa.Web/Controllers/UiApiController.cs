@@ -49,7 +49,7 @@ public sealed class UiApiController(
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex CustomerPath = new(
-        @"^(?:customer/cart-reminders|customer/gst-invoices/[0-9a-fA-F-]{36}(?:/pdf|/credits(?:/[0-9a-fA-F-]{36}/pdf)?)?|customer/rewards(?:/history)?|reviews/[0-9a-fA-F-]{36}|customer/account(?:/avatar|/addresses(?:/[0-9a-fA-F-]{36}(?:/default)?)?)?|customer/returns(?:/orders/[0-9a-fA-F-]{36})?|shopping/(?:cart(?:/items/[0-9a-fA-F-]{36})?|wishlist(?:/[0-9a-fA-F-]{36})?)|checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36}(?:/cancel)?)?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$",
+        @"^(?:customer/cart-reminders|customer/gst-invoices/[0-9a-fA-F-]{36}(?:/pdf|/credits(?:/[0-9a-fA-F-]{36}/pdf)?)?|customer/rewards(?:/history)?|reviews/[0-9a-fA-F-]{36}|customer/account(?:/avatar|/addresses(?:/[0-9a-fA-F-]{36}(?:/default)?)?)?|customer/returns(?:/orders/[0-9a-fA-F-]{36})?|shopping/(?:cart(?:/merge|/items/[0-9a-fA-F-]{36})?|wishlist(?:/[0-9a-fA-F-]{36})?)|checkout/(?:availability|quote|orders(?:/[0-9a-fA-F-]{36}(?:/cancel)?)?)|orders/[0-9a-fA-F-]{36}/payments/razorpay(?:/create-order|/verify)?)$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex PublicPath = new(
