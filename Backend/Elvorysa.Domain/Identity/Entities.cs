@@ -17,6 +17,7 @@ public sealed class User
     public UserRole Role { get; set; } = UserRole.Customer;
     public bool IsActive { get; set; } = true;
     public bool EmailVerified { get; set; }
+    public DateTimeOffset? CartReminderOptInAt { get; set; }
     public bool MobileVerified { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
     public DateTimeOffset? LockoutEnd { get; set; }
