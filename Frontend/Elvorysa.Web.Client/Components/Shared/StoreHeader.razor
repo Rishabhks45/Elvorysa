@@ -18,7 +18,7 @@ else{<div class="elv-popup-identity"><strong>Welcome to ELVORYSA</strong><small>
 <a class="elv-header-action" href="/wishlist" aria-label="Wishlist"><Icon Name="heart" Size="22"/><span>Wishlist</span></a>
 <a class="elv-header-action" href="/cart" aria-label="Shopping bag"><Icon Name="bag" Size="22"/><span>Bag</span></a>
 </div></div>
-<div class="nav-border"><nav class="shell elv-category-nav" aria-label="Shop categories"><NavLink href="/shop" Match="NavLinkMatch.All">All beauty</NavLink><NavLink href="/brands">Brands</NavLink>@foreach(var c in Categories.Where(x=>x.ParentId is null)){
+<div class="nav-border"><nav class="shell elv-category-nav" aria-label="Shop categories"><NavLink href="/shop" Match="NavLinkMatch.All">All beauty</NavLink><NavLink href="/brands">Brands</NavLink><NavLink href="/collections">Collections</NavLink>@foreach(var c in Categories.Where(x=>x.ParentId is null)){
 var children=Categories.Where(x=>x.ParentId==c.Id).ToArray();
 @if(children.Length==0){<a href="@CategoryLink(c.Id)">@c.Name</a>}
 else{<details class="elv-header-disclosure elv-category-disclosure" @key="c.Id"><summary>@c.Name <Icon Name="chevron" Size="13"/></summary><div class="elv-header-popup elv-category-popup"><div class="elv-category-popup-head"><strong>Shop @c.Name</strong><a href="@CategoryLink(c.Id)">View all →</a></div><div class="elv-category-columns">@foreach(var child in children){<div class="elv-category-group"><a class="elv-category-title" href="@CategoryLink(child.Id)">@child.Name</a>@foreach(var sub in Descendants(child.Id)){<a href="@CategoryLink(sub.Id)">@sub.Name</a>}</div>}</div></div></details>}
