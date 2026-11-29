@@ -53,7 +53,7 @@ public sealed class UiApiController(
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex PublicPath = new(
-        @"^(?:store-settings|reviews/[0-9a-fA-F-]{36}|cms/(?:homepage|collections(?:/[a-z0-9-]{1,180})?)|categories|brands|catalog-filters|products(?:/[a-z0-9-]{1,220})?)$",
+        @"^(?:offers|store-settings|reviews/[0-9a-fA-F-]{36}|cms/(?:homepage|collections(?:/[a-z0-9-]{1,180})?)|categories|brands|catalog-filters|products(?:/[a-z0-9-]{1,220})?)$",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     private bool SafeUiRequest() => Request.Headers["X-Elvorysa-UI"] == "1" &&
