@@ -3,7 +3,7 @@
 @inject UiApi Api
 <PageTitle>Shopping bag | ELVORYSA</PageTitle>
 <StoreHeader/><main class="shell inner-page">
-<div class="breadcrumb"><a href="/">Home</a> / Shopping bag</div><div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY BAG</p><h1>Shopping bag</h1><p>@Data.Items.Sum(x=>x.Quantity) items</p></div></div>
+<PageHeader Title="Shopping bag" Description="@($"{Data.Items.Sum(x=>x.Quantity)} items")" />
 @if(Error!=""){<p class="catalog-error">@Error</p><a href="/login">Sign in</a>}
 @if(Busy&&Data.Items.Count==0){<p>Loading…</p>}
 else if(Data.Items.Count==0&&Error==""){<div class="empty-state"><Icon Name="bag" Size="48"/><h2>Your bag is empty</h2><a class="black-btn" href="/shop">Shop beauty</a></div>}
