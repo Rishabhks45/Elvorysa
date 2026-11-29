@@ -444,3 +444,20 @@ h1:focus{outline:none}
 .finance-legend i{width:10px;height:10px;border-radius:2px}
 .finance-overview details{margin:16px 0}
 @media(max-width:640px){.finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-filters label{flex:1 1 120px;min-width:0}}
+
+
+/* Store configuration */
+.store-settings-form{max-width:1050px;align-content:start;gap:20px}
+.store-settings-form .panel-box{gap:16px;align-content:start}
+.store-settings-form h2{margin:0;font-size:19px;color:#302522}
+.store-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.store-settings-form label{display:grid;gap:6px;min-width:0}
+.store-settings-form input:not([type=checkbox]),.store-settings-form select{min-height:44px;width:100%}
+.store-settings-form textarea{min-height:90px;resize:vertical}
+.store-settings-form .catalog-checkbox{display:flex;align-items:center;gap:8px}
+.store-seo-preview{padding:16px;border:1px solid #e9e2dd;border-radius:9px;max-width:650px;overflow-wrap:anywhere}
+.store-seo-preview small{display:block;color:#65745e;font-size:12px}
+.store-seo-preview strong{display:block;font-size:19px;color:#294d9a;margin:5px 0;font-weight:500}
+.store-seo-preview p{margin:0;color:#756762;font-size:14px}
+.store-footer-contact{display:block;overflow-wrap:anywhere;font-size:13px}
+@media(max-width:640px){.store-settings-grid{grid-template-columns:1fr}}
