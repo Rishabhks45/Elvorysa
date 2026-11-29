@@ -10,8 +10,10 @@ public interface IFulfillmentService
     Task<PageResult<ReturnRecordDto>> Returns(Guid? actor,int page,CancellationToken ct);
     Task<ReturnRecordDto> TransitionReturn(Guid id,Guid actor,ReturnTransitionInput request,CancellationToken ct);
     Task<bool> CancelUnstarted(Guid orderId,CancellationToken ct);
+    Task<bool> WithdrawCancellation(Guid orderId,Guid actor,CancellationToken ct);
     Task<bool> CancelCustomerUnstarted(Guid orderId,Guid actor,CancellationToken ct);
 }
+public sealed record WithdrawCancellationCommand(Guid OrderId,Guid Actor):IRequest<bool>;
 public sealed record CancelCustomerOrderCommand(Guid OrderId,Guid Actor):IRequest<bool>;
 public sealed record FulfillmentOrdersQuery(int Page):IRequest<PageResult<FulfillmentOrderDto>>;
 public sealed record FulfillmentTransitionCommand(Guid Id,Guid Actor,FulfillmentTransitionRequest Input):IRequest<FulfillmentOrderDto>;
@@ -20,7 +22,7 @@ public sealed record RequestReturnCommand(Guid Actor,RequestReturnInput Input):I
 public sealed record ReturnRecordsQuery(Guid? Actor,int Page):IRequest<PageResult<ReturnRecordDto>>;
 public sealed record ReturnTransitionCommand(Guid Id,Guid Actor,ReturnTransitionInput Input):IRequest<ReturnRecordDto>;
 public sealed class FulfillmentHandlers(IFulfillmentService service):
-    IRequestHandler<CancelCustomerOrderCommand,bool>,
+    IRequestHandler<WithdrawCancellationCommand,bool>,IRequestHandler<CancelCustomerOrderCommand,bool>,
     IRequestHandler<FulfillmentOrdersQuery,PageResult<FulfillmentOrderDto>>,
     IRequestHandler<FulfillmentTransitionCommand,FulfillmentOrderDto>,
     IRequestHandler<ReturnableItemsQuery,IReadOnlyList<ReturnableItemDto>>,
@@ -28,6 +30,7 @@ public sealed class FulfillmentHandlers(IFulfillmentService service):
     IRequestHandler<ReturnRecordsQuery,PageResult<ReturnRecordDto>>,
     IRequestHandler<ReturnTransitionCommand,ReturnRecordDto>
 {
+    public Task<bool> Handle(WithdrawCancellationCommand x,CancellationToken ct)=>service.WithdrawCancellation(x.OrderId,x.Actor,ct);
     public Task<bool> Handle(CancelCustomerOrderCommand x,CancellationToken ct)=>service.CancelCustomerUnstarted(x.OrderId,x.Actor,ct);
     public Task<PageResult<FulfillmentOrderDto>> Handle(FulfillmentOrdersQuery x,CancellationToken ct)=>service.Orders(x.Page,ct);
     public Task<FulfillmentOrderDto> Handle(FulfillmentTransitionCommand x,CancellationToken ct)=>service.Transition(x.Id,x.Actor,x.Input,ct);
