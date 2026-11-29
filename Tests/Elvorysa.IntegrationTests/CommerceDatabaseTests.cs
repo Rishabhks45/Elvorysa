@@ -193,6 +193,15 @@ public sealed class CommerceDatabaseTests
         await fulfillment.Transition(credit.OrderId,admin.Id,new("Packed"),ct);db.ChangeTracker.Clear();
         await fulfillment.Transition(credit.OrderId,admin.Id,new("Shipped","CI courier","CI-credit-"+suffix),ct);db.ChangeTracker.Clear();
         await fulfillment.Transition(credit.OrderId,admin.Id,new("Delivered"),ct);db.ChangeTracker.Clear();
+        var creditRow=await db.Orders.SingleAsync(o=>o.Id==credit.OrderId,ct);
+        creditRow.ReturnWindowDays=1;
+        var shippedCredit=await db.Shipments.SingleAsync(x=>x.OrderId==credit.OrderId,ct);
+        shippedCredit.DeliveredAt=clock.GetUtcNow().AddDays(-2);
+        await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        Assert.Empty(await fulfillment.Returnable(other.Id,credit.OrderId,ct));
+        shippedCredit=await db.Shipments.SingleAsync(x=>x.OrderId==credit.OrderId,ct);
+        shippedCredit.DeliveredAt=clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
         var creditLine=Assert.Single(await fulfillment.Returnable(other.Id,credit.OrderId,ct));
         var creditReturn=await fulfillment.RequestReturn(other.Id,new(Guid.NewGuid(),credit.OrderId,creditLine.Id,1,"CI credit return"),ct);db.ChangeTracker.Clear();
         await fulfillment.TransitionReturn(creditReturn.Id,admin.Id,new("Approved"),ct);db.ChangeTracker.Clear();
@@ -208,11 +217,6 @@ public sealed class CommerceDatabaseTests
         var sale=Assert.Single(report.Items);
         Assert.Equal(0m,sale.Captured);Assert.Equal(110m,sale.StoreCreditsApplied);Assert.Equal(110m,sale.WalletRefunded);
         Assert.Equal(0m,sale.LifetimeRefunded);
-        var creditRow=await db.Orders.SingleAsync(o=>o.Id==credit.OrderId,ct);
-        creditRow.ReturnWindowDays=1;
-        var shippedCredit=await db.Shipments.SingleAsync(x=>x.OrderId==credit.OrderId,ct);
-        shippedCredit.DeliveredAt=clock.GetUtcNow().AddDays(-2);
-        await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
-        Assert.Empty(await fulfillment.Returnable(other.Id,credit.OrderId,ct));
+
     }
 }
