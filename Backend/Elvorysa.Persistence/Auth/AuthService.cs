@@ -78,6 +78,7 @@ public sealed class AuthService(ElvorysaDbContext db, IPasswordService passwords
         db.Users.Add(user);
         var session = NewSession(user, ip, now);
         Audit(user, "CustomerRegistered", ip);
+        Elvorysa.Persistence.Settings.EmailOutboxWriter.Add(db,"WELCOME",user.Id.ToString("N"),user.Id,now);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_users_normalized_email" })
         { return new(AuthStatus.Conflict); }
