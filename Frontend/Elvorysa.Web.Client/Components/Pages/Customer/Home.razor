@@ -4,15 +4,28 @@
 <PageTitle>ELVORYSA | Discover your beauty</PageTitle>
 <StoreHeader/>
 <main class="shell elv-home">
+@if(Slides.Length>0){
 <section class="hero-section elv-editorial-hero" aria-label="Explore beauty">
 <div class="hero elv-hero" style="background:@Hero.Color">
-<div class="hero-copy"><p class="elv-kicker"><span></span>@Hero.Eyebrow</p><h1>@Hero.Title</h1><div class="hero-sub">@Hero.Subtitle</div><div class="elv-hero-actions"><a class="black-btn hero-cta" href="@CategoryLink(Hero.Category)">Shop Now <Icon Name="arrow-right" Size="18"/></a><a class="elv-hero-secondary" href="/shop">Explore Collection</a></div><div class="elv-hero-index"><span>@((Slide+1).ToString("D2")) / @(Slides.Length.ToString("D2"))</span><progress max="@Slides.Length" value="@(Slide+1)" aria-label="Carousel position"></progress></div></div>
-<div class="elv-hero-visual"><img class="hero-image" src="@Hero.Image" alt="Beauty collection" fetchpriority="high"/><div class="elv-hero-caption">THE BEAUTY COLLECTION</div></div>
+<div class="hero-copy"><p class="elv-kicker"><span></span>@Hero.Eyebrow</p><h1>@Hero.Title</h1><div class="hero-sub">@Hero.Subtitle</div><div class="elv-hero-actions"><a class="black-btn hero-cta" href="@(Hero.Link??CategoryLink(Hero.Category))">Shop Now <Icon Name="arrow-right" Size="18"/></a><a class="elv-hero-secondary" href="/collections">Explore Collection</a></div><div class="elv-hero-index"><span>@((Slide+1).ToString("D2")) / @(Slides.Length.ToString("D2"))</span><progress max="@Slides.Length" value="@(Slide+1)" aria-label="Carousel position"></progress></div></div>
+<div class="elv-hero-visual"><picture class="cms-hero-picture">@if(!string.IsNullOrWhiteSpace(Hero.MobileImage)){<source media="(max-width: 640px)" srcset="@Hero.MobileImage"/>}<img class="hero-image" src="@Hero.Image" alt="@Hero.Title" fetchpriority="high"/></picture><div class="elv-hero-caption">THE BEAUTY COLLECTION</div></div>
 <button class="hero-arrow prev" aria-label="Previous slide" @onclick="()=>MoveSlide(-1)"><Icon Name="left"/></button><button class="hero-arrow next" aria-label="Next slide" @onclick="()=>MoveSlide(1)"><Icon Name="chevron"/></button>
 </div><div class="dots elv-hero-dots">@for(int i=0;i<Slides.Length;i++){var index=i;<button aria-label="Slide @(index+1)" aria-current="@(Slide==index?"true":"false")" class="dot @(Slide==index?"active":"")" @onclick="()=>Slide=index"></button>}</div>
 </section>
+}
 <div class="elv-shop-strip"><a href="/shop"><Icon Name="layers" Size="20"/><div><strong>Curated beauty</strong><small>Discover products by category</small></div></a><a href="/brands"><Icon Name="tag" Size="20"/><div><strong>Explore brands</strong><small>Find your favourites</small></div></a><a href="/track-order"><Icon Name="truck" Size="20"/><div><strong>Track your order</strong><small>View your delivery status</small></div></a><a href="/help"><Icon Name="user" Size="20"/><div><strong>Customer care</strong><small>Help with your purchase</small></div></a></div>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p><button class="outline-btn" @onclick="Load">Retry</button>}
+@if(Cms is {Configured:true})
+{
+    @foreach(var section in Cms.Sections.Where(x=>x.Type!="hero"))
+    {
+        <section class="section cms-store-section"><div class="section-head"><div><h2>@section.Title</h2>@if(!string.IsNullOrWhiteSpace(section.Subtitle)){<p class="elv-section-sub">@section.Subtitle</p>}</div></div>
+        @if(section.Products.Length>0){<div class="product-grid elv-product-grid">@foreach(var item in section.Products){<LiveProductCard @key="item.Id" Item="@item"/>}</div>}
+        @if(section.Links.Length>0){<div class="elv-brand-grid">@foreach(var item in section.Links){<a class="elv-brand-card cms-store-link" href="@CmsLink(section.Type,item)" @key="item.Id">@if(!string.IsNullOrWhiteSpace(item.ImageUrl)){<img src="@item.ImageUrl" alt="" loading="lazy"/>}else{<span class="elv-brand-letter">@Initials(item.Name)</span>}<strong>@item.Name</strong><span class="elv-brand-shop">Explore <Icon Name="arrow-right" Size="14"/></span></a>}</div>}
+        </section>
+    }
+}
+else{
 <section class="section elv-category-section" id="categories"><div class="section-head"><div><p class="eyebrow">FIND YOUR FAVOURITES</p><h2>Shop by category</h2><p class="elv-section-sub">Find the essentials that fit your beauty routine.</p></div><a class="elv-section-link" href="/shop">All beauty <Icon Name="arrow-right" Size="16"/></a></div>
 <div class="elv-category-grid">@if(!CategoriesLoaded){@for(int i=0;i<8;i++){<div class="elv-category-loading"><div class="elv-skeleton"></div><span class="elv-skeleton"></span></div>}}else{@foreach(var c in Categories.Where(x=>x.ParentId is null)){<a class="category-card elv-category-card" href="@("/shop?categoryId="+c.Id)" @key="c.Id"><div class="category-circle">@if(!string.IsNullOrWhiteSpace(c.ImageUrl)){<img src="@c.ImageUrl" alt="" loading="lazy"/>}else{<Icon Name="layers" Size="30"/>}</div><span>@c.Name</span></a>}}</div>@if(CategoriesLoaded&&Categories.Length==0){<p>No categories available yet.</p>}</section>
 <section class="section" id="bestsellers"><div class="section-head"><div><p class="eyebrow">THE BEAUTY EDIT</p><h2>Beauty essentials</h2><p class="elv-section-sub">A little luxury for every day.</p></div><a class="elv-section-link" href="/shop">View collection <Icon Name="arrow-right" Size="16"/></a></div>
@@ -22,17 +35,21 @@
 <section class="section elv-budget-section" id="budget"><div class="section-head"><div><p class="eyebrow">BIG BEAUTY, SMART PRICES</p><h2>Beauty within your budget</h2><p class="elv-section-sub">Find your favourites at a price that suits you.</p></div></div><div class="elv-budget-grid">@foreach(var price in new[]{299,499,799,999}){<a class="budget-tile elv-budget-card" href="@BudgetLink(price)"><span>BEAUTY UP TO</span><strong>₹@price</strong><span class="elv-budget-cta">Explore <Icon Name="arrow-right" Size="15"/></span></a>}</div></section>
 @if(Products.Count>4){<section class="section" id="new"><div class="section-head"><div><p class="eyebrow">FIND SOMETHING YOU LOVE</p><h2>More to explore</h2><p class="elv-section-sub">Make your next beauty discovery.</p></div><a class="elv-section-link" href="/shop">Shop all <Icon Name="arrow-right" Size="16"/></a></div><div class="product-grid elv-product-grid">@foreach(var item in Products.Skip(4).Take(8)){<LiveProductCard @key="item.Id" Item="@item"/>}</div></section>}
 <section class="section" id="looks"><div class="section-head"><div><p class="eyebrow">THE ELVORYSA JOURNAL</p><h2>Explore the edit</h2><p class="elv-section-sub">Two ways to find your everyday beauty.</p></div></div><div class="look-grid elv-look-grid"><a class="look-art" href="@CategoryLink("Makeup")"><img src="/images/editorial/makeup.webp" alt="" loading="lazy"/><div><p class="eyebrow">THE EVERYDAY EDIT</p><h3>Soft glam.<br/>Big confidence.</h3><span class="elv-editorial-link">Shop makeup <Icon Name="arrow-right" Size="16"/></span></div></a><a class="look-art" href="@CategoryLink("Skin")"><img src="/images/editorial/skincare.webp" alt="" loading="lazy"/><div><p class="eyebrow">DAILY RITUALS</p><h3>Meet your glow.</h3><span class="elv-editorial-link">Shop skincare <Icon Name="arrow-right" Size="16"/></span></div></a></div></section>
+}
 </main><StoreFooter/>
 @code {
     private int Slide;
-    private sealed record HeroSlide(string Eyebrow,string Title,string Subtitle,string Image,string Color,string? Category);
-    private static readonly HeroSlide[] Slides=[
+    private sealed record HeroSlide(string Eyebrow,string Title,string Subtitle,string Image,string Color,string? Category,string? MobileImage=null,string? Link=null);
+    private static readonly HeroSlide[] DefaultSlides=[
         new("THE ELVORYSA EDIT","Beauty, beautifully yours.","Discover your everyday essentials, from skincare rituals to signature colour.","/images/editorial/collection.webp","#70202D",null),
         new("THE SKIN EDIT","Make time for your glow.","Explore skincare essentials for your daily routine.","/images/editorial/skincare.webp","#70202D","Skin"),
         new("COLOUR YOUR DAY","Your look. Your rules.","Discover colour, texture and everyday makeup.","/images/editorial/makeup.webp","#70202D","Makeup"),
         new("THE BODY CARE EDIT","Make every day a ritual.","Discover bath and body essentials for your routine.","/images/editorial/body-care.webp","#70202D","Bath & Body")];
-    private HeroSlide Hero=>Slides[Slide];
-    private void MoveSlide(int by)=>Slide=(Slide+by+Slides.Length)%Slides.Length;
+    private CmsHomepage? Cms;
+    private HeroSlide[] Slides=>Cms is {Configured:true}?Cms.Sections.Where(x=>x.Type=="hero").SelectMany(x=>x.Banners).Select(x=>new HeroSlide("THE ELVORYSA EDIT",x.Title,x.Subtitle??"",x.DesktopImageUrl,"#70202D",null,x.MobileImageUrl,x.RedirectUrl??"/shop")).ToArray():DefaultSlides;
+    private HeroSlide Hero=>Slides[Math.Clamp(Slide,0,Slides.Length-1)];
+    private static string CmsLink(string type,CmsOption item)=>type switch{"categories"=>"/shop?categoryId="+item.Id,"brands"=>"/shop?brandId="+item.Id,"collections"=>"/collections/"+Uri.EscapeDataString(item.Slug??""),_=>"/shop"};
+    private void MoveSlide(int by){if(Slides.Length>0)Slide=(Slide+by+Slides.Length)%Slides.Length;}
     private string CategoryLink(string? name)=>Categories.FirstOrDefault(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase)) is {} c?"/shop?categoryId="+c.Id:"/shop";
     private static string BudgetLink(int amount)=>"/shop?maxPrice="+amount;
     private static string Initials(string name)=>string.Concat(name.Split(" ",StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x=>x[0])).ToUpperInvariant();
@@ -56,6 +73,7 @@
         try
         {
             await Task.WhenAll(
+                Read(async()=>{Cms=await Api.Get<CmsHomepage>("cms/homepage");Slide=0;}),
                 Read(async()=>{Categories=await Api.Get<CategoryDto[]>("categories");CategoriesLoaded=true;}),
                 Read(async()=>{Products=(await Api.Get<PageResult<ProductDto>>("products?pageSize=12")).Items;ProductsLoaded=true;}),
                 Read(async()=>{Brands=await Api.Get<BrandDto[]>("brands");BrandsLoaded=true;}));
