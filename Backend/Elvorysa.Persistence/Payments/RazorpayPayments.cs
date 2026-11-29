@@ -162,7 +162,9 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
         string? type=null;
         if(remote.Status=="captured"&&remote.Captured)
         {
-            if(!alreadyPaid){p.Status=order.PaymentStatus="Paid";p.TransactionId=remote.Id;p.PaidAt=Now;}type="RazorpayCaptured";
+            if(!alreadyPaid){p.Status=order.PaymentStatus="Paid";p.TransactionId=remote.Id;p.PaidAt=Now;
+                if(intent.Mode==PaymentGatewayMode.Live)Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"PAYMENT_CONFIRMED",order,p.Id.ToString("N"),Now,("Amount",Elvorysa.Persistence.Settings.EmailOutboxWriter.Money(p.Amount)));
+            }type="RazorpayCaptured";
         }
         else if(remote.Status=="authorized"&&!remote.Captured)
         {
