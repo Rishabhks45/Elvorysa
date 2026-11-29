@@ -17,7 +17,9 @@ public sealed class DatabaseModelTests
     {
         using var db = CreateContext();
         var names = db.Model.GetEntityTypes().Select(e => e.GetTableName()).Distinct().ToArray();
-        Assert.Equal(65, names.Length);
+        Assert.Equal(67, names.Length);
+        Assert.Contains("email_outbox", names);
+        Assert.Contains("loyalty_point_lots", names);
         Assert.Contains("payment_webhook_events", names);
         Assert.Contains("payment_gateway_configurations", names);
         Assert.Contains("inventory", names);
@@ -42,6 +44,11 @@ public sealed class DatabaseModelTests
     public void RuntimeModelMatchesFrozenMigrationSnapshot()
     {
         using var db = CreateContext();
-        Assert.False(db.Database.HasPendingModelChanges());
+        var snapshot=db.GetService<IMigrationsAssembly>().ModelSnapshot!.Model;
+        var old=db.GetService<IModelRuntimeInitializer>().Initialize(snapshot,designTime:true);
+        var current=db.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model;
+        var differences=db.GetService<IMigrationsModelDiffer>().GetDifferences(old.GetRelationalModel(),current.GetRelationalModel());
+        var detail=string.Join("\n",differences.Select(d=>d.GetType().Name+": "+string.Join(", ",d.GetType().GetProperties().Where(p=>p.PropertyType.IsPrimitive||p.PropertyType==typeof(string)||p.PropertyType==typeof(Type)||p.PropertyType==typeof(bool?)||p.PropertyType==typeof(int?)).Select(p=>p.Name+"="+p.GetValue(d)))));
+        Assert.False(db.Database.HasPendingModelChanges(),detail);
     }
 }
