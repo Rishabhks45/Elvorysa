@@ -3,8 +3,7 @@
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>Order details | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / <a href="/account/orders">My orders</a> / Details</div>
-<div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY SPACE</p><h1>Order details</h1></div></div>
+<StoreHeader/><main class="shell inner-page"><PageHeader Title="Order details" ParentLabel="My orders" ParentHref="/account/orders" BreadcrumbLabel="Details" />
 @if(Error!=""){<p class="catalog-error">@Error</p>}
 @if(!Ready){<p>Loading order…</p>}
 else if(Session.User is null){<a href="/login" class="black-btn">Sign in</a>}
