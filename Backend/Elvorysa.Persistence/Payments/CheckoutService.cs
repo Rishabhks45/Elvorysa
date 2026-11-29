@@ -28,7 +28,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var enabled=options.Value.Enabled;
         if(enabled){try{await Enabled(ct);}catch(GatewayConfigurationException){enabled=false;}}
         var methods=await db.ShippingMethods.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.Charge).Select(x=>new CheckoutShippingMethod(x.Id,x.Name,x.Charge,x.FreeShippingThreshold,x.EstimatedDays)).ToListAsync(ct);
-        return new(enabled,Mode(),methods,enabled&&options.Value.CouponsEnabled,enabled&&options.Value.BundlesEnabled,enabled&&options.Value.WalletRedemptionEnabled,enabled&&options.Value.GiftCardRedemptionEnabled,enabled&&options.Value.LoyaltyRedemptionEnabled&&options.Value.LoyaltyRupeesPerPoint is >0 and <=100,options.Value.LoyaltyRupeesPerPoint);
+        return new(enabled,Mode(),methods,enabled&&options.Value.CouponsEnabled,enabled&&options.Value.BundlesEnabled,enabled&&options.Value.WalletRedemptionEnabled,enabled&&options.Value.GiftCardRedemptionEnabled,enabled&&options.Value.LoyaltyRedemptionEnabled&&options.Value.LoyaltyRupeesPerPoint is >0 and <=100,options.Value.LoyaltyRupeesPerPoint,enabled&&options.Value.FullCreditCheckoutEnabled);
     }
     private static string Field(string? v,int max,string name,bool optional=false)
     {
@@ -94,9 +94,11 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         await RewardLifecycle.Funding(db,actor,request.WalletAmount,request.GiftCardCode,request.GiftCardAmount,Now,ct);
         var loyalty=await LoyaltyRedemption.Validate(db,actor,request.LoyaltyPoints,options.Value,Now,ct);
         var online=total-request.WalletAmount-request.GiftCardAmount-loyalty;
-        _=RazorpayPaymentRules.ToMinor(online);
+        if(online==0&&options.Value.FullCreditCheckoutEnabled&&loyalty==0&&total>0)
+            _=RewardAllocationRules.AllocateInternal(lines.Select(x=>x.Total).Append(charge).ToArray(),lines.Select(x=>x.Quantity).Append(0).ToArray(),new(0,request.WalletAmount,0,request.GiftCardAmount));
+        else _=RazorpayPaymentRules.ToMinor(online);
         if(loyalty>0)_=RewardAllocationRules.AllocatePoints(lines.Select(x=>x.Total).Append(charge).ToArray(),lines.Select(x=>x.Quantity).Append(0).ToArray(),new(online,request.WalletAmount,loyalty,request.GiftCardAmount),request.LoyaltyPoints,options.Value.LoyaltyRupeesPerPoint!.Value);
-        else if(request.WalletAmount>0||request.GiftCardAmount>0)
+        else if(online>0&&(request.WalletAmount>0||request.GiftCardAmount>0))
             _=RewardAllocationRules.AllocateMixed(lines.Select(x=>x.Total).Append(charge).ToArray(),lines.Select(x=>x.Quantity).Append(0).ToArray(),new(online,request.WalletAmount,0,request.GiftCardAmount));
         return new(lines,subtotal,tax,charge,online,discount,coupon?.Code,coupon?.Automatic??false,bundle,request.WalletAmount,request.GiftCardAmount,request.LoyaltyPoints,loyalty);
     }
@@ -192,7 +194,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var payable=items.Select(x=>x.Total).Append(order.Shipping).ToArray();
         var sources=await RewardLifecycle.Funding(db,actor,order.Wallet,request.GiftCardCode,order.GiftCardAmount,Now,ct);
         var tender=new RewardTender(order.GrandTotal,order.Wallet,order.Loyalty,order.GiftCardAmount);
-        var unitAllocation=order.Loyalty>0?RewardAllocationRules.AllocatePoints(payable,items.Select(x=>x.Quantity).Append(0).ToArray(),tender,quote.LoyaltyPoints,options.Value.LoyaltyRupeesPerPoint!.Value):null;
+        var unitAllocation=order.Loyalty>0?RewardAllocationRules.AllocatePoints(payable,items.Select(x=>x.Quantity).Append(0).ToArray(),tender,quote.LoyaltyPoints,options.Value.LoyaltyRupeesPerPoint!.Value):order.GrandTotal==0?RewardAllocationRules.AllocateInternal(payable,items.Select(x=>x.Quantity).Append(0).ToArray(),tender):null;
         var allocation=unitAllocation is not null?unitAllocation.Select(RewardAllocationRules.Sum).ToArray():RewardLifecycle.Mixed(order)?RewardAllocationRules.AllocateMixed(payable,items.Select(x=>x.Quantity).Append(0).ToArray(),tender):RewardAllocationRules.Allocate(payable,tender);
         RewardLifecycle.Reserve(db,order,sources.Wallet,sources.Gift,Now);
         Guid? loyaltyAccount=null;LoyaltyLotUse[]? loyaltyLots=null;
@@ -211,8 +213,16 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         foreach(var item in items)await stock.ReserveAsync(item.Id,item.Id,actor,ct);
         if(cart is not null){cart.Status="Converted";cart.UpdatedAt=Now;}
         order.OrderStatus="Confirmed";order.UpdatedAt=Now;
+        if(order.GrandTotal==0)
+        {
+            await RewardLifecycle.Verify(db,order,Mode().ToString(),ct);
+            var paid=new Elvorysa.Domain.Fulfillment.Payment{OrderId=order.Id,Method="StoreCredits",Gateway="StoreCredits",Amount=order.Wallet+order.GiftCardAmount,Status="Paid",TransactionId=order.Id.ToString("N"),PaidAt=Now,CreatedAt=Now};
+            db.Payments.Add(paid);order.PaymentStatus="Paid";
+            db.PaymentTransactions.Add(new Elvorysa.Domain.Fulfillment.PaymentTransaction{PaymentId=paid.Id,Type="StoreCreditsCaptured",GatewayReference=paid.TransactionId,Amount=paid.Amount,Status="Paid",CreatedAt=Now,ResponseJson=System.Text.Json.JsonSerializer.Serialize(new{Mode=Mode()})});
+            if(Mode()==PaymentGatewayMode.Live)Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"PAYMENT_CONFIRMED",order,paid.Id.ToString("N"),Now,("Amount",Elvorysa.Persistence.Settings.EmailOutboxWriter.Money(paid.Amount)));
+        }
         if(Mode()==PaymentGatewayMode.Live)Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"ORDER_CONFIRMED",order,order.Id.ToString("N"),Now);
-        db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=order.Id,PreviousStatus="Pending",NewStatus="Confirmed",Remarks="Stock reserved; awaiting online payment.",ChangedBy=actor,CreatedAt=Now});
+        db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=order.Id,PreviousStatus="Pending",NewStatus="Confirmed",Remarks=order.GrandTotal==0?"Stock reserved; store credits settled.":"Stock reserved; awaiting online payment.",ChangedBy=actor,CreatedAt=Now});
         await db.SaveChangesAsync(ct);var dto=await Dto(order,ct);await tx.CommitAsync(ct);return dto;
     }
     public async Task<CheckoutOrderDto> Get(Guid actor,Guid id,CancellationToken ct)=>await Dto(await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id&&x.UserId==actor,ct)??throw Error("Order not found.",404),ct);
