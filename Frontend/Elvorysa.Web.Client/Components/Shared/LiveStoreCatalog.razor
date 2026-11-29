@@ -18,7 +18,7 @@
 <div class="catalog-toolbar"><span>@Data.TotalCount results</span><GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/></div>
 @if(Busy){<p role="status">Loading products…</p>}else if(Data.Items.Count==0&&Error==""){<div class="empty-state"><Icon Name="search" Size="48"/><h2>No products found</h2><button class="black-btn" @onclick="Reset">Clear filters</button></div>}
 <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">@foreach(var p in Data.Items){<LiveProductCard @key="p.Id" Item="@p"/>}</div>
-<div class="action-row"><button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button><span>Page @Page</span><button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button></div></div></div></main><StoreFooter/>
+<GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" /></div></div></main><StoreFooter/>
 @code{
 [Parameter]public string? InitialQuery{get;set;} [Parameter]public Guid? CategoryId{get;set;} [Parameter]public Guid? BrandId{get;set;} [Parameter]public string? CategoryName{get;set;} [Parameter]public decimal? InitialMaxPrice{get;set;}
 private CategoryDto[] Categories=[];private BrandDto[] Brands=[];private PageResult<ProductDto> Data=new([],0,1,24);
@@ -40,6 +40,6 @@ private async Task ChangeCategory(Guid? id){if(Busy)return;SelectedCategory=id;F
 private async Task ChangeSort(string value){Sort=value;await Search();}
 private async Task Search(){if(Busy)return;Page=1;await Load();}
 private async Task Reset(){if(Busy)return;Query="";SelectedBrand=null;MinPrice=MaxPrice=null;Sort="name";await ChangeCategory(null);}
-private async Task Move(int by){if(Busy)return;Page+=by;await Load();}
+private async Task GoToPage(int page){if(Busy||page<1||Data.PageSize<=0||(long)(page-1)*Data.PageSize>=Data.TotalCount||page==Page)return;Page=page;await Load();}
 private async Task Load(){Busy=true;Error="";try{var path="products"+UiApi.Query(("q",Query),("categoryId",SelectedCategory?.ToString()),("brandId",SelectedBrand?.ToString()),("minPrice",MinPrice?.ToString(CultureInfo.InvariantCulture)),("maxPrice",MaxPrice?.ToString(CultureInfo.InvariantCulture)),("sort",Sort),("page",Page.ToString()));foreach(var filter in Filters.Values)path+="&filters="+Uri.EscapeDataString(filter);Data=await Api.Get<PageResult<ProductDto>>(path);}catch(UiApiException e){Error=e.Message;Data=new([],0,Page,24);}catch{Error="Unable to load products.";Data=new([],0,Page,24);}finally{Busy=false;}}
 }
