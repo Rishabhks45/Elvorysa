@@ -8,6 +8,8 @@ namespace Elvorysa.Api.Controllers;
 [Authorize(Policy=AuthPolicies.CustomerOnly)]
 public sealed class ShoppingController(ISender sender):ApiControllerBase
 {
+    [HttpPost("cart/merge")]
+    public async Task<ActionResult<ApiResponse<GuestCartMergeResult>>> Merge([FromBody]MergeGuestCartRequest input,CancellationToken ct)=>ApiOk(await sender.Send(new MergeGuestCartCommand(Actor,input),ct));
     [HttpGet("cart")]
     [ProducesResponseType<ApiResponse<CustomerCartDto>>(200)]
     public async Task<ActionResult<ApiResponse<CustomerCartDto>>> Cart(CancellationToken ct)=>ApiOk(await sender.Send(new CustomerCartQuery(Actor),ct));
