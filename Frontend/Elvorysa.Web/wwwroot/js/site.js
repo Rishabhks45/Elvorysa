@@ -169,3 +169,21 @@ window.elvorysaUploadAvatar = async function(input) {
 })();
 
 window.elvorysaProductPreview=(dialog,open)=>{if(!dialog)return;if(open&&!dialog.open)dialog.showModal();else if(!open&&dialog.open)dialog.close();};
+
+
+// Download a private PDF received via the authenticated UI API. No public file URL.
+window.elvorysaDownloadInvoice = function (name, base64) {
+    if (!/^[A-Z0-9-]{1,40}\.pdf$/i.test(name) || typeof base64 !== "string" || base64.length > 14000000)
+        throw new Error("Invalid invoice download.");
+    const raw = atob(base64);
+    if (!raw.startsWith("%PDF-")) throw new Error("Invalid PDF response.");
+    const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+};
