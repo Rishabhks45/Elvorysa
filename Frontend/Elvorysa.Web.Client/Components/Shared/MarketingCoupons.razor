@@ -8,7 +8,7 @@
 <section class="panel-box">
 <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault><input placeholder="Search coupon code" maxlength="200" @bind="Query"/><button class="outline-btn" type="submit" disabled="@Busy">Search</button></form>
 @if(Busy){<p role="status">Loading…</p>}
-<div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Minimum order</th><th>Schedule (UTC)</th><th>Usage</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Minimum order</th><th>Schedule (UTC)</th><th>Recorded uses / limit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
 @foreach(var c in Data.Items){<tr @key="c.Id"><td><strong>@c.Code</strong></td><td>@(c.DiscountType=="Percentage"?c.DiscountValue.ToString("0.##")+"%":"₹"+c.DiscountValue.ToString("N2"))</td><td>₹@c.MinOrder.ToString("N2")</td><td>@(c.StartsAt?.ToString("u")??"Not set")<p>@(c.ExpiresAt?.ToString("u")??"No expiry")</p></td><td>@c.UsageCount / @(c.UsageLimit?.ToString()??"Unlimited")</td><td>@(c.IsActive?"Active":c.UsageCount>0?"Used / inactive":"Draft")</td><td><div class="action-row">@if(c.UsageCount==0){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Edit</button>@if(!c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Archive(c)">Archive</button>}}else if(c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Deactivate</button>}</div></td></tr>}
 </tbody></table></div>
 @if(!Busy&&Data.TotalCount==0&&Error==""){<div class="empty-state"><p>No coupons found.</p></div>}
