@@ -48,6 +48,7 @@ public sealed class Refund
     public string Method { get; set; } = "";
     public decimal Amount { get; set; }
     public string? GatewayRefundId { get; set; }
+    public string? TenderAllocationJson {get;set;}
     public string Status { get; set; } = "Pending";
     public Guid? ApprovedBy { get; set; }
     public DateTimeOffset? RefundedAt { get; set; }
