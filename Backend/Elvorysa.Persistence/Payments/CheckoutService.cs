@@ -26,7 +26,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var enabled=options.Value.Enabled;
         if(enabled){try{await Enabled(ct);}catch(GatewayConfigurationException){enabled=false;}}
         var methods=await db.ShippingMethods.AsNoTracking().Where(x=>x.IsActive).OrderBy(x=>x.Charge).Select(x=>new CheckoutShippingMethod(x.Id,x.Name,x.Charge,x.FreeShippingThreshold,x.EstimatedDays)).ToListAsync(ct);
-        return new(enabled,Mode(),methods,enabled&&options.Value.CouponsEnabled);
+        return new(enabled,Mode(),methods,enabled&&options.Value.CouponsEnabled,enabled&&options.Value.BundlesEnabled);
     }
     private static string Field(string? v,int max,string name,bool optional=false)
     {
@@ -45,6 +45,16 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
     }
     private async Task<CheckoutQuote> Calculate(Guid actor,CheckoutQuoteRequest request,CancellationToken ct)
     {
+        BundleCheckoutSnapshot? bundle=null;
+        if(request.BundleId.HasValue)
+        {
+            if(!options.Value.BundlesEnabled||request.BundleQuantity is <1 or >20||!string.IsNullOrWhiteSpace(request.CouponCode)||request.Items is null||request.Items.Count!=0)throw Error("Bundle requires separate checkout with no coupon or extra items.",409);
+            var definition=await db.ProductBundles.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==request.BundleId&&x.IsActive&&x.BundlePrice!=null&&x.BundlePrice>0,ct)??throw Error("Bundle unavailable.",409);
+            var components=await db.ProductBundleItems.AsNoTracking().Where(x=>x.ProductBundleId==definition.Id).OrderBy(x=>x.ProductVariantId).Select(x=>new CheckoutLine(x.ProductVariantId,x.Quantity)).ToArrayAsync(ct);
+            if(components.Length is <1 or >50||components.Any(x=>x.Quantity<1||x.Quantity>20/request.BundleQuantity))throw Error("Invalid bundle quantity.",409);
+            bundle=new(definition.Id,definition.BundleName,request.BundleQuantity,definition.BundlePrice!.Value,components);
+            request=request with {Items=components.Select(x=>new CheckoutLine(x.VariantId,x.Quantity*bundle.Quantity)).ToArray()};
+        }
         if(request.Items is null||request.Items.Count is <1 or >50||request.Items.Any(x=>x is null||x.VariantId==Guid.Empty||x.Quantity is <1 or >20)||request.Items.Select(x=>x.VariantId).Distinct().Count()!=request.Items.Count)throw Error("Invalid checkout items.");
         var shipping=await db.ShippingMethods.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==request.ShippingMethodId&&x.IsActive,ct)??throw Error("Shipping method is unavailable.",409);
         var lines=new List<CheckoutQuoteLine>();decimal subtotal=0,tax=0;
@@ -52,6 +62,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         {
             var v=await db.ProductVariants.AsNoTracking().Include(x=>x.Product).ThenInclude(x=>x.Brand).Include(x=>x.Inventory)
                 .SingleOrDefaultAsync(x=>x.Id==item.VariantId&&x.IsActive&&x.Product.Status==ProductStatus.Active&&x.Product.Brand.IsActive,ct)??throw Error("Product is unavailable.",409);
+            if(await db.ProductBundles.AnyAsync(x=>x.ProductId==v.ProductId,ct))throw Error("Bundle parent SKU cannot be purchased as ordinary stock.",409);
             if(v.Inventory is null||v.Inventory.AvailableQuantity<item.Quantity)throw Error("Insufficient stock for "+v.Sku+".",409);
             if(!await db.ProductCategories.AnyAsync(x=>x.ProductId==v.ProductId&&x.IsPrimary&&x.Category.IsActive,ct))throw Error("Product category is unavailable.",409);
             var rate=await db.TaxRates.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==v.Product.TaxRateId&&x.IsActive,ct)??throw Error("Tax rate must be configured for "+v.Sku+".",409);
@@ -60,7 +71,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             if(v.SellingPrice+decimal.Round(v.SellingPrice*rate.Rate/100m,2,MidpointRounding.AwayFromZero)>v.Mrp)throw Error("Tax-inclusive price exceeds MRP for "+v.Sku+".",409);
             lines.Add(new(v.Id,v.Product.Name,v.Sku,item.Quantity,v.SellingPrice,rate.Rate,lineTax,net+lineTax));subtotal+=net;tax+=lineTax;
         }
-        var promotion=await ResolvePromotion(actor,request.CouponCode,lines,ct);
+        var promotion=bundle is null?await ResolvePromotion(actor,request.CouponCode,lines,ct):(Coupon:(Elvorysa.Domain.Marketing.Coupon?)null,Allocations:(decimal[]?)BundlePriceRules.Allocate(lines,bundle));
         var coupon=promotion.Coupon;
         var discount=promotion.Allocations?.Sum()??0m;
         if(promotion.Allocations is {} allocated)
@@ -76,7 +87,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         // Preserve the existing pre-discount free-delivery threshold.
         var charge=shipping.FreeShippingThreshold.HasValue&&subtotal>=shipping.FreeShippingThreshold.Value?0:shipping.Charge;
         var total=subtotal-discount+tax+charge;_=RazorpayPaymentRules.ToMinor(total);
-        return new(lines,subtotal,tax,charge,total,discount,coupon?.Code,coupon?.Automatic??false);
+        return new(lines,subtotal,tax,charge,total,discount,coupon?.Code,coupon?.Automatic??false,bundle);
     }
     private async Task<(Elvorysa.Domain.Marketing.Coupon? Coupon,decimal[]? Allocations)> ResolvePromotion(Guid actor,string? code,IReadOnlyList<CheckoutQuoteLine> lines,CancellationToken ct)
     {
@@ -123,7 +134,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
     private async Task<CheckoutOrderDto> Dto(Order order,CancellationToken ct)
     {
         var lines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.Id).Select(x=>new CheckoutQuoteLine(x.ProductVariantId,x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.TaxRate,x.TaxAmount,x.Total,x.Discount)).ToListAsync(ct);
-        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping,order.CreatedAt,order.Discount,order.CouponCode);
+        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping,order.CreatedAt,order.Discount,order.CouponCode,order.BundleSnapshot is null?null:System.Text.Json.JsonSerializer.Deserialize<BundleCheckoutSnapshot>(order.BundleSnapshot));
     }
     public async Task<CheckoutOrderDto> Place(Guid actor,PlaceCheckoutOrderRequest request,CancellationToken ct)
     {
@@ -141,6 +152,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         if(await db.Orders.AnyAsync(x=>x.UserId==actor&&x.OrderStatus=="Confirmed"&&(x.PaymentStatus=="Pending"||x.PaymentStatus=="Authorized"),ct))
             throw Error("Complete your existing unpaid order first. Contact support for cancellation.",409);
         Elvorysa.Domain.Shopping.Cart? cart=null;
+        if(request.BundleId.HasValue&&request.CartId.HasValue)throw Error("Bundle checkout cannot convert a shopping cart.",409);
         if(request.CartId.HasValue)
         {
             cart=await db.Carts.SingleOrDefaultAsync(x=>x.Id==request.CartId&&x.UserId==actor&&x.Status=="Active",ct)??throw Error("Cart no longer active.",409);
@@ -148,9 +160,10 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             var cartLines=await db.CartItems.AsNoTracking().Where(x=>x.CartId==cart.Id).Select(x=>new CheckoutLine(x.ProductVariantId,x.Quantity)).ToListAsync(ct);
             if(request.Items is null||!cartLines.OrderBy(x=>x.VariantId).SequenceEqual(request.Items.OrderBy(x=>x.VariantId)))throw Error("Cart changed. Refresh checkout.",409);
         }
-        var quote=await Calculate(actor,new(request.Items,request.ShippingMethodId,request.CouponCode),ct);
+        var quote=await Calculate(actor,new(request.Items,request.ShippingMethodId,request.CouponCode,request.BundleId,request.BundleQuantity),ct);
         if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
         var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,CreatedAt=Now,PlacedAt=Now};
+        if(quote.Bundle is not null)order.BundleSnapshot=System.Text.Json.JsonSerializer.Serialize(quote.Bundle);
         var business=await store.Business(ct);
         if(!string.IsNullOrWhiteSpace(business.Gstin)&&!string.IsNullOrWhiteSpace(business.LegalName))
             order.GstSellerSnapshot=System.Text.Json.JsonSerializer.Serialize(new GstInvoiceSeller(business.LegalName,business.TradeName,business.Gstin,business.Address,business.City,business.StateCode,business.PostalCode,business.InvoicePrefix));
