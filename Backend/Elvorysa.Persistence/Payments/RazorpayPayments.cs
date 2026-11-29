@@ -49,12 +49,12 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).ToListAsync(ct);
         if(items.Count==0 || !await db.OrderAddresses.AnyAsync(x=>x.OrderId==order.Id&&x.Type=="Shipping",ct))
             throw Conflict("Order must have items and a shipping address.");
+        var ids=items.Select(x=>x.Id).ToArray();
+        var balances=await db.InventoryTransactions.AsNoTracking().Where(x=>x.ReferenceType=="OrderItem"&&x.ReferenceId.HasValue&&ids.Contains(x.ReferenceId.Value))
+            .GroupBy(x=>new{x.ReferenceId,x.ProductVariantId}).Select(g=>new{g.Key,Reserved=g.Sum(x=>(long)x.ReservedQuantityChange)}).ToListAsync(ct);
         foreach(var item in items)
-        {
-            var reserved=await db.InventoryTransactions.Where(x=>x.ReferenceType=="OrderItem"&&x.ReferenceId==item.Id&&x.ProductVariantId==item.ProductVariantId)
-                .SumAsync(x=>(long)x.ReservedQuantityChange,ct);
-            if(reserved!=item.Quantity)throw Conflict("Order does not own the required stock reservation.");
-        }
+            if(balances.SingleOrDefault(x=>x.Key.ReferenceId==item.Id&&x.Key.ProductVariantId==item.ProductVariantId)?.Reserved!=item.Quantity)
+                throw Conflict("Order does not own the required stock reservation.");
     }
     private async Task<Intent> ReadIntent(Guid paymentId,CancellationToken ct)
     {
@@ -189,6 +189,34 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
             {e.Status="Processed";e.ProcessedAt=Now;}
         }
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Status(p,intent);
+    }
+    public async Task<RazorpayOrderReview> ReviewOrderAsync(Guid paymentId,CancellationToken ct)
+    {
+        var p=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==paymentId&&x.Gateway==Provider,ct)??throw Missing();
+        if(p.GatewayOrderId is null)throw Conflict("Recover the gateway order using its original receipt first.");
+        var intent=await ReadIntent(p.Id,ct);var keys=await ReadCredentials(intent,ct);
+        var order=await gateway.GetOrderAsync(keys,p.GatewayOrderId,ct);
+        RazorpayPaymentRules.ValidateOrder(order,RazorpayPaymentRules.ToMinor(p.Amount),intent.Receipt);
+        if(order.Id!=p.GatewayOrderId)throw Conflict("Gateway order mismatch.");
+        var attempts=await gateway.GetOrderPaymentsAsync(keys,order.Id,ct);
+        var failed=attempts.Count(x=>x.Status=="failed");
+        if(p.Status is "Paid" or "PartiallyRefunded" or "Refunded")return new(order.Status,attempts.Count,failed,"Already settled locally; review any cancellation with support.");
+        var captured=attempts.Where(x=>x.Status=="captured"&&x.Captured).ToArray();
+        if(captured.Length>1)throw Conflict("Multiple captured payments require manual reconciliation.");
+        if(captured.Length==1)
+        {
+            await ReconcileAsync(p.Id,captured[0].Id,ct);
+            return new(order.Status,attempts.Count,failed,"Capture reconciled. Any cancellation hold remains active.");
+        }
+        var authorized=attempts.Where(x=>x.Status=="authorized"&&!x.Captured).ToArray();
+        if(authorized.Length==1)
+        {
+            await ReconcileAsync(p.Id,authorized[0].Id,ct);
+            return new(order.Status,attempts.Count,failed,"Authorization reconciled; hold remains.");
+        }
+        // An attempted/created order is not terminal even if every visible
+        // attempt failed. Do not release stock or reward reservations here.
+        return new(order.Status,attempts.Count,failed,"Non-payment is not terminally verified; keep reservations held.");
     }
     public async Task<RazorpayPaymentStatus> StatusAsync(Guid orderId,Guid actor,CancellationToken ct)
     {
