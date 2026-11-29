@@ -102,7 +102,7 @@ app.Use(async (context, next) =>
     finally { context.Request.Path = original; }
 });
 if(Directory.Exists(demoImageRoot))
-    app.UseStaticFiles(new StaticFileOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(demoImageRoot), RequestPath="/uploads/catalog-demo", OnPrepareResponse=ctx=> {ctx.Context.Response.Headers["X-Content-Type-Options"]="nosniff";ctx.Context.Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";} });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(demoImageRoot), ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider { Mappings = { [".webp"] = "image/webp" } }, RequestPath="/uploads/catalog-demo", OnPrepareResponse=ctx=> {ctx.Context.Response.Headers["X-Content-Type-Options"]="nosniff";ctx.Context.Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";} });
 app.UseStatusCodePages(async context =>
 {
     var response = context.HttpContext.Response;
