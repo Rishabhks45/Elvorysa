@@ -1,4 +1,5 @@
 using Elvorysa.Application.Catalog;
+using Elvorysa.Application.Auth;
 using Elvorysa.Application.Inventory;
 using Elvorysa.Application.Payments;
 using Elvorysa.Contracts;
@@ -16,6 +17,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         {
             ValidationException => 400,
             CatalogException e => e.Status,
+            AdminUserManagementException e => e.Status,
             InventoryException e => e.Status,
             GatewayConfigurationException e => e.Status,
             BadHttpRequestException e => e.StatusCode,
@@ -25,6 +27,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         {
             ValidationException => "Validation failed.",
             CatalogException e => e.Message,
+            AdminUserManagementException e => e.Message,
             InventoryException e => e.Message,
             GatewayConfigurationException e => e.Message,
             BadHttpRequestException => "Invalid HTTP request.",
