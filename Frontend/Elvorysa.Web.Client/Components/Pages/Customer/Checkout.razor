@@ -7,8 +7,7 @@
 @inject NavigationManager Nav
 <PageTitle>Checkout | ELVORYSA</PageTitle>
 <main class="shell inner-page secure-checkout">
-<div class="breadcrumb"><a href="/cart">Shopping bag</a> / Checkout</div>
-<div class="page-heading"><div><p class="eyebrow">YOUR BEAUTY BAG</p><h1>Checkout</h1><p>Delivery and secure payment details</p></div></div>
+<PageHeader Title="Checkout" Description="Delivery and secure payment details" RootLabel="Shopping bag" RootHref="/cart" />
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice" role="status">@Message</p>}
 @if(!Ready){<div class="panel-box"><p>Loading checkout…</p></div>}
