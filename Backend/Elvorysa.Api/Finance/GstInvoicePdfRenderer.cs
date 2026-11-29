@@ -29,9 +29,10 @@ public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):I
                 page.Header().Column(c=>
                 {
                     c.Item().Text(d.Seller.TradeName).FontSize(20).Bold().FontColor("#70202D");
-                    c.Item().Text("TAX INVOICE · INR").FontSize(14).Bold();
-                    c.Item().Text("Invoice "+d.Number+" | "+FinanceDates.IndiaDate(d.IssuedAt).ToString("dd MMM yyyy"));
+                    c.Item().Text(d.OriginalInvoiceNumber is null?"TAX INVOICE · INR":"CREDIT NOTE · INR").FontSize(14).Bold();
+                    c.Item().Text((d.OriginalInvoiceNumber is null?"Invoice ":"Credit note ")+d.Number+" | "+FinanceDates.IndiaDate(d.IssuedAt).ToString("dd MMM yyyy"));
                     c.Item().Text("Order "+d.Data.OrderNumber);
+                    if(d.OriginalInvoiceNumber is not null){c.Item().Text("Original invoice "+d.OriginalInvoiceNumber+" | "+d.OriginalInvoiceDate?.ToString("dd MMM yyyy"));c.Item().Text("Reason: Returned merchandise");}
                 });
                 page.Content().PaddingVertical(12).Column(c=>
                 {
