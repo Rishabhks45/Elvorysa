@@ -84,7 +84,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         if(!ReturnAllowed(o)||!await WithinReturnWindow(o,ct))return [];
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==o.Id).ToListAsync(ct);var result=new List<ReturnableItemDto>();
         var ids=items.Select(x=>x.Id).ToArray();
-        var reserved=await (from i in db.ReturnItems.AsNoTracking() join r in db.ReturnRequests.AsNoTracking() on i.ReturnRequestId equals r.Id where ids.Contains(i.OrderItemId)&&r.Status!="Rejected"&&r.Status!="Cancelled" group i by i.OrderItemId into g select new{Id=g.Key,Qty=g.Sum(x=>(long)x.Quantity)}).ToDictionaryAsync(x=>x.Id,x=>x.Qty,ct);
+        var reserved=await (from i in db.ReturnItems.AsNoTracking() join r in db.ReturnRequests.AsNoTracking() on i.ReturnRequestId equals r.Id where ids.Contains(i.OrderItemId)&&r.Status!="Rejected"&&r.Status!="Cancelled"&&i.Status!="Rejected" group i by i.OrderItemId into g select new{Id=g.Key,Qty=g.Sum(x=>(long)x.Quantity)}).ToDictionaryAsync(x=>x.Id,x=>x.Qty,ct);
         foreach(var x in items){var remaining=Math.Max(0,x.Quantity-reserved.GetValueOrDefault(x.Id));if(remaining>0)result.Add(new(x.Id,x.ProductName,x.Sku,x.Quantity,(int)remaining));}
         return result;
     }
