@@ -1,6 +1,7 @@
 @page "/product/{Slug}"
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Microsoft.JSInterop.IJSRuntime GuestJs
 @inject IPublicStoreReader PublicStore
 @inject UiSession Session
 @inject NavigationManager Nav
@@ -40,7 +41,7 @@ protected override async Task OnParametersSetAsync()
 }
 private bool ShoppingBusy;private string ShoppingMessage="";
 private string LoginUrl()=>"/login?returnUrl="+Uri.EscapeDataString("/"+Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/'));
-private async Task AddBag(){if(ShoppingBusy||Variant is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo(LoginUrl());return;}var cart=await Api.Get<CustomerCartDto>("shopping/cart");var qty=(cart.Items.FirstOrDefault(x=>x.VariantId==Variant.Id)?.Quantity??0)+1;await Api.Save<CustomerCartDto>("PUT","shopping/cart/items/"+Variant.Id,new SetCartItemRequest(qty));ShoppingMessage="Added to bag.";}catch(UiApiException e) when(e.Status==401){Nav.NavigateTo(LoginUrl());}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to update bag.";}finally{ShoppingBusy=false;}}
+private async Task AddBag(){if(ShoppingBusy||Variant is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){await GuestBag.Set(GuestJs,Variant.Id,Slug,1,Variant.AvailableQuantity,true);ShoppingMessage="Added to bag.";return;}var cart=await Api.Get<CustomerCartDto>("shopping/cart");var qty=(cart.Items.FirstOrDefault(x=>x.VariantId==Variant.Id)?.Quantity??0)+1;await Api.Save<CustomerCartDto>("PUT","shopping/cart/items/"+Variant.Id,new SetCartItemRequest(qty));ShoppingMessage="Added to bag.";}catch(UiApiException e) when(e.Status==401){Nav.NavigateTo(LoginUrl());}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to update bag.";}finally{ShoppingBusy=false;}}
 private async Task SaveWish(){if(ShoppingBusy||Product is null)return;ShoppingBusy=true;ShoppingMessage="";try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo(LoginUrl());return;}await Api.Save<WishlistItemDto[]>("PUT","shopping/wishlist/"+Product.Id,new {});ShoppingMessage="Saved to wishlist.";}catch(UiApiException e) when(e.Status==401){Nav.NavigateTo(LoginUrl());}catch(UiApiException e){ShoppingMessage=e.Message;}catch{ShoppingMessage="Unable to save product.";}finally{ShoppingBusy=false;}}
 private void UpdateImage(){SelectedImage=Product?.Images.FirstOrDefault(x=>x.VariantSku==Variant?.Sku&&x.IsPrimary)?.ImageUrl??Product?.Images.FirstOrDefault(x=>x.VariantSku is null&&x.IsPrimary)?.ImageUrl??Product?.Images.FirstOrDefault()?.ImageUrl;}
 private static string VariantLabel(PublicProductDetail p,PublicVariantDetail v)=>v.Options.Count==0?v.Sku:string.Join(" / ",v.Options.Select(o=>p.VariantAxes.FirstOrDefault(a=>a.AttributeId==o.AttributeId)?.Values.FirstOrDefault(x=>x.Id==o.AttributeValueId)?.Data.Value??v.Sku));
