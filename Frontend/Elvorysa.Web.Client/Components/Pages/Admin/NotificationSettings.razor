@@ -24,7 +24,7 @@
 @if(Archiving){<p>Archive <strong>@Input.Code</strong> (@Input.Channel)?</p>}
 else{
 <label>Template code<input list="email-event-codes" required maxlength="100" pattern="[A-Z][A-Z0-9_]*" disabled="@ReadOnly" @bind="Input.Code"/></label>
-<datalist id="email-event-codes">@foreach(var code in EventCodes){<option value="@code"></option>}</datalist>
+<datalist id="email-event-codes">@foreach(var eventCode in EventCodes){<option value="@eventCode"></option>}</datalist>
 <label>Channel<select disabled="@ReadOnly" @bind="Input.Channel"><option value="Email">Email</option><option value="Sms">SMS</option><option value="Push">Push</option><option value="InApp">In-app</option></select></label>
 <label>Subject<input maxlength="250" required="@(Input.Channel=="Email")" disabled="@ReadOnly" @bind="Input.Subject" @bind:event="oninput"/></label>
 <label>Message body<textarea rows="8" required maxlength="16000" disabled="@ReadOnly" @bind="Input.Body" @bind:event="oninput"/></label>
