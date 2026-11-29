@@ -1,10 +1,16 @@
 namespace Elvorysa.Contracts;
 
 public sealed record MarketingSearch(string? Query=null,int Page=1,int PageSize=24);
-public sealed record CouponDto(Guid Id,string Code,string DiscountType,decimal DiscountValue,decimal MinOrder,decimal? MaxDiscount,int? UsageLimit,int? PerUserLimit,DateTimeOffset? StartsAt,DateTimeOffset? ExpiresAt,bool IsActive,int UsageCount);
+public sealed record CouponDto(Guid Id,string Code,string DiscountType,decimal DiscountValue,decimal MinOrder,decimal? MaxDiscount,int? UsageLimit,int? PerUserLimit,DateTimeOffset? StartsAt,DateTimeOffset? ExpiresAt,bool IsActive,int UsageCount,bool Automatic=false,int MinQuantity=1,int? BuyQuantity=null,int? GetQuantity=null,Guid[]? ProductIds=null,Guid[]? CategoryIds=null);
 public sealed class CouponInput
 {
     public string Code{get;set;}="";
+    public bool Automatic{get;set;}
+    public int MinQuantity{get;set;}=1;
+    public int? BuyQuantity{get;set;}
+    public int? GetQuantity{get;set;}
+    public Guid[] ProductIds{get;set;}=[];
+    public Guid[] CategoryIds{get;set;}=[];
     public string DiscountType{get;set;}="Percentage";
     public decimal DiscountValue{get;set;}
     public decimal MinOrder{get;set;}
