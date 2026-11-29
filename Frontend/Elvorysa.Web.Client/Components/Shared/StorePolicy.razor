@@ -1,7 +1,6 @@
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Store
-<PageTitle>@Title | ELVORYSA</PageTitle>
-<HeadContent>@if(string.IsNullOrWhiteSpace(Body)){<meta name="robots" content="noindex, follow"/>}</HeadContent>
+<PublicPageSeo Title="@Title" Description="@($"Read the published ELVORYSA {Title.ToLowerInvariant()}.")" NoIndex="@(Error||string.IsNullOrWhiteSpace(Body))"/>
 <StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / @Title</div><div class="panel-box prose-page"><p class="eyebrow">ABOUT ELVORYSA</p><h1>@Title</h1>
 @if(Error){<p role="alert">Policy unavailable. Contact customer care.</p>}
 else if(string.IsNullOrWhiteSpace(Body)){<p>The business has not published this policy yet.</p>}
