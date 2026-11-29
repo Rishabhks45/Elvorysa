@@ -17,7 +17,7 @@ public sealed class CheckoutController(ISender sender):ApiControllerBase
     public async Task<ActionResult<ApiResponse<CheckoutAvailability>>> Availability(CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutAvailabilityQuery(),ct));
     [HttpPost("quote")]
     [ProducesResponseType<ApiResponse<CheckoutQuote>>(200)]
-    public async Task<ActionResult<ApiResponse<CheckoutQuote>>> Quote([FromBody]CheckoutQuoteRequest request,CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutQuoteQuery(request),ct));
+    public async Task<ActionResult<ApiResponse<CheckoutQuote>>> Quote([FromBody]CheckoutQuoteRequest request,CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutQuoteQuery(Actor,request),ct));
     [HttpPost("orders")]
     [ProducesResponseType<ApiResponse<CheckoutOrderDto>>(200)]
     public async Task<ActionResult<ApiResponse<CheckoutOrderDto>>> Place([FromBody]PlaceCheckoutOrderRequest request,CancellationToken ct)=>ApiOk(await sender.Send(new PlaceCheckoutOrderCommand(Actor,request),ct));
