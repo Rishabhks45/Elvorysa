@@ -1,7 +1,6 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
-<StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/">Home</a> / @Heading</div>
-<div class="page-heading"><div><p class="eyebrow">THE BEAUTY EDIT</p><h1>@Heading</h1><p>@Data.TotalCount products to discover</p></div><a class="outline-btn" href="/compare"><Icon Name="layers" Size="17"/> Compare</a></div>
+<StoreHeader/><main class="shell inner-page"><PageHeader Title="@Heading" Description="@($"{Data.TotalCount} products to discover")"><Actions><a class="outline-btn" href="/compare"><Icon Name="layers" Size="17"/> Compare</a></Actions></PageHeader>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 <div class="catalog-layout"><aside class="filter-panel">
 <h3>Filters</h3>
