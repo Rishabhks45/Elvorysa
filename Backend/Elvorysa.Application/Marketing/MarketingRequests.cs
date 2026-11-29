@@ -67,7 +67,6 @@ public sealed class CouponInputValidator:AbstractValidator<CouponInput>
         RuleFor(x=>x.UsageLimit).Must(v=>v is null||v>0);
         RuleFor(x=>x.PerUserLimit).Must(v=>v is null||v>0);
         RuleFor(x=>x).Must(x=>!x.StartsAt.HasValue||!x.ExpiresAt.HasValue||x.ExpiresAt>x.StartsAt).WithMessage("Expiry must follow start.");
-        RuleFor(x=>x.IsActive).Equal(false).WithMessage("Coupon redemption is not enabled yet; save as draft.");
     }
 }
 public sealed class BundleInputValidator:AbstractValidator<BundleInput>
