@@ -100,6 +100,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         var status=remote.Status switch{"processed"=>"Succeeded","pending"=>"Processing","failed"=>"Failed",_=>throw Conflict("Unknown provider refund status.")};
         if(r.Status=="Succeeded"&&status!="Succeeded")throw Conflict("Cannot regress successful refund.");
         if(r.Status is not ("Processing" or "Succeeded" or "Failed"))throw Conflict("Refund has no approved submission intent.");
+        var newlySucceeded=r.Status!="Succeeded"&&status=="Succeeded";
         r.GatewayRefundId=remote.Id;r.Status=status;r.UpdatedAt=Now;
         if(status=="Succeeded")
         {
@@ -108,6 +109,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
             r.RefundedAt??=Now;
             p.Status=total==p.Amount?"Refunded":"PartiallyRefunded";p.UpdatedAt=Now;
             var order=await LoadOrder(p.OrderId,null,ct);order.PaymentStatus=p.Status;order.UpdatedAt=Now;
+            if(newlySucceeded&&intent.Mode==PaymentGatewayMode.Live)Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"REFUND_CONFIRMED",order,r.Id.ToString("N"),Now,("Amount",Elvorysa.Persistence.Settings.EmailOutboxWriter.Money(r.Amount)));
             // Return completion/restocking is a separate inspected physical goods operation.
         }
         var type=status=="Succeeded"?"RazorpayRefundProcessed":status=="Failed"?"RazorpayRefundFailed":"RazorpayRefundPending";
