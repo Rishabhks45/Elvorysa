@@ -420,3 +420,27 @@ h1:focus{outline:none}
 .cms-store-link img{object-fit:contain}
 .cms-collection-cover{display:block;width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin:0 0 24px}
 @media(max-width:480px){.cms-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-editor-body{padding:16px}.cms-selected-item{align-items:flex-start;flex-wrap:wrap}}
+
+
+/* Finance dashboard and report components */
+.finance-overview{min-width:0}
+.finance-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.finance-filters label{display:grid;gap:5px;font-size:12px;color:#756762}
+.finance-filters input,.finance-filters select{min-height:40px;padding:8px 10px;border:1px solid #e4dad4;border-radius:7px;background:#fff;color:#302522;max-width:100%}
+.finance-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.finance-metric{border:1px solid #eadfd8;border-radius:9px;padding:12px;background:#faf7f4;min-width:0}
+.finance-metric small{display:block;font-size:12px;color:#756762}
+.finance-metric strong{display:block;font-size:clamp(16px,1.6vw,23px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:5px;color:#302522}
+.finance-chart-scroll{overflow:auto;padding:8px 0}
+.finance-chart{display:flex;align-items:stretch;justify-content:space-around;gap:10px;min-width:max-content;padding:8px 6px}
+.finance-chart-month{display:flex;flex-direction:column;align-items:center;flex:1;min-width:54px;gap:8px}
+.finance-bars{height:160px;width:100%;display:flex;gap:5px;justify-content:center;align-items:flex-end;border-bottom:1px solid #e4dad4;background:repeating-linear-gradient(to top,transparent 0,transparent 39px,#eee6e0 39px,#eee6e0 40px)}
+.finance-bar{width:min(19px,40%);border-radius:4px 4px 0 0}
+.finance-chart-month small{font-size:10px;color:#756762;white-space:nowrap}
+.finance-bar.captured,.finance-legend .captured{background:#70202d}
+.finance-bar.refunded,.finance-legend .refunded{background:#c6a06e}
+.finance-legend{justify-content:center;gap:20px;font-size:12px;margin:10px 0}
+.finance-legend span{display:inline-flex;gap:6px;align-items:center}
+.finance-legend i{width:10px;height:10px;border-radius:2px}
+.finance-overview details{margin:16px 0}
+@media(max-width:640px){.finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-filters label{flex:1 1 120px;min-width:0}}
