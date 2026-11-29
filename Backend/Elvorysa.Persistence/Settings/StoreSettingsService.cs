@@ -52,7 +52,7 @@ public sealed class StoreSettingsService(ElvorysaDbContext db,TimeProvider clock
     public async Task<PublicStoreSettings> Public(CancellationToken ct)
     {
         var business=await Business(ct);var seo=await Seo(ct);
-        return new(business.TradeName,business.SupportEmail,business.SupportPhone,seo);
+        return new(business.TradeName,business.SupportEmail,business.SupportPhone,seo,business.PoliciesApproved&&!string.IsNullOrWhiteSpace(business.PrivacyPolicy)&&!string.IsNullOrWhiteSpace(business.TermsPolicy)&&!string.IsNullOrWhiteSpace(business.ReturnPolicy)?new PublishedStorePolicies(business.PrivacyPolicy,business.TermsPolicy,business.ReturnPolicy):null);
     }
     private static NotificationTemplateDto Dto(NotificationTemplate x)=>new(x.Id,x.Code,x.Channel,x.Subject,x.Body,
         StoreSettingsRules.Variables(x.Subject+" "+x.Body),x.IsActive);
