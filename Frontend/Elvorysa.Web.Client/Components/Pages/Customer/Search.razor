@@ -1,5 +1,4 @@
 @page "/search"
-<PageTitle>Products | ELVORYSA</PageTitle>
 <LiveStoreCatalog InitialQuery="@Query" CategoryId="@CategoryId" BrandId="@BrandId" />
 @code {
 [SupplyParameterFromQuery(Name="q")] public string? Query{get;set;}
