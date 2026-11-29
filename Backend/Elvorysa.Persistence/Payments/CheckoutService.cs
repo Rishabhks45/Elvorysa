@@ -71,6 +71,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             {
                 var line=lines[i];var net=line.UnitPrice*line.Quantity-allocated[i];
                 var lineTax=CheckoutDiscountRules.Round(net*line.TaxRate/100m);
+                if(net+lineTax<0.01m*line.Quantity)throw Error("Coupon would create a zero-value return unit; choose a smaller discount.",409);
                 lines[i]=line with {Discount=allocated[i],TaxAmount=lineTax,Total=net+lineTax};
             }
             tax=lines.Sum(x=>x.TaxAmount);
