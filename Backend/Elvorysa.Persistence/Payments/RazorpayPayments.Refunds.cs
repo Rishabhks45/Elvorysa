@@ -38,6 +38,19 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
                 !await db.CouponUsages.AnyAsync(x=>x.OrderId==order.Id&&x.Discount==order.Discount&&x.UserId==order.UserId,ct))
                 throw Conflict("Coupon order allocation does not reconcile.");
         }
+        if(order.TenderAllocationJson is not null)
+        {
+            Elvorysa.Application.Rewards.TenderAllocationSnapshot? snapshot;
+            try{snapshot=System.Text.Json.JsonSerializer.Deserialize<Elvorysa.Application.Rewards.TenderAllocationSnapshot>(order.TenderAllocationJson);}
+            catch(System.Text.Json.JsonException){throw Conflict("Invalid order tender snapshot.");}
+            var orderLines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).ToListAsync(ct);
+            if(snapshot is null||snapshot.Version!=1||snapshot.Lines is null||snapshot.Lines.Any(x=>x is null||x.Tender is null||x.Payable<0||
+                x.Tender.Gateway!=x.Payable||x.Tender.Wallet!=0||x.Tender.Loyalty!=0||x.Tender.GiftCard!=0)||
+                snapshot.Lines.Length!=orderLines.Count+1||snapshot.Lines.Count(x=>x.OrderItemId==null&&x.Payable==order.Shipping)!=1||
+                orderLines.Any(l=>snapshot.Lines.Count(x=>x.OrderItemId==l.Id&&x.Payable==l.Total)!=1)||
+                snapshot.Lines.Sum(x=>x.Payable)!=order.GrandTotal)
+                throw Conflict("Order tender allocation does not reconcile.");
+        }
         var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==request.Id).ToListAsync(ct);
         if(items.Count==0||items.Any(x=>x.Status!="Inspected"||x.Quantity<=0||x.RefundAmount<0))throw Conflict("Return items must be inspected.");
         foreach(var item in items)
@@ -79,6 +92,10 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
             intent=await ReadIntent(payment.Id,ct);keys=await ReadCredentials(intent,ct);
             // Persist the intent BEFORE provider POST, with stable receipt/idempotency key.
             refund=new Refund{ReturnRequestId=request.Id,PaymentId=payment.Id,Method=Provider,Amount=amount,Status="Processing",ApprovedBy=actor,CreatedAt=Now};
+            // Freeze approved return line values before submitting the provider intent.
+            var refundItems=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==request.Id).OrderBy(x=>x.Id).ToListAsync(ct);
+            var refundLines=refundItems.Select(x=>new Elvorysa.Application.Rewards.TenderAllocationLine(x.OrderItemId,x.RefundAmount,new(x.RefundAmount,0,0,0))).ToArray();
+            refund.TenderAllocationJson=System.Text.Json.JsonSerializer.Serialize(new Elvorysa.Application.Rewards.TenderAllocationSnapshot(1,refundLines));
             db.Refunds.Add(refund);db.PaymentTransactions.Add(new PaymentTransaction{PaymentId=payment.Id,Type="RazorpayRefundIntent",GatewayReference=refund.Id.ToString("N"),Amount=amount,Status="Processing",CreatedAt=Now});
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         }
