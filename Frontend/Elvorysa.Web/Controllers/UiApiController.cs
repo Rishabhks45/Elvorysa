@@ -45,7 +45,7 @@ public sealed class UiApiController(
     private const int MaxRequestBytes = 4 * 1024 * 1024;
 
     private static readonly Regex AdminPath = new(
-        @"^admin/(?:marketing/(?:(?:coupons|bundles)(?:/[0-9a-fA-F-]{36})?|variants|reviews(?:/[0-9a-fA-F-]{36}/status)?|abandoned-carts)|cms/(?:(?:media|banners|collections|sections)(?:/[0-9a-fA-F-]{36})?|options/(?:products|categories|brands|collections|hero))|(?:customers|backoffice-users)(?:/[0-9a-fA-F-]{36}/status)?|activity-logs|catalog/(?:categories|brands|attributes|attribute-values|category-attributes|tax-rates|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?|fulfillment/(?:orders|returns)(?:/[0-9a-fA-F-]{36}/status)?|store-configuration/(?:tax-rates|shipping-methods)(?:/[0-9a-fA-F-]{36})?|refunds/razorpay(?:/returns/[0-9a-fA-F-]{36}|/[0-9a-fA-F-]{36}/recover)?)$",
+        @"^admin/(?:finance/(?:overview|sales|products|customers|invoices(?:/preview/[0-9a-fA-F-]{36})?)|marketing/(?:(?:coupons|bundles)(?:/[0-9a-fA-F-]{36})?|variants|reviews(?:/[0-9a-fA-F-]{36}/status)?|abandoned-carts)|cms/(?:(?:media|banners|collections|sections)(?:/[0-9a-fA-F-]{36})?|options/(?:products|categories|brands|collections|hero))|(?:customers|backoffice-users)(?:/[0-9a-fA-F-]{36}/status)?|activity-logs|catalog/(?:categories|brands|attributes|attribute-values|category-attributes|tax-rates|products)(?:/[0-9a-fA-F-]{36}(?:/effective-attributes|/generate-variants)?|/import|/bulk-prices)?|inventory(?:/[0-9a-fA-F-]{36}(?:/adjustments|/threshold)?|/low-stock|/summary|/transactions|/reports/valuation)?|payment-gateways/razorpay(?:/Test|/Live|/webhook-events)?|payments/razorpay(?:/[0-9a-fA-F-]{36}/(?:reconcile|recover-order))?|fulfillment/(?:orders|returns)(?:/[0-9a-fA-F-]{36}/status)?|store-configuration/(?:tax-rates|shipping-methods)(?:/[0-9a-fA-F-]{36})?|refunds/razorpay(?:/returns/[0-9a-fA-F-]{36}|/[0-9a-fA-F-]{36}/recover)?)$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex CustomerPath = new(
@@ -184,7 +184,7 @@ public sealed class UiApiController(
             }
             if (isAdmin && entry!.Auth.User.Role is not (UserRole.Admin or UserRole.BackofficeUser))
                 return StatusCode(StatusCodes.Status403Forbidden);
-            if (isAdmin && (path.StartsWith("admin/marketing/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/cms/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/customers", StringComparison.OrdinalIgnoreCase) ||
+            if (isAdmin && (path.StartsWith("admin/finance/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/marketing/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/cms/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/customers", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("admin/backoffice-users", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("admin/activity-logs", StringComparison.OrdinalIgnoreCase)) && entry!.Auth.User.Role != UserRole.Admin)
                 return StatusCode(StatusCodes.Status403Forbidden);
