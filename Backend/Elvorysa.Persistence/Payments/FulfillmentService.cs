@@ -41,6 +41,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         var o=await Order(orderId,ct);
         if(o.OrderStatus==request.Status){var saved=await Summary(o,ct);await tx.CommitAsync(ct);return saved;}
         if(o.PaymentStatus!="Paid")throw Error("Only fully paid orders can be fulfilled.");
+        if(o.CancellationRequestedAt.HasValue)throw Error("Customer cancellation request requires resolution before fulfillment.");
         var allowed=(o.OrderStatus,request.Status) is ("Confirmed","Processing") or ("Processing","Packed") or ("Packed","Shipped") or ("Shipped","OutForDelivery") or ("OutForDelivery","Delivered") or ("Shipped","Delivered");
         if(!allowed)throw Error("Invalid order status transition.");
         if(request.Status=="Shipped")
@@ -157,12 +158,35 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
     }
     public Task<bool> CancelUnstarted(Guid orderId,CancellationToken ct)=>CancelCore(orderId,null,ct);
     public Task<bool> CancelCustomerUnstarted(Guid orderId,Guid actor,CancellationToken ct)=>CancelCore(orderId,actor,ct);
+    public async Task<bool> WithdrawCancellation(Guid orderId,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
+        var o=await db.Orders.SingleOrDefaultAsync(x=>x.Id==orderId&&x.UserId==actor,ct)??throw Error("Order not found.",404);
+        if(o.OrderStatus!="Confirmed")throw Error("Cancellation request cannot be withdrawn.");
+        if(o.CancellationRequestedAt.HasValue)
+        {
+            o.CancellationRequestedAt=null;o.UpdatedAt=Now;
+            db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=o.Id,PreviousStatus=o.OrderStatus,NewStatus=o.OrderStatus,ChangedBy=actor,Remarks="Customer withdrew cancellation request.",CreatedAt=Now});
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);return true;
+    }
     private async Task<bool> CancelCore(Guid orderId,Guid? actor,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
         var o=await db.Orders.SingleOrDefaultAsync(x=>x.Id==orderId,ct);
         if(actor.HasValue&&(o is null||o.UserId!=actor))throw Error("Order not found.",404);
         if(actor.HasValue&&o?.OrderStatus=="Cancelled"){await tx.CommitAsync(ct);return true;}
+        if(actor.HasValue&&o is not null&&o.OrderStatus=="Confirmed"&&o.PaymentStatus is ("Pending" or "Authorized" or "Paid")&&await db.Payments.AnyAsync(x=>x.OrderId==orderId&&x.Gateway=="Razorpay",ct))
+        {
+            if(!o.CancellationRequestedAt.HasValue)
+            {
+                o.CancellationRequestedAt=Now;o.UpdatedAt=Now;
+                db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=o.Id,PreviousStatus=o.OrderStatus,NewStatus=o.OrderStatus,ChangedBy=actor,Remarks="Cancellation requested; provider reconciliation required. Stock and credits held.",CreatedAt=Now});
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);return false;
+        }
         // Never expire a provider order or an uncertain create intent. A late capture could still arrive.
         if(o is null||o.OrderNumber!="EL-"+o.Id.ToString("N")||o.OrderStatus!="Confirmed"||o.PaymentStatus!="Pending"||await db.Payments.AnyAsync(x=>x.OrderId==orderId,ct)){await tx.CommitAsync(ct);return false;}
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==o.Id).ToListAsync(ct);
