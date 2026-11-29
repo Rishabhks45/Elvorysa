@@ -35,7 +35,7 @@ public sealed class RewardsService(ElvorysaDbContext db,TimeProvider clock):IRew
         var wallet=from t in db.WalletTransactions.AsNoTracking() join w in db.Wallets.AsNoTracking() on t.WalletId equals w.Id where w.UserId==actor
                    select new HistoryRow{Id=t.Id,CreatedAt=t.CreatedAt,Kind="Wallet",Type=t.Type,Amount=t.Amount,Points=null,Description=t.Description,ReferenceId=t.ReferenceId};
         var loyalty=from t in db.LoyaltyTransactions.AsNoTracking() join a in db.LoyaltyAccounts.AsNoTracking() on t.LoyaltyAccountId equals a.Id where a.UserId==actor
-                    select new HistoryRow{Id=t.Id,CreatedAt=t.CreatedAt,Kind="Loyalty",Type=t.Type,Amount=null,Points=t.Points,Description=t.Description,ReferenceId=t.ReferenceId};
+                    select new HistoryRow{Id=t.Id,CreatedAt=t.CreatedAt,Kind="Loyalty",Type=t.Type,Amount=null,Points=t.Points,Description=t.ReferenceType=="AdminAdjustment"?"Manual points correction":t.Description,ReferenceId=t.ReferenceType=="AdminAdjustment"?null:t.ReferenceId};
         var gifts=db.GiftCardTransactions.AsNoTracking().Where(t=>t.UserId==actor)
             .Select(t=>new HistoryRow{Id=t.Id,CreatedAt=t.CreatedAt,Kind="Gift card",Type=t.Type,Amount=t.Amount,Points=null,Description=null,ReferenceId=t.OrderId});
         var q=wallet.Concat(loyalty).Concat(gifts);
