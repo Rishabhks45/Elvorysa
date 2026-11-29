@@ -7,6 +7,9 @@ public sealed class RewardsEngineOptions
     public bool WalletAdjustmentsEnabled {get;set;}
     public bool GiftCardIssuanceEnabled {get;set;}
     public int? LoyaltyAdjustmentExpiryDays {get;set;}
+    public bool AutomaticEarningEnabled {get;set;}
+    public decimal? PointsPerRupee {get;set;}
+    public int? EarnedPointsExpiryDays {get;set;}
 }
 public interface IRewardsService
 {
