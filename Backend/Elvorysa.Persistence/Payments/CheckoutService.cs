@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Elvorysa.Persistence.Payments;
 
 // Direct checkout for authenticated customers. No invented tax/shipping rate.
-public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stock,IRazorpayCredentialReader credentials,IOptions<RazorpayCheckoutOptions> options,TimeProvider clock):ICheckoutService
+public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stock,IRazorpayCredentialReader credentials,IOptions<RazorpayCheckoutOptions> options,TimeProvider clock,Elvorysa.Application.Settings.IStoreSettingsService store):ICheckoutService
 {
     private DateTimeOffset Now=>clock.GetUtcNow();
     private static GatewayConfigurationException Error(string message,int status=400)=>new(message,status);
@@ -132,11 +132,14 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         var quote=await Calculate(actor,new(request.Items,request.ShippingMethodId,request.CouponCode),ct);
         if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
         var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,CreatedAt=Now,PlacedAt=Now};
+        var business=await store.Business(ct);
+        if(!string.IsNullOrWhiteSpace(business.Gstin)&&!string.IsNullOrWhiteSpace(business.LegalName))
+            order.GstSellerSnapshot=System.Text.Json.JsonSerializer.Serialize(new GstInvoiceSeller(business.LegalName,business.TradeName,business.Gstin,business.Address,business.City,business.StateCode,business.PostalCode,business.InvoicePrefix));
         db.Orders.Add(order);var items=new List<OrderItem>();
         foreach(var line in quote.Items)
         {
-            var brand=await db.ProductVariants.Where(x=>x.Id==line.VariantId).Select(x=>x.Product.Brand.Name).SingleAsync(ct);
-            items.Add(new OrderItem{OrderId=order.Id,ProductVariantId=line.VariantId,ProductName=line.ProductName,BrandName=brand,Sku=line.Sku,Quantity=line.Quantity,UnitPrice=line.UnitPrice,Discount=line.Discount,TaxRate=line.TaxRate,TaxAmount=line.TaxAmount,Total=line.Total,CreatedAt=Now});
+            var product=await db.ProductVariants.Where(x=>x.Id==line.VariantId).Select(x=>new {Brand=x.Product.Brand.Name,Hsn=x.Product.HsnCode}).SingleAsync(ct);
+            items.Add(new OrderItem{OrderId=order.Id,ProductVariantId=line.VariantId,ProductName=line.ProductName,BrandName=product.Brand,HsnSnapshot=product.Hsn,Sku=line.Sku,Quantity=line.Quantity,UnitPrice=line.UnitPrice,Discount=line.Discount,TaxRate=line.TaxRate,TaxAmount=line.TaxAmount,Total=line.Total,CreatedAt=Now});
         }
         db.OrderItems.AddRange(items);
         if(quote.CouponCode is not null)
