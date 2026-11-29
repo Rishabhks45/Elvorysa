@@ -10,6 +10,8 @@ public sealed class RazorpayCheckoutOptions
     public bool CouponsEnabled { get; set; }
     public bool AutomaticPromotionsEnabled {get;set;}
     public bool BundlesEnabled {get;set;}
+    public bool WalletRedemptionEnabled {get;set;}
+    public bool GiftCardRedemptionEnabled {get;set;}
     public bool ReconciliationEnabled { get; set; } = true;
     public string Mode { get; set; } = "Test";
 }
