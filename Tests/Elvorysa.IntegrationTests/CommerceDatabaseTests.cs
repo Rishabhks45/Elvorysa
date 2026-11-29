@@ -126,6 +126,9 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(session.GatewayOrderId,(await payments.CreateAsync(order.OrderId,customer.Id,ct)).GatewayOrderId);Assert.Equal(1,gateway.OrderCreates);db.ChangeTracker.Clear();
         // Created provider intent prevents unsafe stock release.
         Assert.False(await fulfillment.CancelUnstarted(order.OrderId,ct));db.ChangeTracker.Clear();
+        Assert.False(await fulfillment.CancelCustomerUnstarted(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
+        Assert.NotNull((await checkout.Get(customer.Id,order.OrderId,ct)).CancellationRequestedAt);
+        await Assert.ThrowsAsync<GatewayConfigurationException>(()=>payments.CreateAsync(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
         gateway.Captured=true;
         var remote=Assert.Single(await gateway.GetOrderPaymentsAsync(await creds.ReadAsync(PaymentGatewayMode.Test,ct),session.GatewayOrderId,ct));
         var signature=Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes("fixture-api-secret"),Encoding.UTF8.GetBytes(session.GatewayOrderId+"|"+remote.Id)));
@@ -134,6 +137,9 @@ public sealed class CommerceDatabaseTests
         db.PaymentWebhookEvents.Add(evt);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
         await payments.ReconcilePaymentEvent(evt.Id,ct);db.ChangeTracker.Clear();
         Assert.Equal("Processed",(await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==evt.Id,ct)).Status);
+        await Assert.ThrowsAsync<GatewayConfigurationException>(()=>fulfillment.Transition(order.OrderId,admin.Id,new("Processing"),ct));db.ChangeTracker.Clear();
+        Assert.True(await fulfillment.WithdrawCancellation(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
+        Assert.Null((await checkout.Get(customer.Id,order.OrderId,ct)).CancellationRequestedAt);
         await fulfillment.Transition(order.OrderId,admin.Id,new("Processing"),ct);db.ChangeTracker.Clear();
         await fulfillment.Transition(order.OrderId,admin.Id,new("Packed"),ct);db.ChangeTracker.Clear();
         await fulfillment.Transition(order.OrderId,admin.Id,new("Shipped","CI courier","CI-"+suffix),ct);db.ChangeTracker.Clear();
@@ -195,6 +201,18 @@ public sealed class CommerceDatabaseTests
         var creditRefund=await payments.Create(creditReturn.Id,admin.Id,110m,ct);db.ChangeTracker.Clear();
         Assert.Equal("Succeeded",creditRefund.Status);Assert.Equal(1,gateway.RefundCreates);
         Assert.Equal(200m,(await db.Wallets.AsNoTracking().SingleAsync(x=>x.Id==wallet.Id,ct)).Balance);
-        Assert.Equal(creditRefund.Id,(await payments.Create(creditReturn.Id,admin.Id,110m,ct)).Id);
+        Assert.Equal(creditRefund.Id,(await payments.Create(creditReturn.Id,admin.Id,110m,ct)).Id);db.ChangeTracker.Clear();
+        var finance=new Elvorysa.Persistence.Finance.FinanceReader(db);
+        var day=Elvorysa.Application.Finance.FinanceDates.IndiaDate(clock.GetUtcNow());
+        var report=await finance.Sales(new FinanceSearch(day,day,PaymentGatewayMode.Test,Query:credit.OrderNumber),ct);
+        var sale=Assert.Single(report.Items);
+        Assert.Equal(0m,sale.Captured);Assert.Equal(110m,sale.StoreCreditsApplied);Assert.Equal(110m,sale.WalletRefunded);
+        Assert.Equal(0m,sale.LifetimeRefunded);
+        var creditRow=await db.Orders.SingleAsync(o=>o.Id==credit.OrderId,ct);
+        creditRow.ReturnWindowDays=1;
+        var shippedCredit=await db.Shipments.SingleAsync(x=>x.OrderId==credit.OrderId,ct);
+        shippedCredit.DeliveredAt=clock.GetUtcNow().AddDays(-2);
+        await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        Assert.Empty(await fulfillment.Returnable(other.Id,credit.OrderId,ct));
     }
 }
