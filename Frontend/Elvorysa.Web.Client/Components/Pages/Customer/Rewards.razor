@@ -2,7 +2,27 @@
 @page "/account/wallet"
 @page "/account/loyalty"
 @page "/account/gift-cards"
-<PageTitle>Wallet & rewards | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><PageHeader Title="Wallet &amp; rewards" ParentLabel="Account" ParentHref="/account" BreadcrumbLabel="Rewards" Description="Rewards integration pending."><Actions><a href="/account" class="outline-btn">My account</a></Actions></PageHeader>
-<div class="rewards-grid"><section class="panel-box metric"><Icon Name="card" Size="24"/><p>Wallet balance</p><strong>—</strong><small>Not available</small></section><section class="panel-box metric"><Icon Name="award" Size="24"/><p>Loyalty points</p><strong>—</strong><small>Not available</small></section><section class="panel-box metric"><Icon Name="gift" Size="24"/><p>Gift cards</p><strong>—</strong><small>Not available</small></section></div>
-<section class="panel-box form-grid rewards-redeem"><h2>Redeem gift card</h2><div class="coupon-row"><input disabled aria-label="Gift card code" placeholder="Gift card code"/><button class="black-btn" disabled>Redeem</button></div></section><section class="panel-box"><h2>Rewards history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Wallet change</th><th>Points change</th></tr></thead><tbody><tr><td colspan="4">Backend integration pending.</td></tr></tbody></table></div></section></main><StoreFooter/>
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+@inject NavigationManager Nav
+<PageTitle>Wallet &amp; rewards | ELVORYSA</PageTitle>
+<StoreHeader/><main class="shell inner-page"><PageHeader Title="Wallet &amp; rewards" ParentLabel="Account" ParentHref="/account" BreadcrumbLabel="Rewards" Description="View your balances and transaction history."><Actions><a href="/account" class="outline-btn">My account</a></Actions></PageHeader>
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+@if(Busy){<p role="status">Loading rewards…</p>}
+<div class="rewards-grid">
+<section class="panel-box metric"><Icon Name="card" Size="24"/><p>Wallet balance</p><strong>@(Balance is null?"—":"₹"+Balance.WalletBalance.ToString("N2"))</strong><small>@(Balance is null?"Not loaded":Balance.WalletActive?"Account active":"No active wallet")</small></section>
+<section class="panel-box metric"><Icon Name="award" Size="24"/><p>Available points</p><strong>@(Balance?.AvailablePoints.ToString("N0")??"—")</strong><small>Lifetime earned: @(Balance?.LifetimePoints.ToString("N0")??"—")</small></section>
+<section class="panel-box metric"><Icon Name="gift" Size="24"/><p>Gift cards</p><strong>History</strong><small>Issuance and redemption unavailable</small></section></div>
+<section class="panel-box form-grid"><h2>Using your rewards</h2><p>Wallet, loyalty and gift card redemption at checkout is not enabled yet. Your existing balances are shown for reference only.</p></section>
+<section class="panel-box"><h2>Rewards history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Account</th><th>Activity</th><th>Amount</th><th>Points</th></tr></thead><tbody>
+@foreach(var t in History.Items){<tr><td>@t.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>@t.Kind</td><td>@t.Type</td><td>@(t.Amount.HasValue?"₹"+t.Amount.Value.ToString("N2"):"—")</td><td>@(t.Points?.ToString("N0")??"—")</td></tr>}
+</tbody></table></div>
+@if(!Busy&&Error==""&&History.TotalCount==0){<p class="empty-state">No rewards transactions yet.</p>}
+<GlowPagination Page="@History.Page" PageSize="@History.PageSize" TotalCount="@History.TotalCount" Disabled="@Busy" PageChanged="LoadHistory"/></section></main><StoreFooter/>
+@code{
+private CustomerRewardsDto? Balance;private PageResult<RewardHistoryDto> History=new([],0,1,24);
+private bool Busy;private string Error="";
+protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){Busy=true;try{await Session.LoadAsync();if(Session.User is null){Nav.NavigateTo("/login");return;}if(Session.Staff){Error="Customer account required.";return;}Balance=await Api.Get<CustomerRewardsDto>("customer/rewards");}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load balances.";}finally{Busy=false;}if(Balance is not null)await LoadHistory(1);await InvokeAsync(StateHasChanged);}}
+private async Task LoadHistory(int page){if(Busy||Balance is null)return;Busy=true;Error="";try{History=await Api.Get<PageResult<RewardHistoryDto>>("customer/rewards/history"+UiApi.Query(("page",page.ToString())));}catch(UiApiException e){Error=e.Message;History=new([],0,page,24);}catch{Error="Unable to load transaction history.";}finally{Busy=false;}}
+}
