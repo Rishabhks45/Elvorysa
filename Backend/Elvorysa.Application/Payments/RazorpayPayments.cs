@@ -58,6 +58,7 @@ public interface IRazorpayPayments
 {
     Task<RazorpayCheckoutSession> CreateAsync(Guid orderId, Guid actor, CancellationToken ct);
     Task<RazorpayPaymentStatus> VerifyAsync(Guid orderId, Guid actor, VerifyRazorpayPaymentRequest input, CancellationToken ct);
+    Task<RazorpayOrderReview> ReviewOrderAsync(Guid paymentId,CancellationToken ct);
     Task<RazorpayPaymentStatus> ReconcileAsync(Guid paymentId, string gatewayPaymentId, CancellationToken ct);
     Task ReconcilePaymentEvent(Guid eventId, CancellationToken ct);
     Task<PageResult<RazorpayPaymentSummary>> ListAsync(RazorpayPaymentSearch search, CancellationToken ct);
@@ -67,6 +68,7 @@ public interface IRazorpayPayments
 public sealed record CreateRazorpayOrderCommand(Guid OrderId, Guid Actor) : IRequest<RazorpayCheckoutSession>;
 public sealed record VerifyRazorpayPaymentCommand(Guid OrderId, Guid Actor, VerifyRazorpayPaymentRequest Input) : IRequest<RazorpayPaymentStatus>;
 public sealed record ReconcileRazorpayPaymentCommand(Guid PaymentId, string GatewayPaymentId) : IRequest<RazorpayPaymentStatus>;
+public sealed record ReviewRazorpayOrderCommand(Guid PaymentId):IRequest<RazorpayOrderReview>;
 public sealed record ListRazorpayPaymentsQuery(RazorpayPaymentSearch Search) : IRequest<PageResult<RazorpayPaymentSummary>>;
 public sealed record RazorpayPaymentStatusQuery(Guid OrderId, Guid Actor) : IRequest<RazorpayPaymentStatus>;
 public sealed record RecoverRazorpayOrderCommand(Guid PaymentId, string GatewayOrderId) : IRequest<RazorpayCheckoutSession>;
@@ -75,6 +77,7 @@ public sealed class RazorpayPaymentHandlers(IRazorpayPayments payments) :
     IRequestHandler<CreateRazorpayOrderCommand, RazorpayCheckoutSession>,
     IRequestHandler<VerifyRazorpayPaymentCommand, RazorpayPaymentStatus>,
     IRequestHandler<ReconcileRazorpayPaymentCommand, RazorpayPaymentStatus>,
+    IRequestHandler<ReviewRazorpayOrderCommand,RazorpayOrderReview>,
     IRequestHandler<ListRazorpayPaymentsQuery, PageResult<RazorpayPaymentSummary>>,
     IRequestHandler<RazorpayPaymentStatusQuery, RazorpayPaymentStatus>,
     IRequestHandler<RecoverRazorpayOrderCommand, RazorpayCheckoutSession>
@@ -82,6 +85,7 @@ public sealed class RazorpayPaymentHandlers(IRazorpayPayments payments) :
     public Task<RazorpayCheckoutSession> Handle(CreateRazorpayOrderCommand x, CancellationToken ct) => payments.CreateAsync(x.OrderId, x.Actor, ct);
     public Task<RazorpayPaymentStatus> Handle(VerifyRazorpayPaymentCommand x, CancellationToken ct) => payments.VerifyAsync(x.OrderId, x.Actor, x.Input, ct);
     public Task<RazorpayPaymentStatus> Handle(ReconcileRazorpayPaymentCommand x, CancellationToken ct) => payments.ReconcileAsync(x.PaymentId, x.GatewayPaymentId, ct);
+    public Task<RazorpayOrderReview> Handle(ReviewRazorpayOrderCommand x,CancellationToken ct)=>payments.ReviewOrderAsync(x.PaymentId,ct);
     public Task<PageResult<RazorpayPaymentSummary>> Handle(ListRazorpayPaymentsQuery x, CancellationToken ct) => payments.ListAsync(x.Search, ct);
     public Task<RazorpayPaymentStatus> Handle(RazorpayPaymentStatusQuery x, CancellationToken ct) => payments.StatusAsync(x.OrderId, x.Actor, ct);
     public Task<RazorpayCheckoutSession> Handle(RecoverRazorpayOrderCommand x, CancellationToken ct) => payments.RecoverAsync(x.PaymentId, x.GatewayOrderId, ct);
