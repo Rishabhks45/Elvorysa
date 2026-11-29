@@ -1,6 +1,6 @@
 @page "/"
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject IPublicStoreReader PublicStore
 <PageTitle>@(Seo?.HomeTitle??"ELVORYSA | Discover your beauty")</PageTitle>
 <HeadContent>
     @if(!string.IsNullOrWhiteSpace(Seo?.Description)){<meta name="description" content="@Seo.Description"/><meta property="og:description" content="@Seo.Description"/>}
@@ -53,7 +53,7 @@ else{
         new("THE BODY CARE EDIT","Make every day a ritual.","Discover bath and body essentials for your routine.","/images/editorial/body-care.webp","#70202D","Bath & Body")];
     private CmsHomepage? Cms;
     private SeoSettingsInput? Seo;
-    private async Task ReadSeo(){try{Seo=(await Api.Get<PublicStoreSettings>("store-settings")).Seo;}catch{/* Keep existing homepage title on settings failure. */}await InvokeAsync(StateHasChanged);}
+    private async Task ReadSeo(){try{Seo=(await PublicStore.Get<PublicStoreSettings>("store-settings")).Seo;}catch{/* Keep existing homepage title on settings failure. */}await InvokeAsync(StateHasChanged);}
     private HeroSlide[] Slides=>Cms is {Configured:true}?Cms.Sections.Where(x=>x.Type=="hero").SelectMany(x=>x.Banners).Select(x=>new HeroSlide("THE ELVORYSA EDIT",x.Title,x.Subtitle??"",x.DesktopImageUrl,"#70202D",null,x.MobileImageUrl,x.RedirectUrl??"/shop")).ToArray():DefaultSlides;
     private HeroSlide Hero=>Slides[Math.Clamp(Slide,0,Slides.Length-1)];
     private static string CmsLink(string type,CmsOption item)=>type switch{"categories"=>"/shop?categoryId="+item.Id,"brands"=>"/shop?brandId="+item.Id,"collections"=>"/collections/"+Uri.EscapeDataString(item.Slug??""),_=>"/shop"};
@@ -66,7 +66,7 @@ else{
     private IReadOnlyList<ProductDto> Products=[];
     private bool CategoriesLoaded,BrandsLoaded,ProductsLoaded,Loading;
     private string Error="";
-    protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender)await Load();}
+    protected override Task OnInitializedAsync()=>Load();
     private async Task Read(Func<Task> work)
     {
         try{await work();}
@@ -82,10 +82,10 @@ else{
         {
             await Task.WhenAll(
                 ReadSeo(),
-                Read(async()=>{Cms=await Api.Get<CmsHomepage>("cms/homepage");Slide=0;}),
-                Read(async()=>{Categories=await Api.Get<CategoryDto[]>("categories");CategoriesLoaded=true;}),
-                Read(async()=>{Products=(await Api.Get<PageResult<ProductDto>>("products?pageSize=12")).Items;ProductsLoaded=true;}),
-                Read(async()=>{Brands=await Api.Get<BrandDto[]>("brands");BrandsLoaded=true;}));
+                Read(async()=>{Cms=await PublicStore.Get<CmsHomepage>("cms/homepage");Slide=0;}),
+                Read(async()=>{Categories=await PublicStore.Get<CategoryDto[]>("categories");CategoriesLoaded=true;}),
+                Read(async()=>{Products=(await PublicStore.Get<PageResult<ProductDto>>("products?pageSize=12")).Items;ProductsLoaded=true;}),
+                Read(async()=>{Brands=await PublicStore.Get<BrandDto[]>("brands");BrandsLoaded=true;}));
         }
         finally{Loading=false;await InvokeAsync(StateHasChanged);}
     }
