@@ -3,7 +3,11 @@
 @inject UiApi Api
 @inject UiSession Session
 @inject NavigationManager Nav
-<PageTitle>@(Product?.Name??"Product") | ELVORYSA</PageTitle>
+<PageTitle>@(string.IsNullOrWhiteSpace(Product?.MetaTitle)?(Product?.Name??"Product")+" | ELVORYSA":Product.MetaTitle)</PageTitle>
+<HeadContent>
+    @if(!string.IsNullOrWhiteSpace(Product?.MetaDescription)){<meta name="description" content="@Product.MetaDescription"/><meta property="og:description" content="@Product.MetaDescription"/>}
+    @if(Product is not null){<meta property="og:title" content="@(string.IsNullOrWhiteSpace(Product.MetaTitle)?Product.Name:Product.MetaTitle)"/>}
+</HeadContent>
 <StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/shop">Products</a> / @Product?.Name</div>
 @if(Error!=""){<p class="catalog-error">@Error</p>}else if(Product is {} p){
 <div class="detail-layout"><div class="product-gallery"><div class="detail-gallery">@if(SelectedImage is not null){<img src="@SelectedImage" alt="@p.Name"/>}else{<div class="catalog-placeholder"><Icon Name="image" Size="48"/></div>}</div><div class="gallery-thumbnails">@foreach(var i in p.Images){<button class="@(SelectedImage==i.ImageUrl?"selected":"")" @onclick="()=>SelectedImage=i.ImageUrl"><img src="@i.ImageUrl" alt="@(i.AltText??p.Name)"/></button>}</div></div>
