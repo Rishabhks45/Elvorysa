@@ -125,7 +125,7 @@ public sealed partial class CatalogManagementService
         HashSet<Guid>? commonAxes = null;
         foreach (var v in input.Variants)
         {
-            Require(v.Options is not null && v.Options.All(x => x is not null), "Variant options are required.");
+            if(v.Options is null||v.Options.Any(x=>x is null))throw new CatalogException("Variant options are required.");
             var key = CombinationKey(v.Options);
             Require(skuSet.Add(Sku(v.Sku)) && comboSet.Add(key), "Duplicate SKU or variant combination.");
             var barcode = Optional(v.Barcode, 100, "Barcode");
