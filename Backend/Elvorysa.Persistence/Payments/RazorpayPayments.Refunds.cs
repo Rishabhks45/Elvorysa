@@ -187,6 +187,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
                 var tender=new RewardTender(r.Amount,plan.Lines.Sum(x=>x.Tender.Wallet),0,plan.Lines.Sum(x=>x.Tender.GiftCard));
                 await RewardLifecycle.Restore(db,order,source,tender,"refund:"+r.Id.ToString("N"),Now,ct);
             }
+            if(newlySucceeded&&intent.Mode==PaymentGatewayMode.Live)await LoyaltyEarning.ReverseRefund(db,order,r.Id,r.Amount,clock,ct);
             if(newlySucceeded&&intent.Mode==PaymentGatewayMode.Live)Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"REFUND_CONFIRMED",order,r.Id.ToString("N"),Now,("Amount",Elvorysa.Persistence.Settings.EmailOutboxWriter.Money(TotalRefund(r))));
             // Return completion/restocking is a separate inspected physical goods operation.
         }
