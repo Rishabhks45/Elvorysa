@@ -344,3 +344,16 @@ h1:focus{outline:none}
 .elv-page-header p{font-size:13px;line-height:1.5;color:#81736c;margin:5px 0 0}
 .elv-page-header-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-shrink:0}
 @media(max-width:640px){.elv-page-header{margin-bottom:16px;padding-bottom:12px}.elv-page-header-row{align-items:flex-start;flex-wrap:wrap;gap:10px}.elv-page-header-actions{max-width:100%;flex-shrink:1}.elv-page-header .elv-page-breadcrumb{margin-bottom:8px}}
+
+
+/* Shared numbered pagination for storefront and administrative listings. */
+.elv-pagination{display:flex;flex-direction:column;align-items:center;gap:12px;margin:32px 0 16px}
+.elv-pagination-nav{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px}
+.elv-pagination-nav button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 10px;border:1px solid #e6dcd5;border-radius:7px;background:#fff;color:#70202d;font-size:14px;font-weight:500;transition:background .18s,border-color .18s,color .18s}
+.elv-pagination-nav button:not(:disabled):hover{background:#faf0ee;border-color:#70202d}
+.elv-pagination-nav button:disabled{cursor:default;opacity:.45}
+.elv-pagination-nav button.is-active{background:#70202d;border-color:#70202d;color:#fff;opacity:1}
+.elv-pagination-nav button:focus-visible{outline:2px solid #70202d;outline-offset:3px}
+.elv-pagination-ellipsis{display:inline-flex;align-items:center;justify-content:center;min-width:20px;color:#81736c}
+.elv-pagination-summary{margin:0;font-size:13px;color:#81736c;text-align:center}
+@media(max-width:640px){.elv-pagination{margin-top:24px}.elv-pagination-nav{gap:5px}.elv-pagination-nav button{min-width:36px;height:36px;padding:0 8px}}
