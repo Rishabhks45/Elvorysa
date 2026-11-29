@@ -49,6 +49,25 @@ public static class RewardAllocationRules
     // Allocate indivisible points to individual units BEFORE assigning money tenders.
     // Each unit keeps its exact gross value and at least one gateway paise.
     // Shipping may receive money credits, but never points.
+    public static RewardTender[][] AllocateInternal(IReadOnlyList<decimal> rows,IReadOnlyList<int> quantities,RewardTender tender)
+    {
+        if(rows.Count!=quantities.Count||rows.Count==0||quantities.Any(q=>q<0||q>20)||
+            tender.Gateway!=0||tender.Loyalty!=0||tender.Total<=0||tender.Total!=rows.Sum())
+            throw new GatewayConfigurationException("Invalid full-credit allocation.",409);
+        var units=new List<(int Row,decimal Value)>();
+        for(var i=0;i<rows.Count;i++)
+        {
+            if(quantities[i]==0)units.Add((i,rows[i]));
+            else for(var j=0;j<quantities[i];j++)
+            {
+                var value=CheckoutDiscountRules.RefundSlice(rows[i],quantities[i],j,1);
+                if(value<=0)throw new GatewayConfigurationException("Zero-value return unit requires review.",409);
+                units.Add((i,value));
+            }
+        }
+        var split=Allocate(units.Select(x=>x.Value).ToArray(),tender);
+        return Enumerable.Range(0,rows.Count).Select(row=>units.Select((u,i)=>(u,i)).Where(x=>x.u.Row==row).Select(x=>split[x.i]).ToArray()).ToArray();
+    }
     public static RewardTender[][] AllocatePoints(IReadOnlyList<decimal> rows,IReadOnlyList<int> quantities,RewardTender tender,long points,decimal rate)
     {
         if(rows.Count!=quantities.Count||rows.Count==0||quantities.Any(q=>q<0||q>20)||
