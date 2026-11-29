@@ -133,11 +133,26 @@ public sealed class RewardsService(ElvorysaDbContext db,TimeProvider clock,IOpti
             var existing=await CustomerRow(user,ct);await tx.CommitAsync(ct);return existing;
         }
         if(account is null){account=new LoyaltyAccount{UserId=user.Id,CreatedAt=Now};db.LoyaltyAccounts.Add(account);}
+        var now=Now;
+        var lots=await new LoyaltyLots(db,clock).Load(account,now,ct);
         if(input.Points<0&&account.AvailablePoints < -input.Points)throw new CatalogException("Insufficient loyalty points.",409);
         if(input.Points>0&&account.AvailablePoints>long.MaxValue-input.Points)throw new CatalogException("Points limit exceeded.",409);
-        account.AvailablePoints+=input.Points;account.UpdatedAt=Now;
-        // Lifetime points represent earned points; manual corrections do not count as earnings.
-        db.LoyaltyTransactions.Add(new LoyaltyTransaction{LoyaltyAccountId=account.Id,Type="Adjustment",Points=input.Points,ReferenceType="AdminAdjustment",ReferenceId=actor,Description=input.Reason.Trim(),IdempotencyKey=key,CreatedAt=Now});
+        var transaction=new LoyaltyTransaction{LoyaltyAccountId=account.Id,Type="Adjustment",Points=input.Points,ReferenceType="AdminAdjustment",ReferenceId=actor,Description=input.Reason.Trim(),IdempotencyKey=key,CreatedAt=now};
+        if(input.Points>0)
+        {
+            var days=options.Value.LoyaltyAdjustmentExpiryDays;
+            if(days.HasValue&&days is not (>=1 and <=1825))throw new CatalogException("Invalid loyalty expiry configuration.",409);
+            transaction.ExpiresAt=days.HasValue?now.AddDays(days.Value):null;
+            db.LoyaltyPointLots.Add(new LoyaltyPointLot{LoyaltyAccountId=account.Id,SourceTransactionId=transaction.Id,OriginalPoints=input.Points,RemainingPoints=input.Points,CreatedAt=now,ExpiresAt=transaction.ExpiresAt});
+        }
+        else
+        {
+            var uses=LoyaltyLotRules.Consume(lots.Select(x=>new LoyaltyLotBalance(x.Id,x.RemainingPoints,x.CreatedAt,x.ExpiresAt)).ToArray(),-input.Points,now);
+            foreach(var use in uses)lots.Single(x=>x.Id==use.Id).RemainingPoints-=use.Points;
+        }
+        account.AvailablePoints+=input.Points;account.UpdatedAt=now;
+        // Manual corrections do not count as lifetime earned points.
+        db.LoyaltyTransactions.Add(transaction);
         db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=account.Id,EntityName="LoyaltyAccount",Action="LoyaltyPointsAdjusted",CreatedAt=Now});
         await db.SaveChangesAsync(ct);var result=await CustomerRow(user,ct);await tx.CommitAsync(ct);return result;
     }
