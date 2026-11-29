@@ -32,6 +32,8 @@ builder.Services.Configure<Elvorysa.Application.Settings.EmailNotificationOption
 builder.Services.AddScoped<Elvorysa.Persistence.Settings.EmailNotificationService>();
 builder.Services.AddScoped<Elvorysa.Application.Settings.IEmailNotificationAdmin>(sp=>sp.GetRequiredService<Elvorysa.Persistence.Settings.EmailNotificationService>());
 builder.Services.AddHostedService<Elvorysa.Api.Settings.EmailNotificationWorker>();
+builder.Services.AddScoped<Elvorysa.Persistence.Rewards.LoyaltyLots>();
+builder.Services.AddHostedService<Elvorysa.Api.Payments.LoyaltyExpiryWorker>();
 builder.Services.Configure<Elvorysa.Application.Finance.GstInvoiceOptions>(builder.Configuration.GetSection("GstInvoices"));
 builder.Services.AddSingleton<Elvorysa.Application.Finance.IGstInvoicePdfRenderer,Elvorysa.Api.Finance.GstInvoicePdfRenderer>();
 builder.Services.AddScoped<Elvorysa.Application.Finance.IGstInvoices,Elvorysa.Persistence.Finance.GstInvoiceService>();
