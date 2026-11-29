@@ -13,10 +13,19 @@ public sealed class EmailNotificationWorker(IServiceScopeFactory scopes,IOptions
         {
             try
             {
+                if(DateTimeOffset.UtcNow>=nextRecovery)
+                {
+                    nextRecovery=DateTimeOffset.UtcNow.AddMinutes(15);
+                    try
+                    {
+                        using var recoveryScope=scopes.CreateScope();
+                        await recoveryScope.ServiceProvider.GetRequiredService<EmailNotificationService>().EnqueueRecovery(stoppingToken);
+                    }
+                    catch(Exception) when(!stoppingToken.IsCancellationRequested)
+                    {logger.LogWarning("Cart reminder scan failed.");}
+                }
                 using var scope=scopes.CreateScope();
                 var service=scope.ServiceProvider.GetRequiredService<EmailNotificationService>();
-                if(DateTimeOffset.UtcNow>=nextRecovery)
-                {await service.EnqueueRecovery(stoppingToken);nextRecovery=DateTimeOffset.UtcNow.AddMinutes(15);}
                 var processed=await service.DeliverOne(stoppingToken);
                 await Task.Delay(processed?TimeSpan.FromSeconds(1):TimeSpan.FromSeconds(15),stoppingToken);
             }
