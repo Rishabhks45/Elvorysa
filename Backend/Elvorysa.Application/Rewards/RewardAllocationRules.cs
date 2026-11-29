@@ -7,6 +7,8 @@ public sealed record RewardTender(decimal Gateway,decimal Wallet,decimal Loyalty
     public decimal[] Amounts()=>[Gateway,Wallet,Loyalty,GiftCard];
     public static RewardTender From(decimal[] a)=>new(a[0],a[1],a[2],a[3]);
 }
+public sealed record TenderAllocationLine(Guid? OrderItemId,decimal Payable,RewardTender Tender);
+public sealed record TenderAllocationSnapshot(int Version,TenderAllocationLine[] Lines);
 public static class RewardAllocationRules
 {
     private static bool Valid(decimal value)=>value>=0&&value<=9999999999999999.99m&&decimal.Round(value,2)==value;
@@ -43,7 +45,9 @@ public static class RewardAllocationRules
     {
         if(!Valid(eligibleNetSpend)||pointsPerRupee<0||pointsPerRupee>100)
             throw new GatewayConfigurationException("Invalid loyalty earning policy.",409);
-        return checked((long)decimal.Floor(eligibleNetSpend*pointsPerRupee));
+        var points=decimal.Floor(eligibleNetSpend*pointsPerRupee);
+        if(points>long.MaxValue)throw new GatewayConfigurationException("Loyalty earning exceeds supported range.",409);
+        return (long)points;
     }
     public static decimal RedemptionValue(long points,decimal rupeesPerPoint)
     {
