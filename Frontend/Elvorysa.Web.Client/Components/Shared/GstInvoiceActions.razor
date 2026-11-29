@@ -1,0 +1,92 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject IJSRuntime JS
+<section class="panel-box form-grid" aria-label="GST invoice">
+    <h3>GST invoice</h3>
+    @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+    @if(Message!=""){<p class="notice" role="status">@Message</p>}
+    @if(Busy){<p role="status">Loading invoice…</p>}
+    @if(Invoice is {} invoice)
+    {
+        <p><strong>@invoice.Number</strong> · @invoice.IssuedAt.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</p>
+        <p>GSTIN: @invoice.Seller.Gstin</p>
+        <p>Taxable ₹@invoice.Data.Taxable.ToString("N2") · CGST ₹@invoice.Data.Cgst.ToString("N2") · SGST ₹@invoice.Data.Sgst.ToString("N2") · IGST ₹@invoice.Data.Igst.ToString("N2")</p>
+        <button class="outline-btn" type="button" disabled="@Busy" @onclick="Download">Download invoice PDF</button>
+        @if(Admin)
+        {
+            <button type="button" class="outline-btn" disabled="@Busy" @onclick="LoadCredits">Review successful refunds</button>
+            @if(Credits is not null)
+            {
+                @if(Credits.Length==0){<p>No successful refunds recorded.</p>}
+                @foreach(var credit in Credits)
+                {
+                    <div class="panel-box"><strong>Refund ₹@credit.RefundAmount.ToString("N2")</strong><p>@credit.RefundedAt.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</p><small>@credit.Status · @credit.RefundId</small></div>
+                }
+                <p class="muted">Refund review only. Statutory credit notes require separate tax allocation and approval.</p>
+            }
+        }
+    }
+    else if(Checked&&!Busy&&Error=="")
+    {
+        <p class="muted">No issued invoice available.</p>
+        @if(Admin&&AllowIssue)
+        {
+            @if(!ConfirmIssue){<button type="button" class="outline-btn" @onclick="()=>ConfirmIssue=true">Issue invoice</button>}
+            else
+            {
+                <p class="notice">Confirm only after verifying the seller registration, place of supply, tax and invoice requirements. The number and snapshots cannot be edited after issuance.</p>
+                <div class="action-row"><button class="outline-btn" type="button" @onclick="()=>ConfirmIssue=false">Cancel</button><button type="button" class="black-btn" @onclick="Issue" disabled="@Busy">Confirm issuance</button></div>
+            }
+        }
+    }
+</section>
+@code {
+    [Parameter,EditorRequired] public Guid OrderId{get;set;}
+    [Parameter] public bool Admin{get;set;}
+    [Parameter] public bool AllowIssue{get;set;}
+    private GstInvoiceDocument? Invoice;
+    private GstCreditPreview[]? Credits;
+    private bool Busy,Checked,ConfirmIssue;
+    private string Error="",Message="";
+    private string Endpoint=>(Admin?"admin":"customer")+"/gst-invoices/"+OrderId;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(firstRender){await Load();await InvokeAsync(StateHasChanged);}
+    }
+    private async Task Load()
+    {
+        Busy=true;Error="";Invoice=null;
+        try{Invoice=await Api.Get<GstInvoiceDocument>(Endpoint);}
+        catch(UiApiException e) when(e.Status==404){}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Could not load invoice.";}
+        finally{Busy=false;Checked=true;}
+    }
+    private async Task Issue()
+    {
+        if(Busy||!Admin||!AllowIssue||!ConfirmIssue)return;
+        Busy=true;Error=Message="";
+        try{Invoice=await Api.Save<GstInvoiceDocument>("POST","admin/gst-invoices/issue",new IssueGstInvoiceRequest(OrderId));ConfirmIssue=false;Message="Invoice issued.";}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Issuance outcome unknown. Reload before retrying.";}
+        finally{Busy=false;}
+    }
+    private async Task Download()
+    {
+        if(Busy||Invoice is null)return;
+        Busy=true;Error="";
+        try{var file=await Api.Get<GstInvoicePdf>(Endpoint+"/pdf");await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Could not download PDF.";}
+        finally{Busy=false;}
+    }
+    private async Task LoadCredits()
+    {
+        if(Busy||!Admin||Invoice is null)return;
+        Busy=true;Error="";
+        try{Credits=await Api.Get<GstCreditPreview[]>(Endpoint+"/credits");}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Could not load refund review.";}
+        finally{Busy=false;}
+    }
+}
