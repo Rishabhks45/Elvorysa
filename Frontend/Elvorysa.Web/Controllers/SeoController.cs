@@ -33,10 +33,21 @@ public sealed class SeoController(IPublicStoreReader reader):ControllerBase
     {
         try
         {
-            var seo=(await reader.Get<PublicStoreSettings>("store-settings",ct)).Seo;
+            var store=await reader.Get<PublicStoreSettings>("store-settings",ct);
+            var seo=store.Seo;
             var origin=Origin(seo);
             if(origin is null)return NotFound();
-            var paths=new HashSet<string>(StringComparer.Ordinal){"/shop","/collections","/offers"};
+            var paths=new HashSet<string>(StringComparer.Ordinal){"/shop","/collections","/offers","/brands","/about","/help"};
+            if(store.Policies is not null){paths.Add("/privacy");paths.Add("/terms");paths.Add("/return-policy");}
+            foreach(var category in await reader.Get<CategoryDto[]>("categories",ct))
+                if(!string.IsNullOrWhiteSpace(category.Slug))paths.Add("/category/"+Uri.EscapeDataString(category.Slug));
+            for(int page=1;page<=100;page++)
+            {
+                var collections=await reader.Get<PageResult<CmsOption>>("cms/collections?page="+page+"&pageSize=100",ct);
+                foreach(var collection in collections.Items)if(!string.IsNullOrWhiteSpace(collection.Slug))paths.Add("/collections/"+Uri.EscapeDataString(collection.Slug));
+                if((long)page*collections.PageSize>=collections.TotalCount)break;
+                if(collections.Items.Count==0||collections.PageSize<=0||page==100)return StatusCode(503);
+            }
             if(!seo.NoIndex)paths.Add("/");
             const int maxPages=500;
             for(int page=1;page<=maxPages;page++)
@@ -48,6 +59,7 @@ public sealed class SeoController(IPublicStoreReader reader):ControllerBase
                 if((long)page*result.PageSize>=result.TotalCount)break;
                 if(result.Items.Count==0||result.PageSize<=0||page==maxPages)return StatusCode(503);
             }
+            if(paths.Count>50000)return StatusCode(503);
             using var stream=new MemoryStream();
             using(var xml=XmlWriter.Create(stream,new XmlWriterSettings{Encoding=new UTF8Encoding(false),Indent=true}))
             {
