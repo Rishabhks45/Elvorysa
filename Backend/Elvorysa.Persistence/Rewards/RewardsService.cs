@@ -10,7 +10,7 @@ using System.Text.Json;
 using Role=Elvorysa.Domain.Identity.UserRole;
 
 namespace Elvorysa.Persistence.Rewards;
-public sealed class RewardsService(ElvorysaDbContext db,TimeProvider clock,IOptions<RewardsEngineOptions> options):IRewardsService
+public sealed class RewardsService(ElvorysaDbContext db,TimeProvider clock,IOptions<RewardsEngineOptions> options,IOptions<Elvorysa.Application.Payments.RazorpayCheckoutOptions> checkout):IRewardsService
 {
     private DateTimeOffset Now=>clock.GetUtcNow();
     public RewardsAdminCapabilities Capabilities()=>new(options.Value.WalletAdjustmentsEnabled,options.Value.GiftCardIssuanceEnabled);
@@ -79,7 +79,7 @@ public sealed class RewardsService(ElvorysaDbContext db,TimeProvider clock,IOpti
     {
         var wallet=await db.Wallets.AsNoTracking().SingleOrDefaultAsync(w=>w.UserId==actor,ct);
         var loyalty=await db.LoyaltyAccounts.AsNoTracking().SingleOrDefaultAsync(a=>a.UserId==actor,ct);
-        return new(wallet?.Balance??0,wallet?.IsActive??false,loyalty?.AvailablePoints??0,loyalty?.LifetimePoints??0,false);
+        return new(wallet?.Balance??0,wallet?.IsActive??false,loyalty?.AvailablePoints??0,loyalty?.LifetimePoints??0,checkout.Value.Enabled&&(checkout.Value.WalletRedemptionEnabled||checkout.Value.GiftCardRedemptionEnabled));
     }
     private sealed class HistoryRow
     {
