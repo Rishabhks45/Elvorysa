@@ -176,7 +176,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             expected.Id!=actual.Id||expected.Name!=actual.Name||expected.Quantity!=actual.Quantity||expected.UnitPrice!=actual.UnitPrice||
             expected.Components is null||!expected.Components.OrderBy(x=>x.VariantId).SequenceEqual(actual.Components.OrderBy(x=>x.VariantId))))
             throw Error("Bundle composition or price changed. Review a fresh quote.",409);
-        if(quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
+        if(quote.LoyaltyAmount!=request.LoyaltyAmount||quote.Total!=request.ExpectedTotal)throw Error("Price changed. Review a fresh quote before placing the order.",409);
         var order=new Order{Id=request.RequestId,UserId=actor,OrderNumber="EL-"+request.RequestId.ToString("N"),Subtotal=quote.Subtotal,Discount=quote.Discount,CouponCode=quote.CouponCode,Tax=quote.Tax,Shipping=quote.Shipping,GrandTotal=quote.Total,Wallet=quote.WalletAmount,GiftCardAmount=quote.GiftCardAmount,Loyalty=quote.LoyaltyAmount,CreatedAt=Now,PlacedAt=Now};
         if(quote.Bundle is not null)order.BundleSnapshot=System.Text.Json.JsonSerializer.Serialize(quote.Bundle);
         var business=await store.Business(ct);
