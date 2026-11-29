@@ -16,6 +16,8 @@ public sealed class BusinessSettingsInput
     public string? TermsPolicy {get;set;}
     public string? ReturnPolicy {get;set;}
     public bool PoliciesApproved {get;set;}
+    public int? ReturnWindowDays {get;set;}
+    public bool ShippingGstInclusiveApproved {get;set;}
 }
 public sealed class SeoSettingsInput
 {
