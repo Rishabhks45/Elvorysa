@@ -48,7 +48,9 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         {var existing=await Get(orderId,null,ct);await tx.CommitAsync(ct);return existing;}
         if(order.OrderStatus is not ("Confirmed" or "Processing" or "Packed")||order.PaymentStatus!="Paid"||order.UserId is null||order.Currency!="INR")
             throw Error("Only paid domestic orders before dispatch can be issued.");
-        if(order.Shipping!=0||order.Wallet!=0||order.Loyalty!=0||order.GiftCardAmount!=0)throw Error("Delivery tax or mixed tender requires manual review.");
+        if(order.Shipping!=0||order.Loyalty!=0)throw Error("Delivery tax or loyalty tender requires manual review.");
+        var mixed=Elvorysa.Persistence.Rewards.RewardLifecycle.Mixed(order);
+        if(mixed&&!options.Value.MixedTenderEnabled)throw Error("Mixed tender invoice issuance is disabled.");
         var payment=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==orderId&&x.Gateway=="Razorpay"&&x.Status=="Paid"&&x.Amount==order.GrandTotal&&x.Currency=="INR"&&x.PaidAt!=null,ct)??throw Error("Verified captured payment is required.");
         if(string.IsNullOrWhiteSpace(payment.TransactionId)||!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==payment.Id&&x.Type=="RazorpayCaptured"&&x.Amount==payment.Amount&&x.GatewayReference==payment.TransactionId,ct))
             throw Error("Verified capture record is missing.");
@@ -60,6 +62,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
                 throw Error("Test orders cannot receive statutory invoice numbers.");
         }
         catch(JsonException){throw Error("Invalid payment mode.");}
+        if(mixed)await Elvorysa.Persistence.Rewards.RewardLifecycle.Verify(db,order,PaymentGatewayMode.Live.ToString(),ct);
         if(await db.Refunds.AnyAsync(x=>x.PaymentId==payment.Id,ct))throw Error("Existing refunds require accounting review.");
         var seller=Read<GstInvoiceSeller>(order.GstSellerSnapshot);
         if(string.IsNullOrWhiteSpace(seller.Gstin)||!StoreSettingsRules.GstinShape(seller.Gstin,seller.StateCode)||!GstInvoiceRules.SupportedSeller(seller.StateCode)||
@@ -81,8 +84,8 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
             var split=GstInvoiceRules.Split(line.TaxAmount,seller.StateCode,state);
             lines.Add(new(line.Id,line.Sku,line.ProductName,line.HsnSnapshot!,line.Quantity,line.UnitPrice,line.Discount,taxable,line.TaxRate,split.Cgst,split.Sgst,split.Igst,line.Total));
         }
-        var data=new GstInvoiceData(1,order.OrderNumber,lines.ToArray(),rows.Sum(x=>x.UnitPrice*x.Quantity),rows.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total));
-        if(data.Subtotal!=order.Subtotal||data.Discount!=order.Discount||data.Cgst+data.Sgst+data.Igst!=order.Tax||data.Total!=order.GrandTotal)
+        var data=new GstInvoiceData(1,order.OrderNumber,lines.ToArray(),rows.Sum(x=>x.UnitPrice*x.Quantity),rows.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),order.GrandTotal,order.Wallet,order.GiftCardAmount);
+        if(data.Subtotal!=order.Subtotal||data.Discount!=order.Discount||data.Cgst+data.Sgst+data.Igst!=order.Tax||data.Total!=order.GrandTotal+order.Wallet+order.GiftCardAmount)
             throw Error("Invoice totals do not reconcile to order.");
         var now=clock.GetUtcNow();var day=FinanceDates.IndiaDate(now);
         var prefix=seller.Prefix+"/"+GstInvoiceRules.FinancialYear(day)+"/";
