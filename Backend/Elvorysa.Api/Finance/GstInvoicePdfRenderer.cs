@@ -56,7 +56,7 @@ public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):I
                             b.Item().Text("Place of supply: "+d.Buyer.State+" ("+d.Buyer.StateCode+")");
                         });
                     });
-                    c.Item().Text("Reverse charge: No · Quantity unit: NOS · Delivery: 0.00");
+                    c.Item().Text("Reverse charge: No · Quantity unit: NOS");
                     c.Item().Table(t=>
                     {
                         t.ColumnsDefinition(cols=>{cols.RelativeColumn(3);cols.RelativeColumn(1.2f);cols.RelativeColumn(1);cols.RelativeColumn(1.2f);cols.RelativeColumn(1.2f);cols.RelativeColumn(1.2f);});
@@ -86,6 +86,7 @@ public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):I
                     {
                         s.Item().Text("Subtotal: "+Money(d.Data.Subtotal));
                         s.Item().Text("Discount: "+Money(d.Data.Discount));
+                        if(d.Data.ShippingGross>0)s.Item().Text("Delivery (including GST): "+Money(d.Data.ShippingGross));
                         s.Item().Text("Taxable: "+Money(d.Data.Taxable));
                         s.Item().Text("CGST: "+Money(d.Data.Cgst)+" · SGST: "+Money(d.Data.Sgst)+" · IGST: "+Money(d.Data.Igst));
                         s.Item().Text("Total INR "+Money(d.Data.Total)).FontSize(15).Bold();
