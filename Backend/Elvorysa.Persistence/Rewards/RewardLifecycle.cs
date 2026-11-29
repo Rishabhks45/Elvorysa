@@ -105,7 +105,8 @@ public static class RewardLifecycle
             throw Conflict("Wallet reservation missing.");
         if(order.GiftCardAmount>0&&!await db.GiftCardTransactions.AnyAsync(t=>t.IdempotencyKey==key&&t.GiftCardId==snapshot.GiftCardId&&t.OrderId==order.Id&&t.UserId==order.UserId&&t.Amount==-order.GiftCardAmount,ct))
             throw Conflict("Gift reservation missing.");
-        if(order.Loyalty>0&&(!await db.LoyaltyAccounts.AnyAsync(a=>a.Id==snapshot.LoyaltyAccountId&&a.UserId==order.UserId,ct)||!await db.LoyaltyTransactions.AnyAsync(t=>t.IdempotencyKey==key&&t.LoyaltyAccountId==snapshot.LoyaltyAccountId&&t.ReferenceId==order.Id&&t.Points==-snapshot.LoyaltyLots!.Sum(x=>x.Points),ct)))throw Conflict("Loyalty reservation missing.");
+        var reservedPoints=snapshot.LoyaltyLots?.Sum(x=>x.Points)??0;
+        if(order.Loyalty>0&&(!await db.LoyaltyAccounts.AnyAsync(a=>a.Id==snapshot.LoyaltyAccountId&&a.UserId==order.UserId,ct)||!await db.LoyaltyTransactions.AnyAsync(t=>t.IdempotencyKey==key&&t.LoyaltyAccountId==snapshot.LoyaltyAccountId&&t.ReferenceId==order.Id&&t.Points==-reservedPoints,ct)))throw Conflict("Loyalty reservation missing.");
         if(await db.LoyaltyTransactions.AnyAsync(t=>t.IdempotencyKey=="release:"+order.Id.ToString("N"),ct)||await db.WalletTransactions.AnyAsync(t=>t.IdempotencyKey=="release:"+order.Id.ToString("N"),ct)||await db.GiftCardTransactions.AnyAsync(t=>t.IdempotencyKey=="release:"+order.Id.ToString("N"),ct))throw Conflict("Reservation already released.");
         return snapshot;
     }
