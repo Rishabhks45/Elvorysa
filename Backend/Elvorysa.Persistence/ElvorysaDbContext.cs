@@ -84,5 +84,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         Migrations.EmailNotificationSchemaModel.Configure(b);
         Migrations.PromotionSchemaModel.Configure(b);
         Migrations.RewardTenderSchemaModel.Configure(b);
+        Migrations.RewardLifecycleSchemaModel.Configure(b);
     }
 }
