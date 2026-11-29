@@ -20,7 +20,7 @@
                 @if(Credits.Length==0){<p>No successful refunds recorded.</p>}
                 @foreach(var credit in Credits)
                 {
-                    <div class="panel-box"><strong>Refund ₹@credit.RefundAmount.ToString("N2")</strong><p>@credit.RefundedAt.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</p><small>@credit.Status · @credit.RefundId</small></div>
+                    <div class="panel-box"><strong>Refund ₹@credit.RefundAmount.ToString("N2")</strong><p>@credit.RefundedAt.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy")</p><small>@credit.Status · @credit.RefundId</small>@if(credit.Taxable.HasValue){<p>Taxable ₹@credit.Taxable.Value.ToString("N2") · CGST ₹@credit.Cgst?.ToString("N2") · SGST ₹@credit.Sgst?.ToString("N2") · IGST ₹@credit.Igst?.ToString("N2")</p>}</div>
                 }
                 <p class="muted">Refund review only. Statutory credit notes require separate tax allocation and approval.</p>
             }
