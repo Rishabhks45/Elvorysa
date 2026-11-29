@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elvorysa.Persistence.Payments;
 
 // Single complete shipment and one order line per return request.
-public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService stock,TimeProvider clock):IFulfillmentService
+public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService stock,TimeProvider clock,Microsoft.Extensions.Options.IOptions<RewardsEngineOptions>? rewards=null):IFulfillmentService
 {
     private DateTimeOffset Now=>clock.GetUtcNow();
     private static GatewayConfigurationException Error(string message,int status=409)=>new(message,status);
@@ -65,6 +65,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         }
         History(o,request.Status,actor,"Staff fulfillment transition.");
         if(request.Status=="Shipped")Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"ORDER_SHIPPED",o,o.Id.ToString("N"),Now,("TrackingNumber",request.TrackingNumber!));
+        if(request.Status=="Delivered")await LoyaltyEarning.EarnDelivered(db,o,rewards?.Value,clock,ct);
         if(request.Status=="Delivered")Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"ORDER_DELIVERED",o,o.Id.ToString("N"),Now);
         await db.SaveChangesAsync(ct);var result=await Summary(o,ct);await tx.CommitAsync(ct);return result;
     }
