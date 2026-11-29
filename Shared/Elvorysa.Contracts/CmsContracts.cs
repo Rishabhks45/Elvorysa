@@ -1,7 +1,7 @@
 namespace Elvorysa.Contracts;
 
 public sealed record CmsSearch(string? Query = null, int Page = 1, int PageSize = 24);
-public sealed record CmsOption(Guid Id, string Name, string? ImageUrl = null);
+public sealed record CmsOption(Guid Id, string Name, string? ImageUrl = null, string? Slug = null);
 public sealed record CmsMediaDto(Guid Id, string Name, string Url, long SizeBytes, DateTimeOffset CreatedAt);
 public sealed class CmsMediaUpload
 {
