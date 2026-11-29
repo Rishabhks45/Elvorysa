@@ -29,6 +29,10 @@ public static class AuthSetup
         services.AddSingleton<IAuthTokenIssuer, JwtTokenIssuer>();
         services.AddSingleton<IPasswordResetSender, SmtpPasswordResetSender>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAdminUserManagement, AdminUserManagementService>();
+        services.AddScoped<IValidator<AdminUserSearch>, AdminUserSearchValidator>();
+        services.AddScoped<IValidator<CreateBackofficeRequest>, CreateBackofficeValidator>();
+        services.AddScoped<IValidator<ActivityLogSearch>, ActivityLogSearchValidator>();
         services.AddScoped<IValidator<RegisterRequest>, RegisterValidator>();
         services.AddScoped<IValidator<LoginRequest>, LoginValidator>();
         services.AddScoped<IValidator<RefreshTokenRequest>, RefreshValidator>();
