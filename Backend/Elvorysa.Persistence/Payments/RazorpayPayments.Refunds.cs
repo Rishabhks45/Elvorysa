@@ -21,7 +21,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         catch(JsonException){throw Conflict("Invalid refund tender plan.");}
         if(plan is null||plan.Version!=1||plan.Lines is null||plan.Lines.Length==0||
             plan.Lines.Any(x=>x is null||x.OrderItemId is null||x.Tender is null||x.Tender.Total!=x.Payable||x.Tender.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v) )||
-            plan.Lines.Sum(x=>x.Tender.Gateway)!=refund.Amount)throw Conflict("Refund tender plan does not reconcile.");
+            (refund.Method=="StoreCredits"?plan.Lines.Sum(x=>x.Payable)!=refund.Amount||plan.Lines.Any(x=>x.Tender.Gateway!=0||x.Tender.Loyalty!=0):plan.Lines.Sum(x=>x.Tender.Gateway)!=refund.Amount))throw Conflict("Refund tender plan does not reconcile.");
         return plan;
     }
     private static RewardTender ReadReturnSplit(ReturnItem item)
@@ -29,7 +29,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         RewardTender? split;
         try{split=JsonSerializer.Deserialize<RewardTender>(item.TenderAllocationJson??"null");}
         catch(JsonException){throw Conflict("Invalid inspected tender split.");}
-        if(split is null||split.Total!=item.RefundAmount||split.Gateway<=0||split.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v))
+        if(split is null||split.Total!=item.RefundAmount||split.Gateway<0||split.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v))
             throw Conflict("Inspected return tender split does not reconcile.");
         return split;
     }
@@ -125,11 +125,33 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
             var existing=await db.Refunds.Where(x=>x.ReturnRequestId==returnId).ToListAsync(ct);
             if(existing.Count>0)
             {
-                if(existing.Count!=1||existing[0].Method!=Provider||existing[0].PaymentId is null)throw Conflict("Return has an existing refund requiring review.");
+                if(existing.Count!=1||existing[0].Method is not (Provider or "StoreCredits")||existing[0].PaymentId is null)throw Conflict("Return has an existing refund requiring review.");
                 await tx.CommitAsync(ct);return RefundDto(existing[0]);
             }
             var amount=await EligibleAmount(request,ct);
             if(amount!=expectedAmount)throw Conflict("Refund amount changed. Refresh and approve the current amount.");
+            var settledOrder=await LoadOrder(request.OrderId,null,ct);
+            if(settledOrder.GrandTotal==0)
+            {
+                var source=await RewardLifecycle.Verify(db,settledOrder,options.Value.Mode,ct);
+                var paid=await db.Payments.SingleOrDefaultAsync(x=>x.OrderId==settledOrder.Id&&x.Gateway=="StoreCredits"&&x.Method=="StoreCredits"&&x.Status!="Refunded"&&x.PaidAt!=null&&x.Amount==settledOrder.Wallet+settledOrder.GiftCardAmount,ct)??throw Conflict("Internal settlement not found.");
+                if(!await db.PaymentTransactions.AnyAsync(t=>t.PaymentId==paid.Id&&t.Type=="StoreCreditsCaptured"&&t.Amount==paid.Amount&&t.Status=="Paid"&&t.GatewayReference==paid.TransactionId,ct))
+                    throw Conflict("Internal payment proof missing.");
+                var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==request.Id).ToListAsync(ct);
+                var lines=items.Select(x=>new TenderAllocationLine(x.OrderItemId,x.RefundAmount,ReadReturnSplit(x))).ToArray();
+                var split=RewardAllocationRules.Sum(lines.Select(x=>x.Tender));
+                if(split.Total!=amount||split.Gateway!=0||split.Loyalty!=0)throw Conflict("Internal refund does not reconcile.");
+                var previous=await db.Refunds.Where(x=>x.PaymentId==paid.Id&&x.Status=="Succeeded").SumAsync(x=>x.Amount,ct);
+                if(previous+amount>paid.Amount)throw Conflict("Refund exceeds internal settlement.");
+                var local=new Refund{ReturnRequestId=request.Id,PaymentId=paid.Id,Method="StoreCredits",Amount=amount,Status="Succeeded",ApprovedBy=actor,CreatedAt=Now,RefundedAt=Now,
+                    TenderAllocationJson=JsonSerializer.Serialize(new TenderAllocationSnapshot(1,lines))};
+                await RewardLifecycle.Restore(db,settledOrder,source,split,"refund:"+local.Id.ToString("N"),Now,ct);
+                db.Refunds.Add(local);
+                db.PaymentTransactions.Add(new PaymentTransaction{PaymentId=paid.Id,Type="StoreCreditsRefunded",GatewayReference=local.Id.ToString("N"),Amount=amount,Status="Succeeded",CreatedAt=Now});
+                paid.Status=settledOrder.PaymentStatus=previous+amount==paid.Amount?"Refunded":"PartiallyRefunded";paid.UpdatedAt=settledOrder.UpdatedAt=Now;
+                if(source.Mode=="Live")Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"REFUND_CONFIRMED",settledOrder,local.Id.ToString("N"),Now,("Amount",Elvorysa.Persistence.Settings.EmailOutboxWriter.Money(amount)));
+                await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return RefundDto(local);
+            }
             payment=await db.Payments.SingleOrDefaultAsync(x=>x.OrderId==request.OrderId&&x.Gateway==Provider&&(x.Status=="Paid"||x.Status=="PartiallyRefunded"),ct)??throw Conflict("Captured Razorpay payment required.");
             if(payment.TransactionId is null||payment.GatewayOrderId is null)throw Conflict("Gateway payment reference required.");
             if(await db.Refunds.AnyAsync(x=>x.PaymentId==payment.Id&&x.Status=="Processing",ct))throw Conflict("Resolve existing in-flight refund first.");
