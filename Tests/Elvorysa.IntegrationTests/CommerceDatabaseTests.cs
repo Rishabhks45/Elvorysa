@@ -157,5 +157,44 @@ public sealed class CommerceDatabaseTests
         Assert.False(await fulfillment.CancelUnstarted(unpaid.OrderId,ct));
         Assert.Equal("Cancelled",(await checkout.Get(customer.Id,unpaid.OrderId,ct)).OrderStatus);
         Assert.Equal(0,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
+
+        // Guest cart merge is atomic and retry-safe, not an additive merge.
+        var guest=new MergeGuestCartRequest([new(variant.Id,2)]);
+        var merged=await shopping.MergeGuest(other.Id,guest,ct);db.ChangeTracker.Clear();
+        Assert.Empty(merged.SkippedVariants);Assert.Equal(2,Assert.Single(merged.Cart.Items).Quantity);
+        Assert.Equal(2,Assert.Single((await shopping.MergeGuest(other.Id,guest,ct)).Cart.Items).Quantity);db.ChangeTracker.Clear();
+        // Controlled balances in isolated CI DB; no production credits.
+        var wallet=new Elvorysa.Domain.Rewards.Wallet{UserId=other.Id,Balance=200m};
+        var loyalty=new Elvorysa.Domain.Rewards.LoyaltyAccount{UserId=other.Id,AvailablePoints=100,LifetimePoints=100};
+        db.Wallets.Add(wallet);db.LoyaltyAccounts.Add(loyalty);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        options.Value.WalletRedemptionEnabled=true;options.Value.LoyaltyRedemptionEnabled=true;options.Value.LoyaltyRupeesPerPoint=1m;
+        var mixedQuote=await checkout.Quote(other.Id,new([new(variant.Id,1)],shipping.Id,WalletAmount:10m,LoyaltyPoints:30),ct);
+        Assert.Equal(70m,mixedQuote.Total);Assert.Equal(30m,mixedQuote.LoyaltyAmount);
+        var mixed=await checkout.Place(other.Id,new(Guid.NewGuid(),[new(variant.Id,1)],shipping.Id,address,mixedQuote.Total,WalletAmount:10m,LoyaltyPoints:30,LoyaltyAmount:30m),ct);db.ChangeTracker.Clear();
+        Assert.Equal(190m,(await db.Wallets.AsNoTracking().SingleAsync(x=>x.Id==wallet.Id,ct)).Balance);
+        Assert.Equal(70L,(await db.LoyaltyAccounts.AsNoTracking().SingleAsync(x=>x.Id==loyalty.Id,ct)).AvailablePoints);
+        Assert.True(await fulfillment.CancelCustomerUnstarted(mixed.OrderId,other.Id,ct));db.ChangeTracker.Clear();
+        Assert.Equal(200m,(await db.Wallets.AsNoTracking().SingleAsync(x=>x.Id==wallet.Id,ct)).Balance);
+        Assert.Equal(100L,(await db.LoyaltyAccounts.AsNoTracking().SingleAsync(x=>x.Id==loyalty.Id,ct)).AvailablePoints);
+        // Fully credit-funded checkout creates no gateway order; refund restores the same wallet.
+        options.Value.FullCreditCheckoutEnabled=true;
+        var credit=await checkout.Place(other.Id,new(Guid.NewGuid(),[new(variant.Id,1)],shipping.Id,address,0m,WalletAmount:110m),ct);db.ChangeTracker.Clear();
+        Assert.Equal("Paid",credit.PaymentStatus);
+        Assert.Equal("StoreCredits",(await db.Payments.AsNoTracking().SingleAsync(x=>x.OrderId==credit.OrderId,ct)).Gateway);
+        Assert.Equal(1,gateway.OrderCreates);
+        Assert.Equal(90m,(await db.Wallets.AsNoTracking().SingleAsync(x=>x.Id==wallet.Id,ct)).Balance);
+        await fulfillment.Transition(credit.OrderId,admin.Id,new("Processing"),ct);db.ChangeTracker.Clear();
+        await fulfillment.Transition(credit.OrderId,admin.Id,new("Packed"),ct);db.ChangeTracker.Clear();
+        await fulfillment.Transition(credit.OrderId,admin.Id,new("Shipped","CI courier","CI-credit-"+suffix),ct);db.ChangeTracker.Clear();
+        await fulfillment.Transition(credit.OrderId,admin.Id,new("Delivered"),ct);db.ChangeTracker.Clear();
+        var creditLine=Assert.Single(await fulfillment.Returnable(other.Id,credit.OrderId,ct));
+        var creditReturn=await fulfillment.RequestReturn(other.Id,new(Guid.NewGuid(),credit.OrderId,creditLine.Id,1,"CI credit return"),ct);db.ChangeTracker.Clear();
+        await fulfillment.TransitionReturn(creditReturn.Id,admin.Id,new("Approved"),ct);db.ChangeTracker.Clear();
+        await fulfillment.TransitionReturn(creditReturn.Id,admin.Id,new("Received"),ct);db.ChangeTracker.Clear();
+        await fulfillment.TransitionReturn(creditReturn.Id,admin.Id,new("Inspected","Sellable"),ct);db.ChangeTracker.Clear();
+        var creditRefund=await payments.Create(creditReturn.Id,admin.Id,110m,ct);db.ChangeTracker.Clear();
+        Assert.Equal("Succeeded",creditRefund.Status);Assert.Equal(1,gateway.RefundCreates);
+        Assert.Equal(200m,(await db.Wallets.AsNoTracking().SingleAsync(x=>x.Id==wallet.Id,ct)).Balance);
+        Assert.Equal(creditRefund.Id,(await payments.Create(creditReturn.Id,admin.Id,110m,ct)).Id);
     }
 }
