@@ -177,6 +177,12 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
             var product=await db.ProductVariants.Where(x=>x.Id==line.VariantId).Select(x=>new {Brand=x.Product.Brand.Name,Hsn=x.Product.HsnCode}).SingleAsync(ct);
             items.Add(new OrderItem{OrderId=order.Id,ProductVariantId=line.VariantId,ProductName=line.ProductName,BrandName=product.Brand,HsnSnapshot=product.Hsn,Sku=line.Sku,Quantity=line.Quantity,UnitPrice=line.UnitPrice,Discount=line.Discount,TaxRate=line.TaxRate,TaxAmount=line.TaxAmount,Total=line.Total,CreatedAt=Now});
         }
+        // Planned tender snapshot, not proof of payment capture.
+        var payable=items.Select(x=>x.Total).Append(order.Shipping).ToArray();
+        var allocation=Elvorysa.Application.Rewards.RewardAllocationRules.Allocate(payable,new(order.GrandTotal,0,0,0));
+        var tenderLines=items.Select((x,i)=>new Elvorysa.Application.Rewards.TenderAllocationLine(x.Id,x.Total,allocation[i]))
+            .Append(new(null,order.Shipping,allocation[^1])).ToArray();
+        order.TenderAllocationJson=System.Text.Json.JsonSerializer.Serialize(new Elvorysa.Application.Rewards.TenderAllocationSnapshot(1,tenderLines));
         db.OrderItems.AddRange(items);
         if(quote.CouponCode is not null)
         {
