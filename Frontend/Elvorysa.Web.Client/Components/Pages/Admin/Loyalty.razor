@@ -4,7 +4,7 @@
 @inject UiApi Api
 <PageTitle>Loyalty points | ELVORYSA</PageTitle>
 <div class="page-heading"><div><h1>Customer rewards</h1><p>Loyalty balances, wallet adjustments and promotional gift cards.</p></div></div>
-<p class="notice">Automatic earning, expiry and checkout redemption are not enabled. Manual corrections do not increase lifetime earned points.</p>
+<p class="notice">Manual credits create point lots. Debits consume unexpired lots in FIFO order. Expiry is configurable; automatic earning and points checkout remain disabled. Manual corrections do not increase lifetime earned points.</p>
 @if(Error!=""&&Selected is null){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice" role="status">@Message</p>}
 <section class="panel-box">
@@ -24,7 +24,7 @@
 <strong>@user.Name</strong><p>@user.Email</p><p>Available: @user.AvailablePoints.ToString("N0") points</p>
 @if(Issued is {} card)
 {
-    <p class="notice">Save this code securely now. It cannot be recovered or displayed again. Checkout redemption is not available yet.</p>
+    <p class="notice">Save this code securely now. It cannot be recovered or displayed again. Redemption depends on the store checkout configuration and requires an eligible customer account.</p>
     <label>Gift card code<input readonly value="@card.Code" autocomplete="off" spellcheck="false"/></label>
     <p>Amount: ₹@card.Amount.ToString("N2") · Card ID: @card.Id</p>
 }
@@ -32,7 +32,7 @@ else
 {
     @if(Operation=="points"){<label>Points change<input type="number" min="-100000" max="100000" required disabled="@Locked" @bind="Points"/></label>}
     else if(Operation=="wallet"){<p>Wallet balance: ₹@user.WalletBalance.ToString("N2")</p><label>Amount change (INR)<input type="number" min="-100000" max="100000" step="0.01" required disabled="@Locked" @bind="Amount"/></label>}
-    else{<p class="notice">Promotional issuance only. Do not sell or distribute cards for live use until redemption is verified.</p><label>Amount (INR)<input type="number" min="1" max="100000" step="0.01" required disabled="@Locked" @bind="Amount"/></label><label>Expiry date (UTC, end of day)<input type="date" required disabled="@Locked" @bind="Expiry"/></label>}
+    else{<p class="notice">Promotional issuance only. Do not sell or distribute cards for live use until redemption and refunds are verified.</p><label>Amount (INR)<input type="number" min="1" max="100000" step="0.01" required disabled="@Locked" @bind="Amount"/></label><label>Expiry date (UTC, end of day)<input type="date" required disabled="@Locked" @bind="Expiry"/></label>}
     @if(Operation!="gift"){<p class="muted">Positive to add, negative to deduct.</p>}
     <label>Reason<textarea required maxlength="500" rows="4" disabled="@Locked" @bind="Reason"/></label>
 }
