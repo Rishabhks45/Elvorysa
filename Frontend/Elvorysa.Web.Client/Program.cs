@@ -3,6 +3,7 @@ using Elvorysa.ApiClient;
 using GlowBeauty.Models;
 var builder=WebAssemblyHostBuilder.CreateDefault(args);
 builder.Services.AddScoped<UiApi>();
+builder.Services.AddScoped<IPublicStoreReader,BrowserPublicStoreReader>();
 builder.Services.AddScoped<UiSession>();
 builder.Services.AddScoped(_=>new HttpClient{BaseAddress=new Uri(builder.Configuration["Api:BaseUrl"]??"http://localhost:5081/")});
 builder.Services.AddScoped<ElvorysaClient>();
