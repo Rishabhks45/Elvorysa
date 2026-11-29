@@ -76,14 +76,17 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
         row.IsDeleted=true;row.UpdatedAt=Now;row.UpdatedBy=actor;Audit(actor,id,"Coupon","CouponDraftArchived");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
-    public Task<PageResult<BundleDto>> Bundles(MarketingSearch s,CancellationToken ct)
+    public async Task<PageResult<BundleDto>> Bundles(MarketingSearch s,CancellationToken ct)
     {
         var term=Term(s);
-        return Page((from b in db.ProductBundles.AsNoTracking()
+        var page=await Page((from b in db.ProductBundles.AsNoTracking()
                      join p in db.Products.AsNoTracking() on b.ProductId equals p.Id
                      where term==""||b.BundleName.ToUpper().Contains(term)||p.Name.ToUpper().Contains(term)
                      orderby b.CreatedAt descending,b.Id
-                     select new BundleDto(b.Id,b.ProductId,p.Name,b.BundleName,b.IsActive,db.ProductBundleItems.Where(i=>i.ProductBundleId==b.Id).OrderBy(i=>i.Id).Select(i=>new BundleItemInput(i.ProductVariantId,i.Quantity)).ToArray())),s,ct);
+                     select new BundleDto(b.Id,b.ProductId,p.Name,b.BundleName,b.IsActive,db.ProductBundleItems.Where(i=>i.ProductBundleId==b.Id).OrderBy(i=>i.Id).Select(i=>new BundleItemInput(i.ProductVariantId,i.Quantity)).ToArray(),b.BundlePrice)),s,ct);
+        var result=new List<BundleDto>();
+        foreach(var b in page.Items){var preview=await BundlePreview(b.Items,ct);result.Add(b with {ComponentSubtotal=preview.Subtotal,Capacity=preview.Capacity});}
+        return new(result,page.TotalCount,page.Page,page.PageSize);
     }
     public Task<PageResult<BundleOption>> Variants(MarketingSearch s,CancellationToken ct)
     {
@@ -103,10 +106,12 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
         var componentProducts=variants.Select(x=>x.ProductId).ToArray();
         if(await db.ProductBundles.AnyAsync(x=>componentProducts.Contains(x.ProductId),ct))throw new CatalogException("Nested bundles are not supported.");
         var row=id.HasValue?await db.ProductBundles.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new ProductBundle{CreatedBy=actor,CreatedAt=Now};
-        if(id.HasValue&&row.IsActive)throw new CatalogException("Active bundle cannot be edited in draft mode.",409);
+        if(input.IsActive&&!checkout.Value.BundlesEnabled)throw new CatalogException("Bundle checkout is disabled in server configuration.");
+        var preview=await BundlePreview(input.Items,ct);
+        if(input.IsActive&&(input.BundlePrice is null||preview.Subtotal is null||input.BundlePrice>preview.Subtotal||input.Items.Any(x=>x.Quantity>20)))throw new CatalogException("Active bundles require valid sellable component SKUs, at most 20 units each, and a price no higher than the component subtotal.");
         if(id.HasValue&&row.ProductId!=input.ProductId)throw new CatalogException("Parent product cannot be changed.");
         if(!id.HasValue)db.ProductBundles.Add(row);
-        row.ProductId=product.Id;row.BundleName=input.Name.Trim();row.IsActive=false;row.UpdatedAt=Now;row.UpdatedBy=actor;
+        row.ProductId=product.Id;row.BundleName=input.Name.Trim();row.BundlePrice=input.BundlePrice;row.IsActive=input.IsActive;row.UpdatedAt=Now;row.UpdatedBy=actor;
         var existing=await db.ProductBundleItems.IgnoreQueryFilters().Where(x=>x.ProductBundleId==row.Id).ToListAsync(ct);
         foreach(var item in existing){item.IsDeleted=!ids.Contains(item.ProductVariantId);item.UpdatedAt=Now;}
         foreach(var inputItem in input.Items)
@@ -117,15 +122,55 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock,IOp
         }
         Audit(actor,row.Id,"ProductBundle",id.HasValue?"BundleDraftUpdated":"BundleDraftCreated");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
-        return new(row.Id,product.Id,product.Name,row.BundleName,false,input.Items);
+        return new(row.Id,product.Id,product.Name,row.BundleName,row.IsActive,input.Items,row.BundlePrice,preview.Subtotal,preview.Capacity);
     }
     public async Task ArchiveBundle(Guid id,Guid actor,CancellationToken ct)
     {
         await using var tx=await Lock(ct);
         var row=await db.ProductBundles.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing();
-        if(row.IsActive)throw new CatalogException("Active bundle cannot be archived in draft mode.",409);
+        if(row.IsActive)throw new CatalogException("Deactivate the bundle before archiving.",409);
         row.IsDeleted=true;row.UpdatedAt=Now;row.UpdatedBy=actor;Audit(actor,id,"ProductBundle","BundleDraftArchived");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+    }
+    private async Task<(decimal? Subtotal,int Capacity,string[] Names)> BundlePreview(BundleItemInput[] items,CancellationToken ct)
+    {
+        if(items.Length==0||items.Any(x=>x.Quantity<=0)||items.Select(x=>x.VariantId).Distinct().Count()!=items.Length)return (null,0,[]);
+        var ids=items.Select(x=>x.VariantId).ToArray();
+        var variants=await db.ProductVariants.AsNoTracking().Where(x=>ids.Contains(x.Id)&&x.IsActive&&x.Product.Status==ProductStatus.Active&&x.Product.Brand.IsActive&&
+            x.Product.Categories.Any(c=>c.IsPrimary&&c.Category.IsActive)&&!db.ProductBundles.Any(b=>b.ProductId==x.ProductId))
+            .Select(x=>new{x.Id,x.Sku,x.Product.Name,x.SellingPrice,Available=x.Inventory==null?0:x.Inventory.AvailableQuantity}).ToListAsync(ct);
+        if(variants.Count!=ids.Length)return (null,0,[]);
+        decimal subtotal=0;var capacity=20;var names=new List<string>();
+        foreach(var item in items)
+        {
+            var v=variants.Single(x=>x.Id==item.VariantId);
+            subtotal+=v.SellingPrice*item.Quantity;
+            capacity=Math.Min(capacity,Math.Min(v.Available,20)/item.Quantity);
+            names.Add(v.Name+" ("+v.Sku+") × "+item.Quantity);
+        }
+        return (subtotal,Math.Max(0,capacity),names.ToArray());
+    }
+    public async Task<PublicOffersDto> PublicOffers(CancellationToken ct)
+    {
+        if(!checkout.Value.Enabled)return new([],[]);
+        var now=Now;
+        var offers=checkout.Value.CouponsEnabled&&checkout.Value.AutomaticPromotionsEnabled
+            ?await db.Coupons.AsNoTracking().Where(x=>x.Automatic&&x.IsActive&&(!x.StartsAt.HasValue||x.StartsAt<=now)&&(!x.ExpiresAt.HasValue||x.ExpiresAt>now))
+                .OrderBy(x=>x.Code).Take(100).Select(x=>new PublicOfferDto(x.Code,x.DiscountType,x.DiscountValue,x.MinQuantity,x.MinOrder,x.MaxDiscount,x.BuyQuantity,x.GetQuantity,
+                    db.CouponProducts.Any(p=>p.CouponId==x.Id)||db.CouponCategories.Any(c=>c.CouponId==x.Id),x.ExpiresAt)).ToArrayAsync(ct):[];
+        var bundles=new List<PublicBundleDto>();
+        if(checkout.Value.BundlesEnabled)
+        {
+            var rows=await db.ProductBundles.AsNoTracking().Where(x=>x.IsActive&&x.BundlePrice!=null&&x.BundlePrice>0).OrderBy(x=>x.BundleName).ThenBy(x=>x.Id).Take(100).ToListAsync(ct);
+            foreach(var row in rows)
+            {
+                var items=await db.ProductBundleItems.AsNoTracking().Where(x=>x.ProductBundleId==row.Id).Select(x=>new BundleItemInput(x.ProductVariantId,x.Quantity)).ToArrayAsync(ct);
+                var preview=await BundlePreview(items,ct);
+                if(preview.Subtotal.HasValue&&row.BundlePrice<=preview.Subtotal&&preview.Capacity>0)
+                    bundles.Add(new(row.Id,row.BundleName,row.BundlePrice!.Value,preview.Capacity,preview.Names));
+            }
+        }
+        return new(offers,bundles.ToArray());
     }
     private IQueryable<ReviewDto> ReviewRows(IQueryable<ProductReview> q)
         =>from r in q join p in db.Products.AsNoTracking() on r.ProductId equals p.Id
