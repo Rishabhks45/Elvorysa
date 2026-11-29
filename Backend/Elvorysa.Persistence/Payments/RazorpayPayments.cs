@@ -79,6 +79,7 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
         {
             await Locks(ct);
             var order=await LoadOrder(orderId,actor,ct);
+            if(order.CancellationRequestedAt.HasValue)throw Conflict("Cancellation requested. Withdraw the request before starting another payment.");
             await AssertPayable(order,ct);
             var existing=await db.Payments.Where(x=>x.OrderId==orderId).ToListAsync(ct);
             if(existing.Count>0)
@@ -198,7 +199,7 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
     public async Task<PageResult<RazorpayPaymentSummary>> ListAsync(RazorpayPaymentSearch search,CancellationToken ct)
     {
         if(search.Page is <1 or >10000||search.PageSize is <1 or >100)throw new GatewayConfigurationException("Invalid pagination.");
-        var q=from p in db.Payments.AsNoTracking() join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id where p.Gateway==Provider select new RazorpayPaymentSummary(p.Id,p.OrderId,o.OrderNumber,p.Status,p.Amount,p.Currency,p.GatewayOrderId,p.TransactionId,p.CreatedAt);
+        var q=from p in db.Payments.AsNoTracking() join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id where p.Gateway==Provider select new RazorpayPaymentSummary(p.Id,p.OrderId,o.OrderNumber,p.Status,p.Amount,p.Currency,p.GatewayOrderId,p.TransactionId,p.CreatedAt,o.CancellationRequestedAt);
         return new(await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.PaymentId).Skip((search.Page-1)*search.PageSize).Take(search.PageSize).ToListAsync(ct),await q.CountAsync(ct),search.Page,search.PageSize);
     }
 }
