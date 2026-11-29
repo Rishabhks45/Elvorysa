@@ -90,5 +90,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         Migrations.LoyaltyLotsSchemaModel.Configure(b);
         Migrations.CreditNoteSchemaModel.Configure(b);
         Migrations.ReturnWindowSchemaModel.Configure(b);
+        Migrations.CancellationReviewSchemaModel.Configure(b);
     }
 }
