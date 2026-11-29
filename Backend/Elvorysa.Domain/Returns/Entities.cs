@@ -26,6 +26,7 @@ public sealed class ReturnItem
     public int Quantity { get; set; }
     public string? Condition { get; set; }
     public decimal RefundAmount { get; set; }
+    public string? TenderAllocationJson {get;set;}
     public bool Restock { get; set; }
     public string Status { get; set; } = "Pending";
 }
