@@ -145,10 +145,14 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         if(input.Status=="Inspected"&&o.OrderStatus=="Delivered"){History(o,"PartiallyReturned",actor,"Return inspected.");await db.SaveChangesAsync(ct);}
         var result=await ReturnDto(r,ct);await tx.CommitAsync(ct);return result;
     }
-    public async Task<bool> CancelUnstarted(Guid orderId,CancellationToken ct)
+    public Task<bool> CancelUnstarted(Guid orderId,CancellationToken ct)=>CancelCore(orderId,null,ct);
+    public Task<bool> CancelCustomerUnstarted(Guid orderId,Guid actor,CancellationToken ct)=>CancelCore(orderId,actor,ct);
+    private async Task<bool> CancelCore(Guid orderId,Guid? actor,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
         var o=await db.Orders.SingleOrDefaultAsync(x=>x.Id==orderId,ct);
+        if(actor.HasValue&&(o is null||o.UserId!=actor))throw Error("Order not found.",404);
+        if(actor.HasValue&&o?.OrderStatus=="Cancelled"){await tx.CommitAsync(ct);return true;}
         // Never expire a provider order or an uncertain create intent. A late capture could still arrive.
         if(o is null||o.OrderNumber!="EL-"+o.Id.ToString("N")||o.OrderStatus!="Confirmed"||o.PaymentStatus!="Pending"||await db.Payments.AnyAsync(x=>x.OrderId==orderId,ct)){await tx.CommitAsync(ct);return false;}
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==o.Id).ToListAsync(ct);
@@ -162,7 +166,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
             var source=await RewardLifecycle.Verify(db,o,null,ct);
             await RewardLifecycle.Restore(db,o,source,new(0,o.Wallet,0,o.GiftCardAmount),"release:"+o.Id.ToString("N"),Now,ct);
         }
-        History(o,"Cancelled",null,"Unpaid reservation expired before payment initiation.");
+        History(o,"Cancelled",actor,actor.HasValue?"Customer cancelled before payment initiation.":"Unpaid reservation expired before payment initiation.");
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return true;
     }
 }
