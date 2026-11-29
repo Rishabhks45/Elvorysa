@@ -19,7 +19,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         if(request.Status!="Inspected"||request.ApprovedBy is null||request.ApprovedAt is null)throw Conflict("An approved, inspected return is required.");
         var order=await LoadOrder(request.OrderId,null,ct);
         if(order.OrderStatus is not ("Delivered" or "PartiallyReturned" or "Returned")||order.PaymentStatus is not ("Paid" or "PartiallyRefunded"))throw Conflict("Order is not eligible for refund.");
-        // Only persisted coupon discounts are supported; mixed-tender refunds still fail closed.
+        // Persisted coupon/promotion or component bundle discounts are supported; mixed tender fails closed.
         if(order.Wallet!=0||order.Loyalty!=0||order.GiftCardAmount!=0||(order.BundleSnapshot is null&&(order.Discount>0)!=(order.CouponCode is not null))||(order.BundleSnapshot is not null&&order.CouponCode is not null))throw Conflict("Credit or unsupported discount allocation requires manual review.");
         if(order.BundleSnapshot is not null)
         {
@@ -28,7 +28,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
             catch(System.Text.Json.JsonException){throw Conflict("Invalid historical bundle snapshot.");}
             var bundleLines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.ProductVariantId)
                 .Select(x=>new CheckoutQuoteLine(x.ProductVariantId,x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.TaxRate,x.TaxAmount,x.Total,x.Discount)).ToListAsync(ct);
-            if(bundle is null||bundle.Components is null||!BundlePriceRules.Matches(bundle,bundleLines,order.Subtotal,order.Discount,order.Tax,order.Shipping,order.GrandTotal))
+            if(bundle is null||bundle.Components is null||!BundlePriceRules.Matches(bundle,bundleLines.OrderBy(x=>x.VariantId).ToArray(),order.Subtotal,order.Discount,order.Tax,order.Shipping,order.GrandTotal))
                 throw Conflict("Bundle order allocation does not reconcile.");
         }
         if(order.CouponCode is not null)
