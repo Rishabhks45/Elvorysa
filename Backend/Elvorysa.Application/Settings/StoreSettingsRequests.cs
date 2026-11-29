@@ -76,6 +76,7 @@ public sealed class BusinessSettingsValidator:AbstractValidator<BusinessSettings
         RuleFor(x=>x.TermsPolicy).MaximumLength(32000);
         RuleFor(x=>x.ReturnPolicy).MaximumLength(32000);
         RuleFor(x=>x).Must(x=>!x.PoliciesApproved||(!string.IsNullOrWhiteSpace(x.PrivacyPolicy)&&!string.IsNullOrWhiteSpace(x.TermsPolicy)&&!string.IsNullOrWhiteSpace(x.ReturnPolicy))).WithMessage("All three approved policy documents are required to publish.");
+        RuleFor(x=>x.ReturnWindowDays).Must(x=>!x.HasValue||x.Value is >=1 and <=365).WithMessage("Return window must be 1–365 days or unset.");
         RuleFor(x=>x.InvoicePrefix).NotEmpty().Matches("^[A-Z0-9]{1,5}$").WithMessage("Use 1–5 uppercase letters or digits.");
     }
 }
