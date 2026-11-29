@@ -7,6 +7,7 @@ namespace Elvorysa.Application.Finance;
 public sealed class GstInvoiceOptions
 {
     public bool Enabled {get;set;}
+    public bool MixedTenderEnabled {get;set;}
     public string? PdfLicense {get;set;}
 }
 public interface IGstInvoicePdfRenderer
