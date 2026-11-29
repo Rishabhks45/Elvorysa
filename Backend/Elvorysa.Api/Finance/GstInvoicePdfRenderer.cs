@@ -88,6 +88,7 @@ public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):I
                         s.Item().Text("Taxable: "+Money(d.Data.Taxable));
                         s.Item().Text("CGST: "+Money(d.Data.Cgst)+" · SGST: "+Money(d.Data.Sgst)+" · IGST: "+Money(d.Data.Igst));
                         s.Item().Text("Total INR "+Money(d.Data.Total)).FontSize(15).Bold();
+                        if(d.Data.GatewayPaid.HasValue){s.Item().Text("Online payment: "+Money(d.Data.GatewayPaid.Value));s.Item().Text("Wallet credit: "+Money(d.Data.WalletPaid));s.Item().Text("Gift card credit: "+Money(d.Data.GiftCardPaid));}
                     });
                     c.Item().PaddingTop(12).Text("Authorised supplier signature: __________________");
                 });
