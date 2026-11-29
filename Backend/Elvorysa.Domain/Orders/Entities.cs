@@ -18,6 +18,7 @@ public sealed class Order
     public decimal GiftCardAmount { get; set; }
     public decimal GrandTotal { get; set; }
     public string? CouponCode { get; set; }
+    public string? GstSellerSnapshot { get; set; }
     public DateTimeOffset PlacedAt { get; set; } = DateTimeOffset.UtcNow;
     public string Currency { get; set; } = "INR";
 }
@@ -32,6 +33,7 @@ public sealed class OrderItem
     public string BrandName { get; set; } = "";
     public string? VariantName { get; set; }
     public string Sku { get; set; } = "";
+    public string? HsnSnapshot { get; set; }
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }
