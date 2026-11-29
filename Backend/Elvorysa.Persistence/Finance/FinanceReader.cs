@@ -22,6 +22,21 @@ public sealed class FinanceReader(ElvorysaDbContext db):IFinanceReader
                             AND t.response_json @> CAST({intent} AS jsonb))
             """).AsNoTracking().Where(p=>p.Currency=="INR"&&p.PaidAt!=null&&(p.Status=="Paid"||p.Status=="PartiallyRefunded"||p.Status=="Refunded"));
     }
+    private IQueryable<Payment> Settled(PaymentGatewayMode mode)
+    {
+        var intent="{\"Mode\":"+(int)mode+"}";
+        return db.Payments.FromSqlInterpolated($"""
+            SELECT p.* FROM payments p WHERE p.gateway IN ('Razorpay','StoreCredits')
+            AND EXISTS (SELECT 1 FROM payment_transactions t WHERE t.payment_id=p.id
+                AND ((p.gateway='Razorpay' AND t.type='RazorpayCreateIntent') OR (p.gateway='StoreCredits' AND t.type='StoreCreditsCaptured' AND t.status='Paid'))
+                AND t.response_json @> CAST({intent} AS jsonb))
+            """).AsNoTracking().Where(p=>p.Currency=="INR"&&p.PaidAt!=null&&(p.Status=="Paid"||p.Status=="PartiallyRefunded"||p.Status=="Refunded"));
+    }
+    private IQueryable<Payment> SettledDuring(FinanceSearch s)
+    {
+        var start=FinanceDates.Start(s.From);var end=FinanceDates.Start(s.To.AddDays(1));
+        return Settled(s.Mode).Where(p=>p.PaidAt>=start&&p.PaidAt<end);
+    }
     private IQueryable<Payment> Paid(FinanceSearch s)
     {
         var start=FinanceDates.Start(s.From);var to=FinanceDates.Start(s.To.AddDays(1));
@@ -64,16 +79,17 @@ public sealed class FinanceReader(ElvorysaDbContext db):IFinanceReader
     {
         var term=Term(s);
         var q=from o in db.Orders.AsNoTracking()
-              join p in Paid(s) on o.Id equals p.OrderId
+              join p in SettledDuring(s) on o.Id equals p.OrderId
               where term==""||o.OrderNumber.ToUpper().Contains(term)
               orderby p.PaidAt descending,p.Id
-              select new FinanceSale(o.Id,o.OrderNumber,p.PaidAt!.Value,o.Subtotal,o.Tax,o.Shipping,o.Discount,p.Amount,
-                 db.Refunds.Where(r=>r.PaymentId==p.Id&&r.Status=="Succeeded").Sum(r=>(decimal?)r.Amount)??0m,p.Status);
+              select new FinanceSale(o.Id,o.OrderNumber,p.PaidAt!.Value,o.Subtotal,o.Tax,o.Shipping,o.Discount,p.Gateway=="Razorpay"?p.Amount:0m,
+                 db.Refunds.Where(r=>r.PaymentId==p.Id&&r.Status=="Succeeded"&&r.Method=="Razorpay").Sum(r=>(decimal?)r.Amount)??0m,p.Status,o.Wallet+o.Loyalty+o.GiftCardAmount,
+                 db.Refunds.Where(r=>r.PaymentId==p.Id&&r.Status=="Succeeded"&&r.Method=="StoreCredits").Sum(r=>(decimal?)r.Amount)??0m,p.Gateway??"Unknown");
         return Page(q,s,ct);
     }
     public Task<PageResult<FinanceProduct>> Products(FinanceSearch s,CancellationToken ct)
     {
-        var term=Term(s);var paidOrders=Paid(s).Select(x=>x.OrderId).Distinct();
+        var term=Term(s);var paidOrders=SettledDuring(s).Select(x=>x.OrderId).Distinct();
         var q=from i in db.OrderItems.AsNoTracking()
               where paidOrders.Contains(i.OrderId)&&(term==""||i.Sku.ToUpper().Contains(term)||i.ProductName.ToUpper().Contains(term)||i.BrandName.ToUpper().Contains(term))
               group i by new {i.Sku,i.ProductName,i.BrandName} into g
@@ -97,7 +113,7 @@ public sealed class FinanceReader(ElvorysaDbContext db):IFinanceReader
     public Task<PageResult<FinanceInvoice>> Invoices(FinanceSearch s,CancellationToken ct)
     {
         var a=FinanceDates.Start(s.From);var b=FinanceDates.Start(s.To.AddDays(1));var term=Term(s);
-        var ids=Captures(s.Mode).Select(p=>p.OrderId);
+        var ids=Settled(s.Mode).Select(p=>p.OrderId);
         var q=from i in db.Invoices.AsNoTracking() join o in db.Orders.AsNoTracking() on i.OrderId equals o.Id
               where ids.Contains(o.Id)&&i.InvoiceDate>=a&&i.InvoiceDate<b&&(term==""||i.InvoiceNumber.ToUpper().Contains(term)||o.OrderNumber.ToUpper().Contains(term))
               orderby i.InvoiceDate descending,i.Id
@@ -108,9 +124,9 @@ public sealed class FinanceReader(ElvorysaDbContext db):IFinanceReader
     {
         if(!Enum.IsDefined(mode))throw new CatalogException("Invalid payment mode.");
         var o=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==orderId,ct)??throw new CatalogException("Order not found.",404);
-        var p=await Captures(mode).Where(x=>x.OrderId==orderId).OrderBy(x=>x.PaidAt).FirstOrDefaultAsync(ct)??throw new CatalogException("Captured order not found in this mode.",404);
+        var p=await Settled(mode).Where(x=>x.OrderId==orderId).OrderBy(x=>x.PaidAt).FirstOrDefaultAsync(ct)??throw new CatalogException("Captured order not found in this mode.",404);
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==orderId).OrderBy(x=>x.Id)
             .Select(x=>new FinanceInvoiceLine(x.Sku,x.ProductName,x.Quantity,x.UnitPrice,x.Discount,x.TaxRate,x.TaxAmount,x.Total)).ToArrayAsync(ct);
-        return new(o.Id,o.OrderNumber,p.PaidAt!.Value,o.Subtotal,o.Tax,o.Shipping,o.Discount,o.GrandTotal,items);
+        return new(o.Id,o.OrderNumber,p.PaidAt!.Value,o.Subtotal,o.Tax,o.Shipping,o.Discount,o.GrandTotal+o.Wallet+o.Loyalty+o.GiftCardAmount,items);
     }
 }
