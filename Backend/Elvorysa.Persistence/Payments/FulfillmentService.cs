@@ -66,7 +66,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         await db.SaveChangesAsync(ct);var result=await Summary(o,ct);await tx.CommitAsync(ct);return result;
     }
     private Task<long> ReservedReturns(Guid line,CancellationToken ct)=>(from ri in db.ReturnItems join rr in db.ReturnRequests on ri.ReturnRequestId equals rr.Id where ri.OrderItemId==line&&rr.Status!="Cancelled"&&rr.Status!="Rejected"&&ri.Status!="Rejected" select (long)ri.Quantity).SumAsync(ct);
-    private static bool ReturnAllowed(Order o)=>o.OrderStatus is ("Delivered" or "PartiallyReturned")&&o.PaymentStatus is ("Paid" or "PartiallyRefunded")&&o.Wallet==0&&o.Loyalty==0&&o.GiftCardAmount==0&&(o.Discount==0&&o.CouponCode is null||o.Discount>0&&o.CouponCode is not null);
+    private static bool ReturnAllowed(Order o)=>o.OrderStatus is ("Delivered" or "PartiallyReturned")&&o.PaymentStatus is ("Paid" or "PartiallyRefunded")&&o.Wallet==0&&o.Loyalty==0&&o.GiftCardAmount==0&&(o.BundleSnapshot!=null&&o.CouponCode is null||o.BundleSnapshot==null&&(o.Discount==0&&o.CouponCode is null||o.Discount>0&&o.CouponCode is not null));
     public async Task<IReadOnlyList<ReturnableItemDto>> Returnable(Guid actor,Guid orderId,CancellationToken ct)
     {
         var o=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==orderId&&x.UserId==actor,ct)??throw Error("Order not found.",404);
@@ -124,7 +124,7 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
             if(await ReservedReturns(original.Id,ct)>original.Quantity)throw Error("Return exceeds purchased quantity.");
             line.Condition=input.Condition;line.Restock=input.Condition=="Sellable";
             var inspected=await db.ReturnItems.AsNoTracking().Where(x=>x.OrderItemId==original.Id&&x.Id!=line.Id&&x.Status=="Inspected").SumAsync(x=>(long)x.Quantity,ct);
-            line.RefundAmount=o.CouponCode is null?decimal.Round(original.Total*line.Quantity/original.Quantity,2,MidpointRounding.ToZero):CheckoutDiscountRules.RefundSlice(original.Total,original.Quantity,inspected,line.Quantity);
+            line.RefundAmount=o.CouponCode is null&&o.BundleSnapshot is null?decimal.Round(original.Total*line.Quantity/original.Quantity,2,MidpointRounding.ToZero):CheckoutDiscountRules.RefundSlice(original.Total,original.Quantity,inspected,line.Quantity);
             if(line.RefundAmount<=0)throw Error("Zero-value return requires manual review.");
         }
         r.Status=input.Status;r.UpdatedAt=Now;line.Status=input.Status;line.UpdatedAt=Now;
