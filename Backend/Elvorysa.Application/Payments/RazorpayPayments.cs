@@ -13,6 +13,7 @@ public sealed class RazorpayCheckoutOptions
     public bool WalletRedemptionEnabled {get;set;}
     public bool GiftCardRedemptionEnabled {get;set;}
     public bool LoyaltyRedemptionEnabled {get;set;}
+    public bool FullCreditCheckoutEnabled {get;set;}
     public decimal? LoyaltyRupeesPerPoint {get;set;}
     public bool ReconciliationEnabled { get; set; } = true;
     public string Mode { get; set; } = "Test";
