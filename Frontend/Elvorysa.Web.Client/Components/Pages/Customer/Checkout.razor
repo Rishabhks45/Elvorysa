@@ -42,6 +42,7 @@ else{
 <label>Address line 1<input required maxlength="250" autocomplete="address-line1" @bind="Line1"/></label><label>Address line 2<input maxlength="250" autocomplete="address-line2" @bind="Line2"/></label>
 <div class="checkout-fields"><label>City<input required maxlength="100" autocomplete="address-level2" @bind="City"/></label><label>State<input required maxlength="100" autocomplete="address-level1" @bind="State"/></label></div><label>PIN code<input required pattern="[0-9]{6}" autocomplete="postal-code" @bind="Pin"/></label>
 <div class="checkout-step-label"><span>2</span> Payment</div><div class="payment-method-box"><Icon Name="card" Size="24"/><div><strong>Razorpay online payment</strong><p class="muted">Payment opens after placing your order.</p></div></div>
+<div class="payment-method-box"><Icon Name="gift" Size="20"/><div><strong>Wallet &amp; rewards</strong><p class="muted">Redemption is not available yet. No rewards will be deducted from this order.</p><a class="text-link" href="/account/rewards" target="_blank" rel="noopener">View balances</a></div></div>
 <p class="muted">Stock is reserved when you place the order.</p><button type="submit" class="black-btn checkout-action" disabled="@Busy">Place order · ₹@Quote.Total.ToString("N2")</button></form>}
 </div><aside class="panel-box checkout-summary"><h2>Order summary</h2>
 @if(Quote is {} q){@foreach(var line in q.Items){<div class="summary-line"><div><strong>@line.ProductName</strong><p class="muted">@line.Sku × @line.Quantity</p></div><strong>₹@line.Total.ToString("N2")</strong></div>}
