@@ -7,7 +7,7 @@ namespace Elvorysa.Persistence.Migrations;
 [DbContext(typeof(ElvorysaDbContext))]
 public sealed class ElvorysaDbContextModelSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder b) => PromotionSchemaModel.Build(b);
+    protected override void BuildModel(ModelBuilder b) => RewardTenderSchemaModel.Build(b);
 }
 
 // Frozen initial model; do not alter when adding later migrations.
