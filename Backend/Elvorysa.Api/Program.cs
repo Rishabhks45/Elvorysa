@@ -28,6 +28,9 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 });
 builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
+builder.Services.Configure<Elvorysa.Application.Finance.GstInvoiceOptions>(builder.Configuration.GetSection("GstInvoices"));
+builder.Services.AddSingleton<Elvorysa.Application.Finance.IGstInvoicePdfRenderer,Elvorysa.Api.Finance.GstInvoicePdfRenderer>();
+builder.Services.AddScoped<Elvorysa.Application.Finance.IGstInvoices,Elvorysa.Persistence.Finance.GstInvoiceService>();
 builder.Services.AddScoped<Elvorysa.Application.Rewards.IRewardsService,Elvorysa.Persistence.Rewards.RewardsService>();
 builder.Services.AddScoped<IValidator<RewardsSearch>,Elvorysa.Application.Rewards.RewardsSearchValidator>();
 builder.Services.AddScoped<IValidator<LoyaltyAdjustmentRequest>,Elvorysa.Application.Rewards.LoyaltyAdjustmentValidator>();
