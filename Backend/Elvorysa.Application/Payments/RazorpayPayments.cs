@@ -8,6 +8,7 @@ public sealed class RazorpayCheckoutOptions
 {
     public bool Enabled { get; set; }
     public bool CouponsEnabled { get; set; }
+    public bool AutomaticPromotionsEnabled {get;set;}
     public bool ReconciliationEnabled { get; set; } = true;
     public string Mode { get; set; } = "Test";
 }
