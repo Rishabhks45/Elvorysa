@@ -6,6 +6,14 @@ namespace Elvorysa.IntegrationTests;
 public sealed class GstInvoiceRuleTests
 {
     [Fact]
+    public void TaxInclusiveDeliveryPreservesChargedAmount()
+    {
+        Assert.Equal(18m,GstInvoiceRules.InclusiveShippingTax(118m,18m));
+        Assert.Equal(7.63m,GstInvoiceRules.InclusiveShippingTax(50m,18m));
+        Assert.Equal((9m,9m,0m),GstInvoiceRules.Split(GstInvoiceRules.InclusiveShippingTax(118m,18m),"09","09"));
+        Assert.Throws<GatewayConfigurationException>(()=>GstInvoiceRules.InclusiveShippingTax(50m,0m));
+    }
+    [Fact]
     public void FinancialYearChangesOnAprilFirst()
     {
         Assert.Equal("2526",GstInvoiceRules.FinancialYear(new DateOnly(2026,3,31)));
