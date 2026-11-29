@@ -4,7 +4,7 @@ public sealed record GstInvoiceSeller(string LegalName,string TradeName,string G
 public sealed record GstInvoiceBuyer(string Name,string Address,string City,string State,string StateCode,string PostalCode);
 public sealed record GstInvoiceLine(Guid OrderItemId,string Sku,string Name,string Hsn,int Quantity,decimal UnitPrice,decimal Discount,decimal Taxable,decimal Rate,decimal Cgst,decimal Sgst,decimal Igst,decimal Total);
 public sealed record GstInvoiceData(int Version,string OrderNumber,GstInvoiceLine[] Lines,decimal Subtotal,decimal Discount,decimal Taxable,decimal Cgst,decimal Sgst,decimal Igst,decimal Total,decimal? GatewayPaid=null,decimal WalletPaid=0,decimal GiftCardPaid=0);
-public sealed record GstInvoiceDocument(Guid Id,string Number,DateTimeOffset IssuedAt,GstInvoiceSeller Seller,GstInvoiceBuyer Buyer,GstInvoiceData Data);
+public sealed record GstInvoiceDocument(Guid Id,string Number,DateTimeOffset IssuedAt,GstInvoiceSeller Seller,GstInvoiceBuyer Buyer,GstInvoiceData Data,string? OriginalInvoiceNumber=null,DateTimeOffset? OriginalInvoiceDate=null,Guid? RefundId=null);
 public sealed record GstInvoicePdf(string FileName,byte[] Content);
-public sealed record GstCreditPreview(Guid RefundId,string InvoiceNumber,DateTimeOffset RefundedAt,decimal RefundAmount,string Status,decimal? Taxable=null,decimal? Cgst=null,decimal? Sgst=null,decimal? Igst=null);
+public sealed record GstCreditPreview(Guid RefundId,string InvoiceNumber,DateTimeOffset RefundedAt,decimal RefundAmount,string Status,decimal? Taxable=null,decimal? Cgst=null,decimal? Sgst=null,decimal? Igst=null,string? CreditNoteNumber=null,bool CanIssue=false);
 public sealed record IssueGstInvoiceRequest(Guid OrderId);
