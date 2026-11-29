@@ -1,0 +1,55 @@
+@inject NavigationManager Nav
+
+@if (StaffRestricted)
+{
+    <RouteStatusPanel
+        StatusCode="403"
+        Eyebrow="CUSTOMER ACCOUNT"
+        Title="Customer account required"
+        Description="You are signed in with a staff account. Sign in with a customer account to use shopping bags, wishlists, checkout, and orders."
+        IconName="shield"
+        PrimaryHref="/admin/dashboard"
+        PrimaryLabel="Admin dashboard"
+        SecondaryHref="/shop"
+        SecondaryLabel="Return to store" />
+}
+else
+{
+    <RouteStatusPanel
+        StatusCode="401"
+        Eyebrow="SIGN IN REQUIRED"
+        Title="@Title"
+        Description="@Description"
+        IconName="@IconName"
+        PrimaryHref="@Href("/login")"
+        PrimaryLabel="Sign in"
+        SecondaryHref="@Href("/register")"
+        SecondaryLabel="Create account">
+        <div class="elv-status-links">
+            <a href="/shop">Continue shopping</a>
+            <a href="/forgot-password">Forgot password</a>
+        </div>
+    </RouteStatusPanel>
+}
+
+@code {
+    [Parameter] public string Title { get; set; } = "Sign in to continue";
+    [Parameter] public string Description { get; set; } = "Please sign in with your ELVORYSA account to continue.";
+    [Parameter] public string IconName { get; set; } = "user";
+    [Parameter] public bool StaffRestricted { get; set; }
+
+    private string ReturnPath
+    {
+        get
+        {
+            var rel = "/" + Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/');
+            return string.IsNullOrWhiteSpace(rel) || rel == "/"
+                || rel.StartsWith("/login", StringComparison.OrdinalIgnoreCase)
+                || rel.StartsWith("/register", StringComparison.OrdinalIgnoreCase)
+                ? ""
+                : rel;
+        }
+    }
+
+    private string Href(string path) => string.IsNullOrEmpty(ReturnPath) ? path : path + "?returnUrl=" + Uri.EscapeDataString(ReturnPath);
+}

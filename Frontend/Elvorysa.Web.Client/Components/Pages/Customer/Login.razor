@@ -1,5 +1,6 @@
 @page "/login"
 @layout EmptyLayout
 <PageTitle>Login | ELVORYSA</PageTitle>
-<RealAuthForm Kind="login" />
+<RealAuthForm Kind="login" ReturnUrl="@ReturnUrl" />
+@code { [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; } }
 

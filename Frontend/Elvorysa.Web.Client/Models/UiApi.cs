@@ -22,7 +22,13 @@ public sealed class UiApi(IJSRuntime js)
             {
                 using var doc = JsonDocument.Parse(response.Body);
                 foreach (var key in new[] { "detail", "message", "title" })
-                    if (doc.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String) { message = value.GetString() ?? message; break; }
+                    if (doc.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String)
+                    {
+                        var text = value.GetString();
+                        if (response.Status == 401 && string.Equals(text, "Unauthorized", StringComparison.OrdinalIgnoreCase)) break;
+                        message = text ?? message;
+                        break;
+                    }
                 if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
                     message = string.Join(" ", errors.EnumerateObject().SelectMany(p => p.Value.EnumerateArray()).Select(v => v.GetString()));
             }

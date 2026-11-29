@@ -1,5 +1,6 @@
 @page "/register"
 @layout EmptyLayout
 <PageTitle>Register | ELVORYSA</PageTitle>
-<RealAuthForm Kind="register" />
+<RealAuthForm Kind="register" ReturnUrl="@ReturnUrl" />
+@code { [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; } }
 

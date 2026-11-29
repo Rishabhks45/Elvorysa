@@ -3,10 +3,10 @@
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>Order details | ELVORYSA</PageTitle>
-<StoreHeader/><main class="shell inner-page"><PageHeader Title="Order details" ParentLabel="My orders" ParentHref="/account/orders" BreadcrumbLabel="Details" />
-@if(Error!=""){<p class="catalog-error">@Error</p>}
-@if(!Ready){<p>Loading order…</p>}
-else if(Session.User is null){<a href="/login" class="black-btn">Sign in</a>}
+<StoreHeader/><main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")"><PageHeader Title="Order details" ParentLabel="My orders" ParentHref="/account/orders" BreadcrumbLabel="Details" />
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+@if(!Ready){<p role="status">Loading order…</p>}
+else if(AuthRequired||Session.User is null||Session.Staff){<CustomerSignInPrompt Title="Sign in to view order details" Description="Sign in or create an account to review items, invoice, and delivery status for this order." IconName="package" StaffRestricted="@Session.Staff"/>}
 else{<div class="account-grid"><CustomerAccountMenu/><section class="panel-box account-content">
 @if(Order is {} o){<h2>Order #@o.OrderNumber</h2><p class="muted">@o.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy") · @o.OrderStatus</p><p>Payment: @o.PaymentStatus</p>
 @foreach(var line in o.Items){<div class="order-card"><div><strong>@line.ProductName</strong><p>@line.Sku · Quantity @line.Quantity</p></div><strong>₹@line.Total.ToString("N2")</strong></div>}
@@ -15,4 +15,4 @@ else{<div class="account-grid"><CustomerAccountMenu/><section class="panel-box a
 @if(o.PaymentStatus is "Paid" or "PartiallyRefunded" or "Refunded"){<GstInvoiceActions @key="o.OrderId" OrderId="@o.OrderId"/>}}
 </section></div>}
 </main><StoreFooter/>
-@code{[Parameter]public Guid OrderId{get;set;}private CheckoutOrderDto? Order;private bool Ready,NeedsLoad=true;private string Error="";protected override void OnParametersSet(){NeedsLoad=true;Ready=false;Order=null;}protected override async Task OnAfterRenderAsync(bool firstRender){if(!NeedsLoad)return;NeedsLoad=false;Error="";try{if(!Session.Ready)await Session.LoadAsync();if(Session.User is not null)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId);}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load order.";}finally{Ready=true;StateHasChanged();}}}
+@code{[Parameter]public Guid OrderId{get;set;}private CheckoutOrderDto? Order;private bool Ready,NeedsLoad=true,AuthRequired;private string Error="";protected override void OnParametersSet(){NeedsLoad=true;Ready=false;Order=null;}protected override async Task OnAfterRenderAsync(bool firstRender){if(!NeedsLoad)return;NeedsLoad=false;Error="";AuthRequired=false;try{if(!Session.Ready)await Session.LoadAsync();if(Session.User is null){AuthRequired=true;return;}if(!Session.Staff)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId);}catch(UiApiException e) when(e.Status==401){AuthRequired=true;}catch(UiApiException e){Error=e.Message;}catch{Error="Could not load order.";}finally{Ready=true;StateHasChanged();}}}

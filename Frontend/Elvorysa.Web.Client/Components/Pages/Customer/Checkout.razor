@@ -6,13 +6,12 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 <PageTitle>Checkout | ELVORYSA</PageTitle>
-<main class="shell inner-page secure-checkout">
+<main class="shell inner-page secure-checkout @(Ready&&(AuthRequired||Session.User is null||Session.Staff)?"elv-status-page":"")">
 <PageHeader Title="Checkout" Description="Delivery and secure payment details" RootLabel="Shopping bag" RootHref="/cart" />
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice" role="status">@Message</p>}
 @if(!Ready){<div class="panel-box"><p>Loading checkout…</p></div>}
-else if(Session.User is null){<div class="empty-state"><h2>Sign in to continue</h2><a href="/login" class="black-btn">Sign in</a></div>}
-else if(Session.Staff){<p>Customer account required.</p>}
+else if(AuthRequired||Session.User is null||Session.Staff){<CustomerSignInPrompt Title="Sign in to continue to checkout" Description="Sign in or create an account to confirm delivery details and complete payment." IconName="bag" StaffRestricted="@Session.Staff"/>}
 else if(Order is {} order){
 <div class="checkout-grid"><section class="panel-box form-grid"><div class="checkout-step-label"><span>2</span> Payment</div><h2>Order #@order.OrderNumber</h2><div class="action-row"><span class="status-pill">@order.OrderStatus</span><span class="status-pill">@order.PaymentStatus</span></div>
 @if(order.OrderStatus is "Delivered" or "PartiallyReturned"){<a class="outline-btn" href="@("/returns?orderId="+order.OrderId)">Request return</a>}
@@ -72,12 +71,12 @@ private CustomerCartDto? Cart;
 [SupplyParameterFromQuery(Name="orderId")]public Guid? OrderId{get;set;}
 private CheckoutAvailability? Availability;private CheckoutQuote? Quote;private CheckoutOrderDto? Order;
 private AddressDto[] SavedAddresses=[];private Guid? SavedAddressId;private string AddressNotice="";
-private Guid? ShippingId;private Guid RequestId=Guid.NewGuid();private int Quantity=1;private bool Ready,Busy,NeedsLoad=true;
+private Guid? ShippingId;private Guid RequestId=Guid.NewGuid();private int Quantity=1;private bool Ready,Busy,NeedsLoad=true,AuthRequired;
 private string CouponCode="",GiftCode="";private decimal WalletAmount,GiftAmount;
 private string FullName="",Mobile="",Line1="",Line2="",City="",State="",Pin="",Error="",Message="";
 private sealed record CheckoutCallback(bool Completed,string? RazorpayOrderId,string? RazorpayPaymentId,string? RazorpaySignature);
 protected override void OnParametersSet(){NeedsLoad=true;if(OrderId is null){Order=null;Quote=null;RequestId=Guid.NewGuid();}}
-protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;Ready=false;try{await Session.LoadAsync();if(Session.User is {} u&&!Session.Staff){FullName=u.FirstName+" "+u.LastName;Mobile=u.Mobile??"";Availability=await Api.Get<CheckoutAvailability>("checkout/availability");if(FromCart&&!OrderId.HasValue)Cart=await Api.Get<CustomerCartDto>("shopping/cart");if(OrderId.HasValue)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId.Value);else await LoadAddresses();}}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load checkout.";}finally{Ready=true;StateHasChanged();}}}
+protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;Ready=false;AuthRequired=false;try{if(!Session.Ready)await Session.LoadAsync();if(Session.User is {} u&&!Session.Staff){FullName=u.FirstName+" "+u.LastName;Mobile=u.Mobile??"";Availability=await Api.Get<CheckoutAvailability>("checkout/availability");if(FromCart&&!OrderId.HasValue)Cart=await Api.Get<CustomerCartDto>("shopping/cart");if(OrderId.HasValue)Order=await Api.Get<CheckoutOrderDto>("checkout/orders/"+OrderId.Value);else await LoadAddresses();}}catch(UiApiException e) when(e.Status==401){AuthRequired=true;}catch(UiApiException e){Error=e.Message;}catch{Error="Unable to load checkout.";}finally{Ready=true;StateHasChanged();}}}
 private async Task LoadAddresses(){try{SavedAddresses=(await Api.Get<AddressDto[]>("customer/account/addresses")).Where(x=>x.Type!="Billing").ToArray();var preferred=SavedAddresses.FirstOrDefault(x=>x.Type=="Shipping"&&x.IsDefault);if(preferred is not null)ChooseAddress(preferred.Id);}catch{AddressNotice="Saved addresses could not be loaded. You can enter an address manually.";}}
 private void ChooseAddress(Guid? id){SavedAddressId=id;var a=SavedAddresses.FirstOrDefault(x=>x.Id==id);if(a is null){FullName=Session.User is {} u?u.FirstName+" "+u.LastName:"";Mobile=Session.User?.Mobile??"";Line1=Line2=City=State=Pin="";return;}FullName=a.FullName;Mobile=a.Mobile;Line1=a.AddressLine1;Line2=a.AddressLine2??"";City=a.City;State=a.State;Pin=a.PostalCode;}
 private void InvalidateQuote(){Quote=null;}

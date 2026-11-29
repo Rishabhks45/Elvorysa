@@ -21,14 +21,23 @@
 @if(Kind!="forgot-password"){<label>@(Kind=="reset-password"?"New password":"Password")<input type="password" required minlength="@(Kind=="login"?1:12)" maxlength="128" @bind="Password" placeholder="Enter password" autocomplete="@(Kind=="login"?"current-password":"new-password")"/></label>}
 @if(Kind=="login"){<a href="/forgot-password" class="text-link">Forgot password?</a>}
 <button type="submit" class="black-btn" disabled="@Busy">@(Busy?"Please wait…":Title)</button>
-@if(Kind=="login"){<p>New to ELVORYSA? <a class="text-link" href="/register">Create account</a></p>}else{<a class="text-link" href="/login">Back to sign in</a>}
+@if(Kind=="login"){<p>New to ELVORYSA? <a class="text-link" href="@AuthLink("/register")">Create account</a></p>}else{<a class="text-link" href="@AuthLink("/login")">Back to sign in</a>}
 </form></div></main>
 @code {
     [Parameter] public string Kind {get;set;}="login";
     [Parameter] public string? Token {get;set;}
+    [Parameter] public string? ReturnUrl {get;set;}
     private string Email="",Password="",FirstName="",LastName="",Mobile="",Error="",Notice="";
     private bool Busy;
     private string Title=>Kind switch {"register"=>"Create account","forgot-password"=>"Send reset link","reset-password"=>"Reset password",_=>"Sign in"};
+    private static string? SafeReturnUrl(string? value)
+    {
+        if(string.IsNullOrWhiteSpace(value))return null;
+        var trimmed=value.Trim();
+        return trimmed.StartsWith('/')&&!trimmed.StartsWith("//")&&!trimmed.StartsWith("/\\")
+            &&!trimmed.Contains('\r')&&!trimmed.Contains('\n')?trimmed:null;
+    }
+    private string AuthLink(string path)=>SafeReturnUrl(ReturnUrl) is {} target?path+"?returnUrl="+Uri.EscapeDataString(target):path;
     private async Task Submit()
     {
         if(Busy)return; Busy=true;Error=Notice="";
@@ -36,7 +45,16 @@
         {
             if(Kind=="forgot-password"){Notice=(await Api.Send<MessageResponse>("POST",Kind,new ForgotPasswordRequest(Email))).Message;}
             else if(Kind=="reset-password"){if(string.IsNullOrWhiteSpace(Token)){Error="Missing reset token.";return;}Notice=(await Api.Send<MessageResponse>("POST",Kind,new ResetPasswordRequest(Token,Password))).Message;Nav.NavigateTo("/login");}
-            else {object input=Kind=="register"?new RegisterRequest(FirstName,LastName,Email,Password,string.IsNullOrWhiteSpace(Mobile)?null:Mobile):new LoginRequest(Email,Password);await Session.SignInAsync(Kind,input);Nav.NavigateTo(Session.Staff?"/admin/dashboard":"/");}
+            else
+            {
+                object input=Kind=="register"?new RegisterRequest(FirstName,LastName,Email,Password,string.IsNullOrWhiteSpace(Mobile)?null:Mobile):new LoginRequest(Email,Password);
+                await Session.SignInAsync(Kind,input);
+                var safe=SafeReturnUrl(ReturnUrl);
+                var target=Session.Staff
+                    ?(safe is not null&&safe.StartsWith("/admin",StringComparison.OrdinalIgnoreCase)?safe:"/admin/dashboard")
+                    :(safe is not null&&!safe.StartsWith("/admin",StringComparison.OrdinalIgnoreCase)?safe:"/");
+                Nav.NavigateTo(target);
+            }
         }
         catch(UiApiException ex){Error=ex.Message;}
         catch(Exception){Error="Unable to connect to the API. Try again.";}
