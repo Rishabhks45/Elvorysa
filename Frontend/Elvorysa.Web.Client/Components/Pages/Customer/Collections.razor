@@ -1,7 +1,7 @@
 @page "/collections"
 @page "/collections/{Slug}"
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject IPublicStoreReader Api
 <PageTitle>@(Collection?.Name ?? "Collections") | ELVORYSA</PageTitle>
 <StoreHeader/>
 <main class="shell inner-page">
@@ -42,10 +42,9 @@
     private PageResult<CmsOption> Data=new([],0,1,24);
     private CmsPublicCollection? Collection;
     private string Error="";
-    private bool Busy=true,NeedsLoad=true;
+    private bool Busy=true;
     private int Page=1,Version;
-    protected override void OnParametersSet(){Version++;Page=1;Collection=null;Data=new([],0,1,24);Error="";Busy=true;NeedsLoad=true;}
-    protected override async Task OnAfterRenderAsync(bool firstRender){if(NeedsLoad){NeedsLoad=false;await Load();await InvokeAsync(StateHasChanged);}}
+    protected override async Task OnParametersSetAsync(){Version++;Page=1;Collection=null;Data=new([],0,1,24);Error="";Busy=true;await Load();}
     private async Task GoToPage(int page){if(Busy||page<1||page>10000||(long)(page-1)*Data.PageSize>=Data.TotalCount)return;Page=page;await Load();}
     private async Task Load()
     {
