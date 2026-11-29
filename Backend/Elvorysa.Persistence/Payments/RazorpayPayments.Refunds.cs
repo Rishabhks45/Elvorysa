@@ -20,7 +20,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         try{plan=JsonSerializer.Deserialize<TenderAllocationSnapshot>(refund.TenderAllocationJson??"null");}
         catch(JsonException){throw Conflict("Invalid refund tender plan.");}
         if(plan is null||plan.Version!=1||plan.Lines is null||plan.Lines.Length==0||
-            plan.Lines.Any(x=>x is null||x.OrderItemId is null||x.Tender is null||x.Tender.Total!=x.Payable||x.Tender.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v)||x.Tender.Loyalty!=0)||
+            plan.Lines.Any(x=>x is null||x.OrderItemId is null||x.Tender is null||x.Tender.Total!=x.Payable||x.Tender.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v) )||
             plan.Lines.Sum(x=>x.Tender.Gateway)!=refund.Amount)throw Conflict("Refund tender plan does not reconcile.");
         return plan;
     }
@@ -29,7 +29,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         RewardTender? split;
         try{split=JsonSerializer.Deserialize<RewardTender>(item.TenderAllocationJson??"null");}
         catch(JsonException){throw Conflict("Invalid inspected tender split.");}
-        if(split is null||split.Total!=item.RefundAmount||split.Gateway<=0||split.Loyalty!=0||split.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v))
+        if(split is null||split.Total!=item.RefundAmount||split.Gateway<=0||split.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v))
             throw Conflict("Inspected return tender split does not reconcile.");
         return split;
     }
@@ -44,7 +44,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
         var order=await LoadOrder(request.OrderId,null,ct);
         if(order.OrderStatus is not ("Delivered" or "PartiallyReturned" or "Returned")||order.PaymentStatus is not ("Paid" or "PartiallyRefunded"))throw Conflict("Order is not eligible for refund.");
         // Persisted coupon/promotion or component bundle discounts are supported; mixed tender fails closed.
-        if(order.Loyalty!=0||(order.BundleSnapshot is null&&(order.Discount>0)!=(order.CouponCode is not null))||(order.BundleSnapshot is not null&&order.CouponCode is not null))throw Conflict("Credit or unsupported discount allocation requires manual review.");
+        if((order.BundleSnapshot is null&&(order.Discount>0)!=(order.CouponCode is not null))||(order.BundleSnapshot is not null&&order.CouponCode is not null))throw Conflict("Credit or unsupported discount allocation requires manual review.");
         if(order.BundleSnapshot is not null)
         {
             BundleCheckoutSnapshot? bundle;
@@ -52,13 +52,13 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
             catch(System.Text.Json.JsonException){throw Conflict("Invalid historical bundle snapshot.");}
             var bundleLines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.ProductVariantId)
                 .Select(x=>new CheckoutQuoteLine(x.ProductVariantId,x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.TaxRate,x.TaxAmount,x.Total,x.Discount)).ToListAsync(ct);
-            if(bundle is null||bundle.Components is null||!BundlePriceRules.Matches(bundle,bundleLines.OrderBy(x=>x.VariantId).ToArray(),order.Subtotal,order.Discount,order.Tax,order.Shipping,order.GrandTotal+order.Wallet+order.GiftCardAmount))
+            if(bundle is null||bundle.Components is null||!BundlePriceRules.Matches(bundle,bundleLines.OrderBy(x=>x.VariantId).ToArray(),order.Subtotal,order.Discount,order.Tax,order.Shipping,order.GrandTotal+order.Wallet+order.GiftCardAmount+order.Loyalty))
                 throw Conflict("Bundle order allocation does not reconcile.");
         }
         if(order.CouponCode is not null)
         {
             var snapshots=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).ToListAsync(ct);
-            if(snapshots.Sum(x=>x.Discount)!=order.Discount||snapshots.Sum(x=>x.Total)+order.Shipping!=order.GrandTotal+order.Wallet+order.GiftCardAmount||
+            if(snapshots.Sum(x=>x.Discount)!=order.Discount||snapshots.Sum(x=>x.Total)+order.Shipping!=order.GrandTotal+order.Wallet+order.GiftCardAmount+order.Loyalty||
                 !await db.CouponUsages.AnyAsync(x=>x.OrderId==order.Id&&x.Discount==order.Discount&&x.UserId==order.UserId,ct))
                 throw Conflict("Coupon order allocation does not reconcile.");
         }
@@ -93,8 +93,17 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
                 var limits=originalTender.Amounts();
                 for(var k=0;k<4;k++)
                     if(splits.Sum(x=>x.Amounts()[k])>limits[k])throw Conflict("Return exceeds original tender allocation.");
-                var upper=originalTender.Amounts().Select(v=>CheckoutDiscountRules.MaximumSlice(v,original.Quantity,item.Quantity)).ToArray();
-                if(split.Amounts().Where((v,k)=>v>upper[k]).Any())throw Conflict("Return exceeds quantity tender allocation.");
+                var sourceLine=source.Lines.Single(x=>x.OrderItemId==original.Id);
+                if(sourceLine.Units is not null)
+                {
+                    if(!Enumerable.Range(0,original.Quantity-item.Quantity+1).Any(offset=>RewardAllocationRules.Slice(sourceLine,original.Quantity,offset,item.Quantity)==split))
+                        throw Conflict("Return does not match original unit tender allocation.");
+                }
+                else
+                {
+                    var upper=originalTender.Amounts().Select(v=>CheckoutDiscountRules.MaximumSlice(v,original.Quantity,item.Quantity)).ToArray();
+                    if(split.Amounts().Where((v,k)=>v>upper[k]).Any())throw Conflict("Return exceeds quantity tender allocation.");
+                }
             }
             var inspectedValue=await db.ReturnItems.AsNoTracking().Where(x=>x.OrderItemId==original.Id&&x.Status=="Inspected").SumAsync(x=>x.RefundAmount,ct);
             if(inspectedValue>original.Total||item.RefundAmount>max)throw Conflict("Return exceeds original line value.");
@@ -184,7 +193,7 @@ public sealed partial class RazorpayPayments : IRazorpayRefunds
                 var approved=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==r.ReturnRequestId).ToListAsync(ct);
                 if(plan.Lines.Length!=approved.Count||approved.Any(x=>plan.Lines.Count(l=>l.OrderItemId==x.OrderItemId&&l.Tender==ReadReturnSplit(x))!=1))
                     throw Conflict("Saved refund plan differs from inspected return.");
-                var tender=new RewardTender(r.Amount,plan.Lines.Sum(x=>x.Tender.Wallet),0,plan.Lines.Sum(x=>x.Tender.GiftCard));
+                var tender=new RewardTender(r.Amount,plan.Lines.Sum(x=>x.Tender.Wallet),plan.Lines.Sum(x=>x.Tender.Loyalty),plan.Lines.Sum(x=>x.Tender.GiftCard));
                 await RewardLifecycle.Restore(db,order,source,tender,"refund:"+r.Id.ToString("N"),Now,ct);
             }
             if(newlySucceeded&&intent.Mode==PaymentGatewayMode.Live)await LoyaltyEarning.ReverseRefund(db,order,r.Id,r.Amount,clock,ct);
