@@ -32,6 +32,36 @@ public sealed class ShoppingService(ElvorysaDbContext db,TimeProvider clock):ISh
         return new(cart.Id,result,result.Where(x=>x.IsAvailable).Sum(x=>x.UnitPrice!.Value*x.Quantity));
     }
     public async Task<CustomerCartDto> Cart(Guid actor,CancellationToken ct)=>await Read(await Active(actor,ct),ct);
+    // Merge uses max(existing, guest) rather than addition, so retrying the
+    // same guest bag cannot increment quantities twice. No guest prices are trusted.
+    public async Task<GuestCartMergeResult> MergeGuest(Guid actor,MergeGuestCartRequest request,CancellationToken ct)
+    {
+        if(request.Items is null||request.Items.Length>50||request.Items.Any(x=>x is null||x.VariantId==Guid.Empty||x.Quantity is <1 or >20)||
+            request.Items.Select(x=>x.VariantId).Distinct().Count()!=request.Items.Length)
+            throw new GatewayConfigurationException("Invalid guest bag.");
+        await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
+        var cart=await Active(actor,ct);
+        var rows=cart is null?new List<CartItem>():await db.CartItems.Where(x=>x.CartId==cart.Id).ToListAsync(ct);
+        var skipped=new List<Guid>();
+        foreach(var input in request.Items.OrderBy(x=>x.VariantId))
+        {
+            var row=rows.SingleOrDefault(x=>x.ProductVariantId==input.VariantId);
+            var quantity=Math.Max(row?.Quantity??0,input.Quantity);
+            if(row is not null&&row.Quantity==quantity)continue;
+            var variant=await db.ProductVariants.AsNoTracking().Include(x=>x.Product).ThenInclude(x=>x.Brand).Include(x=>x.Inventory)
+                .SingleOrDefaultAsync(x=>x.Id==input.VariantId&&x.IsActive&&x.Product.Status==ProductStatus.Active&&x.Product.Brand.IsActive,ct);
+            if(variant is null||variant.Inventory is null||variant.Inventory.AvailableQuantity<quantity||
+                !await db.ProductCategories.AnyAsync(x=>x.ProductId==variant.ProductId&&x.IsPrimary&&x.Category.IsActive,ct)||
+                await db.ProductBundles.AnyAsync(x=>x.ProductId==variant.ProductId,ct)||(row is null&&rows.Count>=50))
+            {skipped.Add(input.VariantId);continue;}
+            if(cart is null){cart=new Cart{UserId=actor,CreatedAt=Now};db.Carts.Add(cart);}
+            if(row is null){row=new CartItem{CartId=cart.Id,ProductVariantId=input.VariantId,Quantity=quantity,CreatedAt=Now};rows.Add(row);db.CartItems.Add(row);}
+            else{row.Quantity=quantity;row.UpdatedAt=Now;}
+            cart.UpdatedAt=Now;
+        }
+        await db.SaveChangesAsync(ct);var result=await Read(cart,ct);await tx.CommitAsync(ct);
+        return new(result,skipped.ToArray());
+    }
     public async Task<CustomerCartDto> SetItem(Guid actor,Guid variantId,int quantity,CancellationToken ct)
     {
         if(variantId==Guid.Empty||quantity is <0 or >20)throw new GatewayConfigurationException("Quantity must be between 0 and 20.");
