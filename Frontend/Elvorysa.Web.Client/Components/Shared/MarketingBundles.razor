@@ -21,7 +21,7 @@
 @if(Archiving){<p>Archive <strong>@Name</strong>?</p>}else{
 <label>Bundle name<input required maxlength="200" @bind="Name"/></label>
 @if(Id.HasValue){<p>Parent: @ParentName</p>}else{
-<p class="muted">Choose one non-active parent product.</p><CmsItemPicker Kind="products" Value="@ParentIds" ValueChanged="SetParent" Limit="1"/>
+<p class="muted">Choose one non-active parent product. It cannot be activated until its bundle definition is archived or bundle checkout is implemented.</p><CmsItemPicker Kind="products" Value="@ParentIds" ValueChanged="SetParent" Limit="1"/>
 }
 <h3>Component SKUs</h3>
 @foreach(var item in Items){<div class="cms-selected-item" @key="item.VariantId"><span>@Names.GetValueOrDefault(item.VariantId,item.VariantId.ToString())</span><label>Qty<input type="number" min="1" max="100" @bind="item.Quantity"/></label><button type="button" class="outline-btn" @onclick="()=>Items.Remove(item)">Remove</button></div>}
