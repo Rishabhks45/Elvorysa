@@ -28,6 +28,13 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 });
 builder.Services.AddElvorysaAuth(builder.Configuration);
 builder.Services.AddOpenApi();
+builder.Services.AddScoped<Elvorysa.Application.Content.ICmsService,Elvorysa.Persistence.Content.CmsService>();
+builder.Services.AddSingleton<Elvorysa.Application.Content.ICmsImageStore,Elvorysa.Api.Content.CmsImageStore>();
+builder.Services.AddScoped<IValidator<CmsSearch>,Elvorysa.Application.Content.CmsSearchValidator>();
+builder.Services.AddScoped<IValidator<CmsMediaUpload>,Elvorysa.Application.Content.CmsMediaUploadValidator>();
+builder.Services.AddScoped<IValidator<CmsBannerInput>,Elvorysa.Application.Content.CmsBannerValidator>();
+builder.Services.AddScoped<IValidator<CmsCollectionInput>,Elvorysa.Application.Content.CmsCollectionValidator>();
+builder.Services.AddScoped<IValidator<CmsSectionInput>,Elvorysa.Application.Content.CmsSectionValidator>();
 builder.Services.AddDbContext<ElvorysaDbContext>(o=>o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")??"Host=localhost;Port=5432;Database=elvorysa_db;Username=postgres").UseSnakeCaseNamingConvention());
 builder.Services.AddScoped<ICatalogReader,CatalogReader>();
 builder.Services.AddScoped<Elvorysa.Application.Auth.ICustomerAccount,Elvorysa.Persistence.Auth.CustomerAccountService>();
@@ -88,6 +95,9 @@ void UseSafeImageStaticFiles(string root, string requestPath, string? cacheContr
 }
 var productImageRoot = Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "uploads", "products");
 UseSafeImageStaticFiles(productImageRoot, "/uploads/products", "public,max-age=86400");
+var cmsImageRoot=Path.Combine(app.Environment.ContentRootPath,"App_Data","uploads","cms");
+Directory.CreateDirectory(cmsImageRoot);
+UseSafeImageStaticFiles(cmsImageRoot,"/uploads/cms","public,max-age=3600");
 app.UseStatusCodePages(async context =>
 {
     var response = context.HttpContext.Response;
