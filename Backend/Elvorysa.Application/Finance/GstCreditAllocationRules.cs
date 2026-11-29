@@ -18,7 +18,10 @@ public static class GstCreditAllocationRules
         if(remaining.Any(v=>v<0)||refund>remaining.Sum()||
             used+quantity==original.Quantity&&refund!=remaining.Sum())throw Error();
         var allocated=originalParts.Select((v,i)=>Math.Min(remaining[i],CheckoutDiscountRules.RefundSlice(v,original.Quantity,used,quantity))).ToArray();
-        allocated[0]=Math.Min(allocated[0],original.UnitPrice*quantity);
+        var minimumTaxable=Math.Max(0,remaining[0]-original.UnitPrice*(original.Quantity-used-quantity));
+        var maximumTaxable=Math.Min(remaining[0],original.UnitPrice*quantity);
+        if(minimumTaxable>maximumTaxable)throw Error();
+        allocated[0]=Math.Clamp(allocated[0],minimumTaxable,maximumTaxable);
         var delta=refund-allocated.Sum();
         // Up to four paise of difference for independent monetary component
         // rounding. Do not silently reclassify larger price/tax differences.
@@ -30,7 +33,7 @@ public static class GstCreditAllocationRules
             {
                 var cap=i==0?Math.Min(remaining[0],original.UnitPrice*quantity):remaining[i];
                 if(delta>0&&allocated[i]+0.01m<=cap){allocated[i]+=0.01m;delta-=0.01m;changed=true;}
-                else if(delta<0&&allocated[i]>=0.01m){allocated[i]-=0.01m;delta+=0.01m;changed=true;}
+                else if(delta<0&&allocated[i]-0.01m>=(i==0?minimumTaxable:0m)){allocated[i]-=0.01m;delta+=0.01m;changed=true;}
             }
             if(!changed)throw Error();
         }
