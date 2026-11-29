@@ -1,5 +1,7 @@
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
+@inject NavigationManager Nav
+<PublicPageSeo Title="@Heading" Description="@($"Explore {Heading.ToLowerInvariant()} at ELVORYSA. Discover beauty and cosmetics.")" NoIndex="@(Error!=""||new Uri(Nav.Uri).AbsolutePath=="/search"||(!string.IsNullOrWhiteSpace(CategoryName)&&SelectedCategory is null))"/>
 <StoreHeader/><main class="shell inner-page"><PageHeader Title="@Heading" Description="@($"{Data.TotalCount} products to discover")"><Actions><a class="outline-btn" href="/compare"><Icon Name="layers" Size="17"/> Compare</a></Actions></PageHeader>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 <div class="catalog-layout"><aside class="filter-panel">
