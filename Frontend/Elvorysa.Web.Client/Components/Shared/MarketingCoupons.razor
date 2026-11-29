@@ -1,27 +1,28 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>@Heading | ELVORYSA</PageTitle>
-<div class="page-heading"><div><h1>@Heading</h1><p>@(Campaigns?"Review coupon campaign dates and planned discounts.":"Configure coupon rules for future checkout redemption.")</p></div><button type="button" class="black-btn" disabled="@Busy" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign draft":"coupon draft")</button></div>
-<p class="notice">Draft management only. Coupons are not redeemable at checkout until discounted order and refund integration is enabled.</p>
+<div class="page-heading"><div><h1>@Heading</h1><p>@(Campaigns?"Review coupon campaign dates and planned discounts.":"Configure coupon rules for checkout redemption.")</p></div><button type="button" class="black-btn" disabled="@Busy" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button></div>
+<p class="notice">Manual coupon codes only. Redemption requires the server CouponsEnabled setting and verified checkout. Automatic promotions are not enabled.</p>
 @if(Error!=""&&!Open){<p class="catalog-error" role="alert">@Error</p>}
 @if(Message!=""){<p class="notice">@Message</p>}
 <section class="panel-box">
 <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault><input placeholder="Search coupon code" maxlength="200" @bind="Query"/><button class="outline-btn" type="submit" disabled="@Busy">Search</button></form>
 @if(Busy){<p role="status">Loading…</p>}
 <div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Minimum order</th><th>Schedule (UTC)</th><th>Usage</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-@foreach(var c in Data.Items){<tr @key="c.Id"><td><strong>@c.Code</strong></td><td>@(c.DiscountType=="Percentage"?c.DiscountValue.ToString("0.##")+"%":"₹"+c.DiscountValue.ToString("N2"))</td><td>₹@c.MinOrder.ToString("N2")</td><td>@(c.StartsAt?.ToString("u")??"Not set")<p>@(c.ExpiresAt?.ToString("u")??"No expiry")</p></td><td>@c.UsageCount / @(c.UsageLimit?.ToString()??"Unlimited")</td><td>@(c.IsActive?"Existing active":c.UsageCount>0?"Used":"Draft")</td><td>@if(!c.IsActive&&c.UsageCount==0){<div class="action-row"><button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Edit</button><button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Archive(c)">Archive</button></div>}</td></tr>}
+@foreach(var c in Data.Items){<tr @key="c.Id"><td><strong>@c.Code</strong></td><td>@(c.DiscountType=="Percentage"?c.DiscountValue.ToString("0.##")+"%":"₹"+c.DiscountValue.ToString("N2"))</td><td>₹@c.MinOrder.ToString("N2")</td><td>@(c.StartsAt?.ToString("u")??"Not set")<p>@(c.ExpiresAt?.ToString("u")??"No expiry")</p></td><td>@c.UsageCount / @(c.UsageLimit?.ToString()??"Unlimited")</td><td>@(c.IsActive?"Active":c.UsageCount>0?"Used / inactive":"Draft")</td><td><div class="action-row">@if(c.UsageCount==0){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Edit</button>@if(!c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Archive(c)">Archive</button>}}else if(c.IsActive){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Deactivate</button>}</div></td></tr>}
 </tbody></table></div>
-@if(!Busy&&Data.TotalCount==0&&Error==""){<div class="empty-state"><p>No coupon drafts found.</p></div>}
+@if(!Busy&&Data.TotalCount==0&&Error==""){<div class="empty-state"><p>No coupons found.</p></div>}
 <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Go"/>
 </section>
 @if(Open)
 {
 <div class="overlay" @onclick="Close"></div>
 <aside class="drawer portal-drawer cms-admin-drawer" role="dialog" aria-modal="true" aria-labelledby="coupon-title">
-<div class="drawer-header"><h2 id="coupon-title">@(Archiving?"Archive coupon":Id.HasValue?"Edit coupon draft":"New coupon draft")</h2><button type="button" class="icon-btn" aria-label="Close" disabled="@Busy" @onclick="Close"><Icon Name="close"/></button></div>
+<div class="drawer-header"><h2 id="coupon-title">@(Archiving?"Archive coupon":Used?"Deactivate used coupon":Id.HasValue?"Edit coupon":"New coupon")</h2><button type="button" class="icon-btn" aria-label="Close" disabled="@Busy" @onclick="Close"><Icon Name="close"/></button></div>
 <form class="cms-editor-form" @onsubmit="Save" @onsubmit:preventDefault><div class="drawer-body form-grid cms-editor-body">
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
 @if(Archiving){<p>Archive <strong>@Input.Code</strong>? This removes the unused draft from the list.</p>}
+else if(Used){<p>Deactivate <strong>@Input.Code</strong>? Existing orders and historical usage will be retained.</p>}
 else{
 <label>Coupon code<input required maxlength="100" pattern="[A-Za-z0-9_\-]+" @bind="Input.Code"/></label>
 <label>Discount type<select @bind="Input.DiscountType"><option value="Percentage">Percentage</option><option value="Fixed">Fixed amount (INR)</option></select></label>
@@ -32,8 +33,8 @@ else{
 <label>Per customer limit (optional)<input type="number" min="1" @bind="Input.PerUserLimit"/></label>
 <label>Starts at (UTC)<input type="datetime-local" @bind="Starts" @bind:format="yyyy-MM-ddTHH:mm"/></label>
 <label>Expires at (UTC)<input type="datetime-local" @bind="Ends" @bind:format="yyyy-MM-ddTHH:mm"/></label>
-<p class="muted">Saved as inactive. No discounts will be applied to live orders.</p>}
-</div><div class="cms-editor-footer"><button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button><button class="black-btn" type="submit" disabled="@Busy">@(Archiving?"Confirm archive":"Save draft")</button></div></form>
+<label class="catalog-checkbox"><input type="checkbox" @bind="Input.IsActive"/> Active</label><p class="muted">Activation is allowed only when the server coupon feature flag is enabled.</p>}
+</div><div class="cms-editor-footer"><button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button><button class="black-btn" type="submit" disabled="@Busy">@(Archiving?"Confirm archive":Used?"Deactivate":"Save coupon")</button></div></form>
 </aside>
 }
 @code{
@@ -42,16 +43,16 @@ private string Heading=>Campaigns?"Promotions":"Coupons";
 private const string Endpoint="admin/marketing/coupons";
 private PageResult<CouponDto> Data=new([],0,1,24);
 private string Query="",Error="",Message="";
-private int Page=1;private bool Busy,Open,Archiving;
+private int Page=1;private bool Busy,Open,Archiving,Used;
 private Guid? Id;private CouponInput Input=new();private DateTime? Starts,Ends;
 protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender){await Load();await InvokeAsync(StateHasChanged);}}
 private async Task Load(){Busy=true;Error="";try{Data=await Api.Get<PageResult<CouponDto>>(Endpoint+UiApi.Query(("q",Query),("page",Page.ToString())));}catch(UiApiException e){Error=e.Message;Data=new([],0,Page,24);}catch{Error="Unable to load coupons.";Data=new([],0,Page,24);}finally{Busy=false;}}
 private async Task Search(){if(Busy)return;Page=1;await Load();}
 private async Task Go(int page){if(Busy||page<1||page>10000||(long)(page-1)*Data.PageSize>=Data.TotalCount)return;Page=page;await Load();}
-private void Create(){if(Busy)return;Id=null;Input=new();Starts=Ends=null;Archiving=false;Open=true;Error=Message="";}
-private void Edit(CouponDto c){Create();Id=c.Id;Input=new(){Code=c.Code,DiscountType=c.DiscountType,DiscountValue=c.DiscountValue,MinOrder=c.MinOrder,MaxDiscount=c.MaxDiscount,UsageLimit=c.UsageLimit,PerUserLimit=c.PerUserLimit};Starts=c.StartsAt?.UtcDateTime;Ends=c.ExpiresAt?.UtcDateTime;}
+private void Create(){if(Busy)return;Id=null;Input=new();Starts=Ends=null;Archiving=Used=false;Open=true;Error=Message="";}
+private void Edit(CouponDto c){Create();Id=c.Id;Input=new(){Code=c.Code,DiscountType=c.DiscountType,DiscountValue=c.DiscountValue,MinOrder=c.MinOrder,MaxDiscount=c.MaxDiscount,UsageLimit=c.UsageLimit,PerUserLimit=c.PerUserLimit,IsActive=c.IsActive,StartsAt=c.StartsAt,ExpiresAt=c.ExpiresAt};Used=c.UsageCount>0;if(Used)Input.IsActive=false;Starts=c.StartsAt?.UtcDateTime;Ends=c.ExpiresAt?.UtcDateTime;}
 private void Archive(CouponDto c){Edit(c);Archiving=true;}
 private void Close(){if(!Busy){Open=false;Error="";}}
 private static DateTimeOffset? Utc(DateTime? value)=>value.HasValue?new DateTimeOffset(DateTime.SpecifyKind(value.Value,DateTimeKind.Utc)):null;
-private async Task Save(){if(Busy)return;Busy=true;Error="";try{if(Archiving&&Id.HasValue){await Api.Delete(Endpoint+"/"+Id);Message="Draft archived.";}else{Input.StartsAt=Utc(Starts);Input.ExpiresAt=Utc(Ends);await Api.Save<CouponDto>(Id.HasValue?"PUT":"POST",Endpoint+(Id.HasValue?"/"+Id:""),Input);Message="Coupon draft saved.";}Open=false;Page=1;await Load();}catch(UiApiException e){Error=e.Message;}catch{Error="Request outcome unknown. Refresh the list before retrying.";}finally{Busy=false;}}
+private async Task Save(){if(Busy)return;Busy=true;Error="";try{if(Archiving&&Id.HasValue){await Api.Delete(Endpoint+"/"+Id);Message="Draft archived.";}else{if(!Used){Input.StartsAt=Utc(Starts);Input.ExpiresAt=Utc(Ends);}await Api.Save<CouponDto>(Id.HasValue?"PUT":"POST",Endpoint+(Id.HasValue?"/"+Id:""),Input);Message="Coupon saved.";}Open=false;Page=1;await Load();}catch(UiApiException e){Error=e.Message;}catch{Error="Request outcome unknown. Refresh the list before retrying.";}finally{Busy=false;}}
 }
