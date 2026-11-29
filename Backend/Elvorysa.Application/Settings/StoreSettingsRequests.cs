@@ -72,6 +72,10 @@ public sealed class BusinessSettingsValidator:AbstractValidator<BusinessSettings
         RuleFor(x=>x).Must(x=>StoreSettingsRules.GstinShape(x.Gstin,x.StateCode)).WithMessage("GSTIN format, checksum or state code is invalid.");
         RuleFor(x=>x.SupportEmail).MaximumLength(254).EmailAddress().When(x=>!string.IsNullOrWhiteSpace(x.SupportEmail));
         RuleFor(x=>x.SupportPhone).MaximumLength(20).Matches(@"^\+?[0-9]{10,15}$").When(x=>!string.IsNullOrWhiteSpace(x.SupportPhone));
+        RuleFor(x=>x.PrivacyPolicy).MaximumLength(32000);
+        RuleFor(x=>x.TermsPolicy).MaximumLength(32000);
+        RuleFor(x=>x.ReturnPolicy).MaximumLength(32000);
+        RuleFor(x=>x).Must(x=>!x.PoliciesApproved||(!string.IsNullOrWhiteSpace(x.PrivacyPolicy)&&!string.IsNullOrWhiteSpace(x.TermsPolicy)&&!string.IsNullOrWhiteSpace(x.ReturnPolicy))).WithMessage("All three approved policy documents are required to publish.");
         RuleFor(x=>x.InvoicePrefix).NotEmpty().Matches("^[A-Z0-9]{1,5}$").WithMessage("Use 1–5 uppercase letters or digits.");
     }
 }
