@@ -67,4 +67,24 @@ public sealed class RewardsAuthorizationTests(AuthTestFactory factory):IClassFix
         using var response=await client.GetAsync("/api/v1/customer/rewards/history?page=0");
         Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);
     }
+    [Theory]
+    [InlineData(Role.Customer)]
+    [InlineData(Role.BackofficeUser)]
+    public async Task NonAdminCannotCreditWalletOrIssueGiftCard(Role role)
+    {
+        using var client=Client(role);
+        using var wallet=await client.PostAsJsonAsync("/api/v1/admin/rewards/wallet/adjust",new WalletAdjustmentRequest(Guid.NewGuid(),Guid.NewGuid(),100m,"Test"));
+        using var card=await client.PostAsJsonAsync("/api/v1/admin/rewards/gift-cards/issue",new IssueGiftCardRequest(Guid.NewGuid(),Guid.NewGuid(),100m,DateTimeOffset.UtcNow.AddMonths(1),"Test"));
+        Assert.Equal(HttpStatusCode.Forbidden,wallet.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,card.StatusCode);
+    }
+    [Fact]
+    public async Task InvalidWalletOrGiftAmountRejected()
+    {
+        using var client=Client(Role.Admin);
+        using var wallet=await client.PostAsJsonAsync("/api/v1/admin/rewards/wallet/adjust",new WalletAdjustmentRequest(Guid.NewGuid(),Guid.NewGuid(),0m,"Test"));
+        using var card=await client.PostAsJsonAsync("/api/v1/admin/rewards/gift-cards/issue",new IssueGiftCardRequest(Guid.NewGuid(),Guid.NewGuid(),-1m,DateTimeOffset.UtcNow.AddMonths(1),"Test"));
+        Assert.Equal(HttpStatusCode.BadRequest,wallet.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,card.StatusCode);
+    }
 }
