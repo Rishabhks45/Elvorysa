@@ -48,7 +48,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         {var existing=await Get(orderId,null,ct);await tx.CommitAsync(ct);return existing;}
         if(order.OrderStatus is not ("Confirmed" or "Processing" or "Packed")||order.PaymentStatus!="Paid"||order.UserId is null||order.Currency!="INR")
             throw Error("Only paid domestic orders before dispatch can be issued.");
-        if(order.Shipping!=0||order.Loyalty!=0)throw Error("Delivery tax or loyalty tender requires manual review.");
+        if(order.Shipping!=0)throw Error("Delivery tax requires manual review.");
         var mixed=Elvorysa.Persistence.Rewards.RewardLifecycle.Mixed(order);
         if(mixed&&!options.Value.MixedTenderEnabled)throw Error("Mixed tender invoice issuance is disabled.");
         var payment=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==orderId&&x.Gateway=="Razorpay"&&x.Status=="Paid"&&x.Amount==order.GrandTotal&&x.Currency=="INR"&&x.PaidAt!=null,ct)??throw Error("Verified captured payment is required.");
@@ -84,8 +84,8 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
             var split=GstInvoiceRules.Split(line.TaxAmount,seller.StateCode,state);
             lines.Add(new(line.Id,line.Sku,line.ProductName,line.HsnSnapshot!,line.Quantity,line.UnitPrice,line.Discount,taxable,line.TaxRate,split.Cgst,split.Sgst,split.Igst,line.Total));
         }
-        var data=new GstInvoiceData(1,order.OrderNumber,lines.ToArray(),rows.Sum(x=>x.UnitPrice*x.Quantity),rows.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),order.GrandTotal,order.Wallet,order.GiftCardAmount);
-        if(data.Subtotal!=order.Subtotal||data.Discount!=order.Discount||data.Cgst+data.Sgst+data.Igst!=order.Tax||data.Total!=order.GrandTotal+order.Wallet+order.GiftCardAmount)
+        var data=new GstInvoiceData(1,order.OrderNumber,lines.ToArray(),rows.Sum(x=>x.UnitPrice*x.Quantity),rows.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),order.GrandTotal,order.Wallet,order.GiftCardAmount,order.Loyalty);
+        if(data.Subtotal!=order.Subtotal||data.Discount!=order.Discount||data.Cgst+data.Sgst+data.Igst!=order.Tax||data.Total!=order.GrandTotal+order.Wallet+order.GiftCardAmount+order.Loyalty)
             throw Error("Invoice totals do not reconcile to order.");
         var now=clock.GetUtcNow();var day=FinanceDates.IndiaDate(now);
         var prefix=seller.Prefix+"/"+GstInvoiceRules.FinancialYear(day)+"/";
@@ -124,18 +124,18 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==refund.ReturnRequestId).ToListAsync(ct);
         if(items.Count==0||items.Any(x=>x.Status!="Inspected"||x.Quantity<=0||x.RefundAmount<=0)||items.Select(x=>x.OrderItemId).Distinct().Count()!=items.Count)
             throw Error("Return items need reconciliation.");
-        decimal gateway=refund.Amount,wallet=0,gift=0;
+        decimal gateway=refund.Amount,wallet=0,gift=0,loyalty=0;
         if(refund.TenderAllocationJson is not null)
         {
             var plan=Read<Elvorysa.Application.Rewards.TenderAllocationSnapshot>(refund.TenderAllocationJson);
             if(plan.Version!=1||plan.Lines is null||plan.Lines.Length!=items.Count||
-                plan.Lines.Any(x=>x is null||x.Tender is null||x.Tender.Total!=x.Payable||x.Tender.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v)||x.Tender.Loyalty!=0)||
+                plan.Lines.Any(x=>x is null||x.Tender is null||x.Tender.Total!=x.Payable||x.Tender.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v) )||
                 plan.Lines.Sum(x=>x.Tender.Gateway)!=gateway||
                 items.Any(i=>plan.Lines.Count(l=>l.OrderItemId==i.OrderItemId&&l.Payable==i.RefundAmount)!=1))
                 throw Error("Saved refund tender does not reconcile.");
-            wallet=plan.Lines.Sum(x=>x.Tender.Wallet);gift=plan.Lines.Sum(x=>x.Tender.GiftCard);
+            wallet=plan.Lines.Sum(x=>x.Tender.Wallet);gift=plan.Lines.Sum(x=>x.Tender.GiftCard);loyalty=plan.Lines.Sum(x=>x.Tender.Loyalty);
         }
-        if(items.Sum(x=>x.RefundAmount)!=gateway+wallet+gift)throw Error("Refund total requires accounting review.");
+        if(items.Sum(x=>x.RefundAmount)!=gateway+wallet+gift+loyalty)throw Error("Refund total requires accounting review.");
         var lines=new List<GstInvoiceLine>();
         foreach(var item in items)
         {
@@ -143,7 +143,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
             var earlier=previous.SelectMany(x=>x.Data.Lines).Where(x=>x.OrderItemId==original.OrderItemId).ToArray();
             lines.Add(GstCreditAllocationRules.Allocate(original,earlier,item.Quantity,item.RefundAmount));
         }
-        return new(1,invoice.Data.OrderNumber,lines.ToArray(),lines.Sum(x=>x.UnitPrice*x.Quantity),lines.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),gateway,wallet,gift);
+        return new(1,invoice.Data.OrderNumber,lines.ToArray(),lines.Sum(x=>x.UnitPrice*x.Quantity),lines.Sum(x=>x.Discount),lines.Sum(x=>x.Taxable),lines.Sum(x=>x.Cgst),lines.Sum(x=>x.Sgst),lines.Sum(x=>x.Igst),lines.Sum(x=>x.Total),gateway,wallet,gift,loyalty);
     }
     public async Task<GstInvoiceDocument[]> IssuedCredits(Guid orderId,Guid? customer,CancellationToken ct)
     {
