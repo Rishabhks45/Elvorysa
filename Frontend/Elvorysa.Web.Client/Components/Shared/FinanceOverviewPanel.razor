@@ -13,7 +13,7 @@
     {
         @if(d.Mode==PaymentGatewayMode.Test){<p class="notice">Test data — not actual revenue.</p>}
         <div class="finance-metrics">
-            @foreach(var metric in new[]{("Captured",Money(d.Totals.Captured)),("Refunded",Money(d.Totals.Refunded)),("Net receipts",Money(d.Totals.NetReceipts)),("Paid orders",d.Totals.PaidOrders.ToString("N0")),("Paying customers",d.Totals.Customers.ToString("N0")),("Avg. captured / order",Money(d.Totals.AveragePaidOrder))})
+            @foreach(var metric in new[]{("Gross settled",Money(d.Totals.GrossSettled)),("Credits applied",Money(d.Totals.CreditsApplied)),("Credits restored",Money(d.Totals.CreditsRefunded)),("Settled orders",d.Totals.SettledOrders.ToString("N0")),("Captured",Money(d.Totals.Captured)),("Refunded",Money(d.Totals.Refunded)),("Net receipts",Money(d.Totals.NetReceipts)),("Paid orders",d.Totals.PaidOrders.ToString("N0")),("Paying customers",d.Totals.Customers.ToString("N0")),("Avg. captured / order",Money(d.Totals.AveragePaidOrder))})
             {<div class="finance-metric"><small>@metric.Item1</small><strong>@metric.Item2</strong></div>}
         </div>
         <div class="finance-chart-scroll">
@@ -29,7 +29,7 @@
         </div>
         <div class="action-row finance-legend"><span><i class="captured"></i> Captured</span><span><i class="refunded"></i> Refunded</span></div>
         <details><summary>Monthly figures</summary><div class="table-wrap"><table><thead><tr><th>Month</th><th>Captured</th><th>Refunded</th><th>Net receipts</th><th>Paid orders</th></tr></thead><tbody>@foreach(var m in d.Periods){<tr><td>@m.Label</td><td>@Money(m.Captured)</td><td>@Money(m.Refunded)</td><td>@Money(m.NetReceipts)</td><td>@m.PaidOrders</td></tr>}</tbody></table></div></details>
-        <p class="muted">Net receipts = captures minus refunds in the period. Includes tax and delivery; excludes gateway fees and is not accounting profit. Only Razorpay payments with recorded mode are included.</p>
+        <p class="muted">Net receipts = captures minus refunds in the period. Includes tax and delivery; excludes gateway fees and is not accounting profit. Cash receipts and chart include Razorpay only; settled gross and restored credits include recorded-mode StoreCredits and mixed tenders. Restored credits are face value, not cash disbursements.</p>
     }
 </section>
 @code{
