@@ -80,6 +80,19 @@ public static class RewardLifecycle
                 else if(line.Tender.Loyalty!=0)throw Conflict("Points cannot fund delivery.");
             }
         }
+        if(order.GrandTotal==0)
+        {
+            if(order.Loyalty!=0||order.Wallet+order.GiftCardAmount<=0)throw Conflict("Invalid internal payment.");
+            foreach(var line in snapshot.Lines)
+            {
+                var qty=line.OrderItemId.HasValue?items.Single(x=>x.Id==line.OrderItemId).Quantity:1;
+                if(line.Units is null||line.Units.Length!=qty||line.Units.Any(u=>u is null||u.Gateway!=0||u.Loyalty!=0||u.Amounts().Any(v=>v<0||decimal.Round(v,2)!=v))||RewardAllocationRules.Sum(line.Units)!=line.Tender)
+                    throw Conflict("Internal payment allocation does not reconcile.");
+                if(line.OrderItemId.HasValue)
+                    for(int i=0;i<qty;i++)
+                        if(line.Units[i].Total<=0||line.Units[i].Total!=CheckoutDiscountRules.RefundSlice(line.Payable,qty,i,1))throw Conflict("Internal payment unit does not reconcile.");
+            }
+        }
         return snapshot;
     }
     public static async Task<TenderAllocationSnapshot> Verify(ElvorysaDbContext db,Order order,string? mode,CancellationToken ct)
