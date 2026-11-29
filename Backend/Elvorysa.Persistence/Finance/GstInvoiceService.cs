@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Elvorysa.Persistence.Finance;
-public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOptions> options,IGstInvoicePdfRenderer pdf,TimeProvider clock):IGstInvoices
+public sealed partial class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOptions> options,IGstInvoicePdfRenderer pdf,TimeProvider clock):IGstInvoices
 {
     private static GatewayConfigurationException Error(string message,int status=409)=>new(message,status);
     private static T Read<T>(string? raw) where T:class
@@ -90,6 +90,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         var now=clock.GetUtcNow();var day=FinanceDates.IndiaDate(now);
         var prefix=seller.Prefix+"/"+GstInvoiceRules.FinancialYear(day)+"/";
         // All issuers use the same transaction lock. Historical/external series must be reconciled before enabling.
+        if(await db.GstCreditNotes.AnyAsync(x=>x.Number.StartsWith(prefix),ct))throw Error("Invoice prefix conflicts with a credit note series.");
         var numbers=await db.Invoices.AsNoTracking().Where(x=>x.InvoiceNumber.StartsWith(prefix)).Select(x=>x.InvoiceNumber).ToListAsync(ct);
         var last=0;
         foreach(var number in numbers)
@@ -106,29 +107,5 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"INVOICE_ISSUED",order,row.Id.ToString("N"),now,("InvoiceNumber",row.InvoiceNumber));
         db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=row.Id,EntityName="Invoice",Action="GstInvoiceIssued",CreatedAt=now});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return doc;
-    }
-    public async Task<GstCreditPreview[]> CreditPreviews(Guid orderId,CancellationToken ct)
-    {
-        var doc=await Get(orderId,null,ct);
-        var rows=await (from r in db.Refunds.AsNoTracking() join p in db.Payments.AsNoTracking() on r.PaymentId equals (Guid?)p.Id
-                        where p.OrderId==orderId&&r.Status=="Succeeded"&&r.RefundedAt!=null
-                        orderby r.RefundedAt,r.Id select r).ToListAsync(ct);
-        var result=new List<GstCreditPreview>();
-        foreach(var refund in rows)
-        {
-            var items=await db.ReturnItems.AsNoTracking().Where(x=>x.ReturnRequestId==refund.ReturnRequestId).ToListAsync(ct);
-            var original=items.Select(x=>doc.Data.Lines.SingleOrDefault(l=>l.OrderItemId==x.OrderItemId)).ToArray();
-            // Full-line returns can exactly reuse invoice tax components.
-            // Partial quantities require a separate component-level paise allocation ledger.
-            if(items.Count>0&&items.Select(x=>x.OrderItemId).Distinct().Count()==items.Count&&
-                items.Select((x,i)=>original[i] is {} l&&x.Quantity==l.Quantity&&x.RefundAmount==l.Total).All(x=>x)&&
-                items.Sum(x=>x.RefundAmount)==refund.Amount)
-            {
-                result.Add(new(refund.Id,doc.Number,refund.RefundedAt!.Value,refund.Amount,"Full-line tax draft — review required",
-                    original.Sum(l=>l!.Taxable),original.Sum(l=>l!.Cgst),original.Sum(l=>l!.Sgst),original.Sum(l=>l!.Igst)));
-            }
-            else result.Add(new(refund.Id,doc.Number,refund.RefundedAt!.Value,refund.Amount,"Partial or unmatched return — allocation review required"));
-        }
-        return result.ToArray();
     }
 }
