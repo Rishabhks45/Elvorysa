@@ -38,7 +38,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IM
         var code=input.Code.Trim().ToUpperInvariant();
         if(await db.Coupons.IgnoreQueryFilters().AnyAsync(x=>x.Code.ToUpper()==code&&x.Id!=id,ct))throw new CatalogException("Coupon code already exists.",409);
         var row=id.HasValue?await db.Coupons.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new Coupon{CreatedBy=actor,CreatedAt=Now};
-        if(row.IsActive||await db.CouponUsages.AnyAsync(x=>x.CouponId==row.Id,ct))throw new CatalogException("Existing active or redeemed coupon cannot be edited in draft mode.",409);
+        if(id.HasValue&&(row.IsActive||await db.CouponUsages.AnyAsync(x=>x.CouponId==row.Id,ct)))throw new CatalogException("Existing active or redeemed coupon cannot be edited in draft mode.",409);
         if(!id.HasValue)db.Coupons.Add(row);
         row.Code=code;row.DiscountType=input.DiscountType;row.DiscountValue=input.DiscountValue;row.MinOrder=input.MinOrder;
         row.MaxDiscount=input.MaxDiscount;row.UsageLimit=input.UsageLimit;row.PerUserLimit=input.PerUserLimit;
@@ -81,7 +81,7 @@ public sealed class MarketingService(ElvorysaDbContext db,TimeProvider clock):IM
         var componentProducts=variants.Select(x=>x.ProductId).ToArray();
         if(await db.ProductBundles.AnyAsync(x=>componentProducts.Contains(x.ProductId),ct))throw new CatalogException("Nested bundles are not supported.");
         var row=id.HasValue?await db.ProductBundles.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing():new ProductBundle{CreatedBy=actor,CreatedAt=Now};
-        if(row.IsActive)throw new CatalogException("Active bundle cannot be edited in draft mode.",409);
+        if(id.HasValue&&row.IsActive)throw new CatalogException("Active bundle cannot be edited in draft mode.",409);
         if(id.HasValue&&row.ProductId!=input.ProductId)throw new CatalogException("Parent product cannot be changed.");
         if(!id.HasValue)db.ProductBundles.Add(row);
         row.ProductId=product.Id;row.BundleName=input.Name.Trim();row.IsActive=false;row.UpdatedAt=Now;row.UpdatedBy=actor;
