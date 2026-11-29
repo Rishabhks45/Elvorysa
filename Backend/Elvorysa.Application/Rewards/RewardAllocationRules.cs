@@ -8,7 +8,7 @@ public sealed record RewardTender(decimal Gateway,decimal Wallet,decimal Loyalty
     public static RewardTender From(decimal[] a)=>new(a[0],a[1],a[2],a[3]);
 }
 public sealed record TenderAllocationLine(Guid? OrderItemId,decimal Payable,RewardTender Tender);
-public sealed record TenderAllocationSnapshot(int Version,TenderAllocationLine[] Lines);
+public sealed record TenderAllocationSnapshot(int Version,TenderAllocationLine[] Lines,Guid? WalletId=null,Guid? GiftCardId=null,string? Mode=null);
 public static class RewardAllocationRules
 {
     private static bool Valid(decimal value)=>value>=0&&value<=9999999999999999.99m&&decimal.Round(value,2)==value;
@@ -28,6 +28,19 @@ public static class RewardAllocationRules
         if(remaining.Any(x=>x!=0))throw new GatewayConfigurationException("Tender allocation failed.",409);
         return Enumerable.Range(0,payableRows.Count).Select(i=>new RewardTender(cols[0][i],cols[1][i],cols[2][i],cols[3][i])).ToArray();
     }
+    // Preserve at least one gateway paise per purchased unit, so every valid
+    // partial merchandise return has a positive provider refund.
+    public static RewardTender[] AllocateMixed(IReadOnlyList<decimal> rows,IReadOnlyList<int> quantities,RewardTender tender)
+    {
+        if(rows.Count!=quantities.Count||quantities.Any(q=>q<0)||rows.Where((v,i)=>v<quantities[i]*0.01m).Any())
+            throw new GatewayConfigurationException("Unsupported mixed tender line.",409);
+        var minimum=quantities.Sum(q=>q*0.01m);
+        if(tender.Gateway<minimum)throw new GatewayConfigurationException("Leave a sufficient online payment amount.",409);
+        var result=Allocate(rows.Select((v,i)=>v-quantities[i]*0.01m).ToArray(),tender with {Gateway=tender.Gateway-minimum});
+        return result.Select((v,i)=>v with {Gateway=v.Gateway+quantities[i]*0.01m}).ToArray();
+    }
+    public static RewardTender Slice(RewardTender original,int quantity,long previous,int returned)
+        =>RewardTender.From(original.Amounts().Select(v=>CheckoutDiscountRules.RefundSlice(v,quantity,previous,returned)).ToArray());
     // Persist this result before any provider operation. Reuse the saved split on retries.
     // Already-refunded includes reserved/in-flight refunds to prevent double allocation.
     public static RewardTender Refund(RewardTender original,RewardTender alreadyRefunded,decimal requested)
