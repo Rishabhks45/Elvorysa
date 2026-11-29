@@ -9,7 +9,7 @@ public sealed class ServerPublicStoreReader(IHttpClientFactory clients):IPublicS
     public async Task<T> Get<T>(string path,CancellationToken ct=default)
     {
         var route=path.Split('?')[0];
-        if(!Regex.IsMatch(route,@"^(?:store-settings|categories|brands|products(?:/[^/]+)?|cms/homepage|cms/collections)$",RegexOptions.CultureInvariant))
+        if(!Regex.IsMatch(route,@"^(?:store-settings|categories|brands|catalog-filters|offers|products(?:/[a-z0-9-]{1,220})?|cms/homepage|cms/collections(?:/[a-z0-9-]{1,180})?)$",RegexOptions.CultureInvariant))
             throw new UiApiException(403,"Public read not permitted.");
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
