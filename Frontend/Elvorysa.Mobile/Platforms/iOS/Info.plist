@@ -3,4 +3,5 @@
 <plist version="1.0"><dict><key>LSRequiresIPhoneOS</key><true/><key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array><key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array><key>NSCameraUsageDescription</key><string>Take a photo for your ELVORYSA profile.</string>
 <key>NSPhotoLibraryUsageDescription</key><string>Select a photo for your ELVORYSA profile.</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.elvorysa.mobile.catalog</string><key>CFBundleURLSchemes</key><array><string>elvorysa</string></array></dict></array>
+<key>NSFaceIDUsageDescription</key><string>Unlock your saved ELVORYSA session with Face ID.</string>
 </dict></plist>

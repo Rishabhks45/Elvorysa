@@ -3,6 +3,8 @@
 @implements IDisposable
 @inject AccountApi Api
 @inject CustomerSession Session
+@inject BiometricRestore Biometrics
+@inject DevicePushNotifications Push
 <h1>Settings &amp; notifications</h1><a href="/account">← Account</a>
 @if (!Owns) { <p>Sign in to manage your preferences.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -18,7 +20,20 @@ else
         else if (Busy) { <div class="skeleton detail-lines" role="status" aria-label="Loading preferences"></div> }
         <button class="subtle" disabled="@Busy" @onclick="Load">Reload preferences</button>
     </section>
-    <p>Push notifications are not configured in this version.</p>
+    <section class="panel form">
+        <h2>Biometric session unlock</h2>
+        <p>Require your enrolled fingerprint or Face ID before restoring a saved session after restarting the app. Password sign-in remains available.</p>
+        <button class="subtle outline" disabled="@Busy" @onclick="ToggleBiometrics">@(Biometrics.Enabled ? "Disable biometric unlock" : "Enable biometric unlock")</button>
+    </section>
+    <section class="panel form">
+        <h2>Device notifications</h2>
+        @if (!Push.Configured) { <p>Firebase is not configured for this build.</p> }
+        else
+        {
+            <p>Opt in to general store announcements on this device. Private account and order alerts are not enabled.</p>
+            <button class="subtle outline" disabled="@Busy" @onclick="TogglePush">@(Push.Consented ? "Disable device notifications" : "Enable device notifications")</button>
+        }
+    </section>
     <div class="account-menu"><a href="/account/profile">Profile settings <span>›</span></a><a href="/account">Sign out or manage account <span>›</span></a><a href="/privacy">Privacy policy <span>›</span></a><a href="/terms">Terms &amp; conditions <span>›</span></a></div>
 }
 @code {
@@ -28,6 +43,20 @@ else
     protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += Changed; return Load(); }
     private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Loaded = Enabled = false; } StateHasChanged(); }); }
     private Task Load() => Run(async who => { Enabled = (await Api.Reminders(who, lifetime.Token)).Enabled; Loaded = true; });
+    private Task ToggleBiometrics() => Run(async who =>
+    {
+        if (await Biometrics.SetAsync(!Biometrics.Enabled, lifetime.Token))
+        {
+            if (!Owns) Biometrics.Clear();
+            else Notice = "Biometric preference updated.";
+        }
+        else Notice = "Biometric authentication was not completed or is unavailable.";
+    });
+    private Task TogglePush() => Run(async who =>
+    {
+        if (Push.Consented) { await Push.DisableAsync(); Notice = "Device notification registration removed."; }
+        else Notice = await Push.EnableAsync() ? "Device registered for general notifications." : "Device registration not confirmed.";
+    });
     private Task Save() => Run(async who => { Enabled = (await Api.SaveReminders(who, Enabled, lifetime.Token)).Enabled; Notice = "Preference saved."; });
     private async Task Run(Func<SessionIdentity, Task> action)
     {

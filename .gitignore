@@ -6,3 +6,11 @@ node_modules/
 
 **/App_Data/uploads/
 **/appsettings.Development.json
+
+# Local mobile provider configuration and signing material
+**/google-services.json
+**/GoogleService-Info.plist
+*.p12
+*.mobileprovision
+*.jks
+*.keystore

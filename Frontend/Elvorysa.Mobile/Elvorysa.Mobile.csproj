@@ -26,8 +26,26 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+    <PackageReference Include="Plugin.Maui.Biometric" Version="0.1.2" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
     <ProjectReference Include="../../Shared/Elvorysa.ApiClient/Elvorysa.ApiClient.csproj" />
     <ProjectReference Include="../../Shared/Elvorysa.UI/Elvorysa.UI.csproj" />
   </ItemGroup>
+  <!-- Firebase is explicitly opt-in; the normal CI build never requires project files. -->
+  <PropertyGroup Condition="'$(ElvorysaEnableFirebase)' == 'true' And '$(TargetFramework)' != ''">
+    <DefineConstants>$(DefineConstants);ELVORYSA_FIREBASE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ElvorysaEnableFirebase)' == 'true'">
+    <PackageReference Include="Plugin.FirebasePushNotifications" Version="3.2.11" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ElvorysaEnableFirebase)' == 'true' And '$(TargetFramework)' == 'net10.0-android'">
+    <GoogleServicesJson Include="Platforms/Android/Resources/google-services.json" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ElvorysaEnableFirebase)' == 'true' And '$(TargetFramework)' == 'net10.0-ios'">
+    <BundleResource Include="Platforms/iOS/GoogleService-Info.plist" Link="GoogleService-Info.plist" />
+  </ItemGroup>
+  <Target Name="ValidateFirebaseConfiguration" BeforeTargets="PrepareForBuild" Condition="'$(ElvorysaEnableFirebase)' == 'true'">
+    <Error Condition="'$(TargetFramework)' == 'net10.0-android' And !Exists('Platforms/Android/Resources/google-services.json')" Text="Firebase Android configuration missing." />
+    <Error Condition="'$(TargetFramework)' == 'net10.0-ios' And !Exists('Platforms/iOS/GoogleService-Info.plist')" Text="Firebase iOS configuration missing." />
+  </Target>
 </Project>

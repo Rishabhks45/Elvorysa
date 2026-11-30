@@ -1,6 +1,7 @@
 @page "/checkout"
 @implements IDisposable
 @inject CheckoutApi Api
+@inject NativeRazorpayCoordinator NativePayment
 @inject AccountApi Account
 @inject CustomerSession Session
 @inject ShoppingState Shopping
@@ -28,7 +29,8 @@ else
                 else if (order.PaymentStatus == "Pending" && Availability?.Enabled == true)
                 {
                     <button class="primary" disabled="@Busy" @onclick="Pay">Pay ₹@order.Total.ToString("0.00") securely</button>
-                    <p>Opens the ELVORYSA website in your browser. Sign in to the same account, complete Razorpay payment, then return and refresh.</p>
+                    @if (!NativePayment.Available) { <p>Opens the ELVORYSA website in your browser. Sign in to the same account, complete Razorpay payment, then return and refresh.</p> }
+                    else { <p>Complete payment in native checkout and check the confirmed order status.</p> }
                 }
                 @if (!order.CancellationRequestedAt.HasValue) { <button class="subtle" disabled="@Busy" @onclick="RequestCancel">Request cancellation</button> }
             }
@@ -162,7 +164,10 @@ else
         if (Order is not { } previous) return;
         Order = await Api.Order(who, previous.OrderId, lifetime.Token);
         if (Order.OrderStatus == "Confirmed" && Order.PaymentStatus == "Pending" && !Order.CancellationRequestedAt.HasValue)
-            if (!await PaymentHandoff.OpenAsync(Order.OrderId)) Error = "Unable to open secure checkout in your browser.";
+        {
+            if (NativePayment.Available) Order = await NativePayment.PayAsync(who, Order.OrderId, lifetime.Token);
+            else if (!await PaymentHandoff.OpenAsync(Order.OrderId)) Error = "Unable to open secure checkout in your browser.";
+        }
     });
     private Task RequestCancel() => Run(async who => { if (Order is { } order) { await Api.Cancel(who, order.OrderId, lifetime.Token); Order = await Api.Order(who, order.OrderId, lifetime.Token); } });
     private Task Withdraw() => Run(async who => { if (Order is { } order) { await Api.Withdraw(who, order.OrderId, lifetime.Token); Order = await Api.Order(who, order.OrderId, lifetime.Token); } });

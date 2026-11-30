@@ -1,3 +1,6 @@
+#if ELVORYSA_FIREBASE
+using Plugin.FirebasePushNotifications;
+#endif
 using Elvorysa.ApiClient;
 using Elvorysa.Mobile.Authentication;
 using Elvorysa.Mobile.Configuration;
@@ -13,6 +16,11 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder().UseMauiApp<App>();
         builder.Services.AddMauiBlazorWebView();
+#if ELVORYSA_FIREBASE
+        builder.UseFirebasePushNotifications();
+#endif
+        builder.Services.AddSingleton<BiometricRestore>();
+        builder.Services.AddSingleton<DevicePushNotifications>();
         var settings = ApiConfiguration.Load();
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(sp => new PublicCatalogCache(
@@ -37,6 +45,9 @@ public static class MauiProgram
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddHttpClient<FulfillmentApi>(Configure)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddHttpClient<MobileRazorpayApi>(Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddSingleton<NativeRazorpayCoordinator>();
         builder.Services.AddSingleton<GuestBag>();
         builder.Services.AddSingleton<CatalogState>();
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
