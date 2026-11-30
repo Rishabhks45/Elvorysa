@@ -4,6 +4,7 @@ public interface IOrderService
 {
     Task<PageResult<CheckoutOrderDto>> ListAsync(int page);
     Task<CheckoutOrderDto> GetAsync(Guid id);
+    Task<StaffOrderDetailDto> GetStaffDetailsAsync(Guid id);
     Task<bool> CancelAsync(Guid id);
     Task<bool> WithdrawCancellationAsync(Guid id);
     Task<CheckoutAvailability> GetAvailabilityAsync();

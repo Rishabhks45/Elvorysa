@@ -1,0 +1,58 @@
+@page "/admin/orders/{OrderId:guid}"
+@layout AdminLayout
+@using Elvorysa.Contracts
+@inject Elvorysa.WebServer.Services.Orders.IOrderService OrderService
+@inject UiSession Session
+<PageTitle>Order details | ELVORYSA</PageTitle>
+<div class="page-heading"><div><h1>Order details</h1><p>Review purchased items, shipment, payment and returns.</p></div><a class="outline-btn" href="/admin/orders">Back to orders</a></div>
+@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+@if(Loading){<section class="panel-box"><LoadingContent Kind="cart" Count="4" Label="Loading order…"/></section>}
+else if(Data is {} data)
+{
+    var o=data.Order;
+    <section class="panel-box form-grid">
+        <h2>@o.OrderNumber</h2><p>@o.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm")</p>
+        <div class="action-row"><span class="status-pill">@o.OrderStatus</span><span class="status-pill">Payment: @o.PaymentStatus</span><a class="outline-btn" href="@("/admin/orders?orderId="+o.OrderId)">Manage fulfillment</a></div>
+        @if(o.CancellationRequestedAt.HasValue){<p class="notice">Cancellation requested. Provider reconciliation required before fulfillment.</p>@if(Session.Admin){<a href="/admin/payments" class="outline-btn">Review payments</a>}}
+        <div class="table-wrap"><table><thead><tr><th>Product</th><th>SKU</th><th>Quantity</th><th>Unit price</th><th>Tax</th><th>Total</th></tr></thead><tbody>
+            @foreach(var item in o.Items){<tr @key="(item.OrderItemId??item.VariantId)"><td><OrderProductLink Name="@item.ProductName" Slug="@item.ProductSlug" ImageUrl="@item.ImageUrl"/></td><td>@item.Sku</td><td>@item.Quantity</td><td>₹@item.UnitPrice.ToString("N2")</td><td>₹@item.TaxAmount.ToString("N2")</td><td>₹@item.Total.ToString("N2")</td></tr>}
+        </tbody></table></div>
+        <div class="order-summary-panel">
+            <div class="summary-line"><span>Subtotal</span><span>₹@o.Subtotal.ToString("N2")</span></div>
+            <div class="summary-line"><span>Discount</span><span>−₹@o.Discount.ToString("N2")</span></div>
+            <div class="summary-line"><span>GST</span><span>₹@o.Tax.ToString("N2")</span></div>
+            <div class="summary-line"><span>Shipping</span><span>₹@o.Shipping.ToString("N2")</span></div>
+            @if(o.WalletAmount>0){<div class="summary-line"><span>Wallet</span><span>−₹@o.WalletAmount.ToString("N2")</span></div>}
+            @if(o.GiftCardAmount>0){<div class="summary-line"><span>Gift card</span><span>−₹@o.GiftCardAmount.ToString("N2")</span></div>}
+            @if(o.LoyaltyAmount>0){<div class="summary-line"><span>Loyalty</span><span>−₹@o.LoyaltyAmount.ToString("N2")</span></div>}
+            <div class="summary-line summary-total"><strong>Total</strong><strong>₹@o.Total.ToString("N2")</strong></div>
+        </div>
+    </section>
+    @if(o.ShippingAddress is {} a){<section class="panel-box form-grid"><h3>Shipping address</h3><strong>@a.FullName</strong><p>@a.AddressLine1 @a.AddressLine2, @a.City, @a.State – @a.PostalCode</p><p>@a.Mobile</p></section>}
+    @if(!string.IsNullOrWhiteSpace(o.TrackingNumber)){<section class="panel-box form-grid"><h3>Shipment</h3><p>@o.Courier · @o.TrackingNumber</p><p>Shipped: @o.ShippedAt?.ToLocalTime().ToString("dd MMM yyyy") · Delivered: @o.DeliveredAt?.ToLocalTime().ToString("dd MMM yyyy")</p></section>}
+    @if(Session.Admin&&o.PaymentStatus is ("Paid" or "PartiallyRefunded" or "Refunded")){<GstInvoiceActions @key="o.OrderId" OrderId="@o.OrderId" Admin="true" AllowIssue="@(o.PaymentStatus=="Paid"&&o.OrderStatus is ("Confirmed" or "Processing" or "Packed"))"/>}
+    <section class="panel-box form-grid"><h3>Returns</h3>
+        @if(data.Returns.Length==0){<p>No return requests.</p>}
+        @foreach(var r in data.Returns){<div class="action-row"><a href="@("/admin/returns/"+r.Id)">@r.ReturnNumber</a><span>@r.ProductName × @r.Quantity · @r.Status · ₹@r.RefundAmount.ToString("N2")</span></div>}
+    </section>
+    <section class="panel-box form-grid"><h3>Order history</h3>
+        @foreach(var h in data.History){<p><strong>@h.Status</strong> · @h.At.ToLocalTime().ToString("dd MMM yyyy HH:mm") · @h.Remarks</p>}
+    </section>
+}
+@code{
+    [Parameter] public Guid OrderId{get;set;}
+    private Guid? LastId;
+    private StaffOrderDetailDto? Data;
+    private bool Loading=true,NeedsLoad;
+    private string Error="";
+    private int Version;
+    protected override void OnParametersSet(){if(LastId==OrderId)return;LastId=OrderId;++Version;Data=null;Error="";Loading=NeedsLoad=true;}
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!NeedsLoad)return;NeedsLoad=false;var version=Version;var id=OrderId;
+        try{var data=await OrderService.GetStaffDetailsAsync(id);if(version==Version)Data=data;}
+        catch(UiApiException e){if(version==Version)Error=e.Message;}
+        catch{if(version==Version)Error="Could not load order.";}
+        finally{if(version==Version){Loading=false;StateHasChanged();}}
+    }
+}

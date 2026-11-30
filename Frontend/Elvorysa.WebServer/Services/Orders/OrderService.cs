@@ -5,6 +5,7 @@ public sealed class OrderService(UiApi api):IOrderService
 {
     public Task<PageResult<CheckoutOrderDto>> ListAsync(int page)=>api.Get<PageResult<CheckoutOrderDto>>("checkout/orders?page="+page);
     public Task<CheckoutOrderDto> GetAsync(Guid id)=>api.Get<CheckoutOrderDto>("checkout/orders/"+id);
+    public Task<StaffOrderDetailDto> GetStaffDetailsAsync(Guid id)=>api.Get<StaffOrderDetailDto>("admin/fulfillment/orders/"+id);
     public Task<bool> CancelAsync(Guid id)=>api.Save<bool>("POST","checkout/orders/"+id+"/cancel",new {});
     public Task<bool> WithdrawCancellationAsync(Guid id)=>api.Save<bool>("POST","checkout/orders/"+id+"/withdraw-cancellation",new {});
     public Task<CheckoutAvailability> GetAvailabilityAsync()=>api.Get<CheckoutAvailability>("checkout/availability");

@@ -11,10 +11,8 @@
     {
         <p class="notice" role="status">@Message</p>
     }
-    @if(Busy)
-    {
-        <p role="status">Loading invoice…</p>
-    }
+    @if(!Checked){<LoadingContent Kind="rows" Count="2" Label="Loading invoice…"/>}
+    else if(Busy){<LoadingIndicator Label="Processing invoice…"/>}
     @if(Invoice is {} invoice)
     {
         <p><strong>@invoice.Number</strong>
@@ -75,7 +73,8 @@
     }
     else if(Checked&&!Busy&&Error=="")
     {
-        <p class="muted">No issued invoice available.</p>
+        <p class="muted">@(Admin?"No issued invoice available.":"Your GST invoice has not been issued yet. Contact customer care if you need assistance.")</p>
+        <button type="button" class="outline-btn" disabled="@Busy" @onclick="Load">Refresh invoice</button>
         @if(Admin&&AllowIssue)
         {
             @if(!ConfirmIssue)

@@ -62,7 +62,7 @@
     private async Task Visit(StaffOrderNotificationDto item)
     {
         await Notifications.MarkReadAsync(item);Open=false;
-        Nav.NavigateTo("/admin/orders?orderId="+item.OrderId);
+        Nav.NavigateTo(item.Kind=="return"?"/admin/returns/"+item.Id:"/admin/orders/"+item.OrderId);
     }
     public void Dispose(){Disposed=true;Stop.Cancel();Stop.Dispose();Nav.LocationChanged-=LocationChanged;Session.Changed-=SessionChanged;Notifications.Changed-=OnChanged;}
 }

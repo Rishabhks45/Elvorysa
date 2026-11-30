@@ -39,6 +39,7 @@
                     <h3>#@o.OrderNumber</h3>
                     <span class="status-pill">@o.OrderStatus</span>
                     <p>Payment: @o.PaymentStatus</p>
+                    @if(!string.IsNullOrWhiteSpace(o.TrackingNumber)){<p>Courier: @o.Courier · AWB: @o.TrackingNumber</p>}
                     @if(Array.IndexOf(Steps,o.OrderStatus)>=0)
                     {
                         <div class="timeline">

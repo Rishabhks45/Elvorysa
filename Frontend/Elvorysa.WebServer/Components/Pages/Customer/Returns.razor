@@ -36,8 +36,10 @@
         {
             <article class="panel-box">
                 <h3>@row.ReturnNumber</h3>
-                <p>@row.ProductName × @row.Quantity</p>
-                <p>@row.Status · @row.Reason</p>
+                <OrderProductLink Name="@row.ProductName" Slug="@row.ProductSlug" ImageUrl="@row.ImageUrl"/>
+                <p>Qty @row.Quantity · @row.Status · @row.Reason</p>
+                <p>Refund value: ₹@row.RefundAmount.ToString("N2") · @row.RequestedAt?.ToLocalTime().ToString("dd MMM yyyy")</p>
+                @if(row.OrderId.HasValue){<a class="outline-btn" href="@("/account/orders/"+row.OrderId)">View order</a>}
             </article>
         }
         @if(!Busy&&Error==""&&Data.Items.Count==0)

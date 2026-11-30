@@ -64,12 +64,9 @@
                         <div class="order-items-list">
                             @foreach(var line in o.Items)
                             {
-                                <div class="order-item-row" @key="line.VariantId">
-                                    <div class="order-item-badge" aria-hidden="true">
-                                        <Icon Name="package" Size="20"/>
-                                    </div>
+                                <div class="order-item-row" @key="(line.OrderItemId ?? line.VariantId)">
                                     <div class="order-item-meta">
-                                        <strong>@line.ProductName</strong>
+                                        <OrderProductLink Name="@line.ProductName" Slug="@line.ProductSlug" ImageUrl="@line.ImageUrl"/>
                                         <p>
                                             <span class="order-sku-chip">@line.Sku</span>
                                             <span>Qty @line.Quantity × ₹@line.UnitPrice.ToString("N2")</span>
@@ -133,15 +130,35 @@
                             {
                                 <a class="black-btn" href="@("/checkout?orderId="+o.OrderId)"><Icon Name="card" Size="16"/> Payment status / pay</a>
                             }
+                            @if(o.OrderStatus=="Confirmed"&&o.PaymentStatus is ("Pending" or "Authorized" or "Paid")&&!o.CancellationRequestedAt.HasValue)
+                            {
+                                <button class="outline-btn" type="button" disabled="@Busy" @onclick="()=>ConfirmCancel=true">Request cancellation</button>
+                            }
                             <a class="outline-btn" href="@("/track-order?orderId="+o.OrderId)"><Icon Name="truck" Size="16"/> Track order</a>
                             @if(o.OrderStatus is "Delivered" or "PartiallyReturned")
                             {
                                 <a class="outline-btn" href="@("/returns?orderId="+o.OrderId)"><Icon Name="return" Size="16"/> Request return</a>
                             }
+                            @if(o.PaymentStatus is "Paid" or "PartiallyRefunded" or "Refunded"){<OrderInvoiceDownload OrderId="@o.OrderId"/>}
                             <a class="outline-btn" href="/account/orders"><Icon Name="arrow-left" Size="16"/> Back to orders</a>
                         </div>
                     </section>
 
+                    @if(ConfirmCancel)
+                    {
+                        <section class="panel-box form-grid">
+                            <h3>Request cancellation?</h3><p>Paid or initiated payments require provider reconciliation before cancellation is final.</p>
+                            <div class="action-row"><button class="outline-btn" disabled="@Busy" @onclick="()=>ConfirmCancel=false">Keep order</button><button class="black-btn" disabled="@Busy" @onclick="Cancel">Confirm request</button></div>
+                        </section>
+                    }
+                    @if(o.ShippingAddress is {} address)
+                    {
+                        <section class="panel-box form-grid"><h3>Delivery address</h3><strong>@address.FullName</strong><p>@address.AddressLine1 @address.AddressLine2, @address.City, @address.State – @address.PostalCode</p><p>@address.Mobile</p></section>
+                    }
+                    @if(!string.IsNullOrWhiteSpace(o.TrackingNumber))
+                    {
+                        <section class="panel-box form-grid"><h3>Shipment</h3><p>@o.Courier · AWB @o.TrackingNumber</p><p>Shipped: @o.ShippedAt?.ToLocalTime().ToString("dd MMM yyyy")</p>@if(o.DeliveredAt.HasValue){<p>Delivered: @o.DeliveredAt.Value.ToLocalTime().ToString("dd MMM yyyy")</p>}</section>
+                    }
                     @if(o.PaymentStatus is "Paid" or "PartiallyRefunded" or "Refunded")
                     {
                         <GstInvoiceActions @key="o.OrderId" OrderId="@o.OrderId"/>
@@ -154,6 +171,16 @@
 
 @code
 {
+    private bool ConfirmCancel;
+    private async Task Cancel()
+    {
+        if(Busy||Order is null)return;
+        Busy=true;Error="";var id=Order.OrderId;var version=RouteVersion;
+        try{await OrderService.CancelAsync(id);var updated=await OrderService.GetAsync(id);if(version==RouteVersion){Order=updated;ConfirmCancel=false;}}
+        catch(UiApiException e){if(version==RouteVersion)Error=e.Message;}
+        catch{if(version==RouteVersion)Error="Cancellation outcome unknown. Refresh before retrying.";}
+        finally{Busy=false;}
+    }
     private static string PaymentTone(string? status) => status switch
     {
         "Paid" => "is-paid",
@@ -203,6 +230,7 @@
         ++RouteVersion;
         NeedsLoad = true;
         Ready = false;
+        ConfirmCancel=false;
         Order = null;
     }
 
