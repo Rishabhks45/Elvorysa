@@ -1,5 +1,5 @@
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 <section class="panel-box profile-address-section">
     <div class="page-heading compact">
         <div>
@@ -146,7 +146,7 @@
         Error = "";
         try
         {
-            Items = await Api.Get<AddressDto[]>("customer/account/addresses");
+            Items = await AccountService.GetAddressesAsync();
             Loaded = true;
         }
         catch (UiApiException e)
@@ -214,7 +214,7 @@
         try
         {
             var input = new AddressInput(Type, Name, Mobile, Line1, Line2, City, State, Pin, Default);
-            Items = await Api.Save<AddressDto[]>(EditId.HasValue ? "PUT" : "POST", "customer/account/addresses" + (EditId.HasValue ? "/" + EditId.Value : ""), input);
+            Items = await AccountService.SaveAddressAsync(EditId,input);
             Editing = false;
             Message = "Address saved.";
         }
@@ -240,7 +240,7 @@
         Error = Message = "";
         try
         {
-            Items = await Api.Save<AddressDto[]>("PUT", "customer/account/addresses/" + id + "/default", new { });
+            Items = await AccountService.SetDefaultAddressAsync(id);
             Message = "Default address updated.";
         }
         catch (UiApiException e)
@@ -265,7 +265,7 @@
         Error = "";
         try
         {
-            Items = await Api.Send<AddressDto[]>("DELETE", "backend/customer/account/addresses/" + RemoveId.Value);
+            Items = await AccountService.RemoveAddressAsync(RemoveId.Value);
             RemoveId = null;
             Message = "Address deleted.";
         }

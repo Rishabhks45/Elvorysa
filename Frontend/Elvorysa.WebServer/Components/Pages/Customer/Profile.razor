@@ -2,6 +2,7 @@
 @layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 @inject UiSession Session
 @inject IJSRuntime JS
 <PageTitle>My account | ELVORYSA</PageTitle>
@@ -169,7 +170,7 @@
             if(!Session.Ready)await Session.LoadAsync();
             if (Session.User is not null && !Session.Staff)
             {
-                Account = await Api.Get<CustomerAccountDto>("customer/account");
+                Account = await AccountService.GetAsync();
                 Copy();
             }
         }
@@ -223,7 +224,7 @@
         Error = Message = "";
         try
         {
-            Account = await Api.Save<CustomerAccountDto>("PUT", "customer/account", new UpdateProfileRequest(FirstName, LastName, Mobile));
+            Account = await AccountService.UpdateAsync(new UpdateProfileRequest(FirstName, LastName, Mobile));
             Copy();
             Editing = false;
             await Session.LoadAsync();
@@ -263,7 +264,7 @@
                 Error = response.Status == 401 ? "Sign in again." : response.Body;
                 return;
             }
-            Account = await Api.Get<CustomerAccountDto>("customer/account");
+            Account = await AccountService.GetAsync();
             AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Session.LoadAsync();
             Session.NotifyProfileChanged();
@@ -287,7 +288,7 @@
         Error = Message = "";
         try
         {
-            Account = await Api.Send<CustomerAccountDto>("DELETE", "backend/customer/account/avatar");
+            Account = await AccountService.RemoveAvatarAsync();
             ConfirmPhoto = false;
             AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Session.LoadAsync();

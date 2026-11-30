@@ -1,7 +1,7 @@
 @page "/account/orders"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Orders.IOrderService OrderService
 @inject UiSession Session
 <PageTitle>My orders | ELVORYSA</PageTitle>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
@@ -96,7 +96,7 @@
             }
             if (Session.Staff)
                 return;
-            Data = await Api.Get<PageResult<CheckoutOrderDto>>("checkout/orders?page=" + Page);
+            Data = await OrderService.ListAsync(Page);
         }
         catch (UiApiException e)when (e.Status == 401)
         {

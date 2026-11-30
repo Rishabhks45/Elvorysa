@@ -1,5 +1,5 @@
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 @if(Ready)
 {
     <section class="panel-box form-grid">
@@ -28,7 +28,7 @@
             return;
         try
         {
-            Enabled = (await Api.Get<CartReminderPreference>("customer/cart-reminders")).Enabled;
+            Enabled = (await AccountService.GetCartReminderAsync()).Enabled;
             Ready = true;
         }
         catch (UiApiException e)when (e.Status == 401 || e.Status == 403)
@@ -51,7 +51,7 @@
         Error = Message = "";
         try
         {
-            Enabled = (await Api.Save<CartReminderPreference>("PUT", "customer/cart-reminders", new CartReminderPreference(Enabled))).Enabled;
+            Enabled = (await AccountService.SetCartReminderAsync(Enabled)).Enabled;
             Message = "Preference saved.";
         }
         catch (UiApiException e)
@@ -59,7 +59,7 @@
             Error = e.Message;
             try
             {
-                Enabled = (await Api.Get<CartReminderPreference>("customer/cart-reminders")).Enabled;
+                Enabled = (await AccountService.GetCartReminderAsync()).Enabled;
             }
             catch
             {

@@ -1,5 +1,6 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 @inject Elvorysa.WebServer.Services.Catalog.IPublicCatalogService Catalog
 @inject UiSession Session
 @inject Elvorysa.WebServer.State.ShoppingState Shopping
@@ -216,7 +217,7 @@
         {
             try
             {
-                has = (await Api.Get<CustomerAccountDto>("customer/account")).HasAvatar;
+                has = (await AccountService.GetAsync()).HasAvatar;
             }
             catch
             {

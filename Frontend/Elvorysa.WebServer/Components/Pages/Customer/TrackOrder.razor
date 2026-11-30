@@ -1,14 +1,14 @@
 @page "/track-order"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Orders.IOrderService OrderService
 @inject UiSession Session
 <PageTitle>Track order | ELVORYSA</PageTitle>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="Track order" Description="View your latest recorded delivery status." />
     @if(Busy&& !AuthChecked)
     {
-        <p role="status">Loading…</p>
+        <LoadingContent Kind="rows" Count="4" Label="Loading orders…"/>
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
@@ -25,7 +25,7 @@
                 }
                 @if(Busy)
                 {
-                    <p>Loading…</p>
+                    <LoadingIndicator Label="Refreshing order…"/>
                 }
                 <GlowSelect TItem="CheckoutOrderDto" TValue="Guid?" Items="@Orders.Items" TextSelector="@(x=>x.OrderNumber)" ValueSelector="@(x=>(Guid?)x.OrderId)" @bind-Value="Selected" Label="Order number" Placeholder="Select an order"/>
                 <button class="black-btn" disabled="@(Busy||Selected is null)" @onclick="Track">Track order</button>
@@ -110,7 +110,7 @@
             }
             if (Session.Staff)
                 return;
-            Orders = await Api.Get<PageResult<CheckoutOrderDto>>("checkout/orders?page=" + Page);
+            Orders = await OrderService.ListAsync(Page);
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -147,7 +147,7 @@
         Order = null;
         try
         {
-            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + Selected.Value);
+            Order = await OrderService.GetAsync(Selected.Value);
         }
         catch (UiApiException e)when (e.Status == 401)
         {

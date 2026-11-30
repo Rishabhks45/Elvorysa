@@ -2,6 +2,8 @@
 @layout CheckoutLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
+@inject Elvorysa.WebServer.Services.Orders.IOrderService OrderService
 @inject Elvorysa.WebServer.Services.Shopping.IShoppingService ShoppingService
 @inject UiSession Session
 @inject IJSRuntime JS
@@ -429,11 +431,11 @@
                 {
                     FullName = u.FirstName + " " + u.LastName;
                     Mobile = u.Mobile ?? "";
-                    Availability = await Api.Get<CheckoutAvailability>("checkout/availability");
+                    Availability = await OrderService.GetAvailabilityAsync();
                     if (FromCart && !OrderId.HasValue)
                         Cart = await ShoppingService.GetCartAsync();
                     if (OrderId.HasValue)
-                        Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + OrderId.Value);
+                        Order = await OrderService.GetAsync(OrderId.Value);
                     else
                         await LoadAddresses();
                 }
@@ -462,7 +464,7 @@
     {
         try
         {
-            SavedAddresses = (await Api.Get<AddressDto[]>("customer/account/addresses")).Where(x => x.Type != "Billing").ToArray();
+            SavedAddresses = (await AccountService.GetAddressesAsync()).Where(x => x.Type != "Billing").ToArray();
             var preferred = SavedAddresses.FirstOrDefault(x => x.Type == "Shipping" && x.IsDefault);
             if (preferred is not null)
                 ChooseAddress(preferred.Id);
@@ -515,7 +517,7 @@
         Quote = null;
         try
         {
-            Quote = await Api.Save<CheckoutQuote>("POST", "checkout/quote", new CheckoutQuoteRequest(Lines(), ShippingId.Value, Availability?.CouponsEnabled == true && BundleId is null ? CouponCode : null, BundleId, Quantity, Availability?.WalletRedemptionEnabled == true ? WalletAmount : 0, Availability?.GiftCardRedemptionEnabled == true && GiftAmount > 0 ? GiftCode : null, Availability?.GiftCardRedemptionEnabled == true ? GiftAmount : 0, Availability?.LoyaltyRedemptionEnabled == true ? LoyaltyPoints : 0));
+            Quote = await OrderService.QuoteAsync(new CheckoutQuoteRequest(Lines(), ShippingId.Value, Availability?.CouponsEnabled == true && BundleId is null ? CouponCode : null, BundleId, Quantity, Availability?.WalletRedemptionEnabled == true ? WalletAmount : 0, Availability?.GiftCardRedemptionEnabled == true && GiftAmount > 0 ? GiftCode : null, Availability?.GiftCardRedemptionEnabled == true ? GiftAmount : 0, Availability?.LoyaltyRedemptionEnabled == true ? LoyaltyPoints : 0));
         }
         catch (UiApiException e)
         {
@@ -539,7 +541,7 @@
         Error = "";
         try
         {
-            Order = await Api.Save<CheckoutOrderDto>("POST", "checkout/orders", new PlaceCheckoutOrderRequest(RequestId, Lines(), ShippingId.Value, new CheckoutAddress(FullName, Mobile, Line1, Line2, City, State, Pin), Quote.Total, FromCart ? Cart?.Id : null, Quote.AutomaticPromotion ? null : Quote.CouponCode, Quote.Bundle?.Id, Quote.Bundle?.Quantity ?? 1, Quote.Bundle, Quote.WalletAmount, Quote.GiftCardAmount > 0 ? GiftCode : null, Quote.GiftCardAmount, Quote.LoyaltyPoints, Quote.LoyaltyAmount));
+            Order = await OrderService.PlaceAsync(new PlaceCheckoutOrderRequest(RequestId, Lines(), ShippingId.Value, new CheckoutAddress(FullName, Mobile, Line1, Line2, City, State, Pin), Quote.Total, FromCart ? Cart?.Id : null, Quote.AutomaticPromotion ? null : Quote.CouponCode, Quote.Bundle?.Id, Quote.Bundle?.Quantity ?? 1, Quote.Bundle, Quote.WalletAmount, Quote.GiftCardAmount > 0 ? GiftCode : null, Quote.GiftCardAmount, Quote.LoyaltyPoints, Quote.LoyaltyAmount));
             GiftCode = "";
             Nav.NavigateTo("/checkout?orderId=" + Order.OrderId, replace: true);
             Message = Order.PaymentStatus == "Paid" ? "Order placed and settled using store credits." : "Order placed. Complete the payment below.";
@@ -566,8 +568,8 @@
         Error = Message = "";
         try
         {
-            await Api.Save<bool>("POST", "checkout/orders/" + Order.OrderId + "/withdraw-cancellation", new { });
-            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + Order.OrderId);
+            await OrderService.WithdrawCancellationAsync(Order.OrderId);
+            Order = await OrderService.GetAsync(Order.OrderId);
             Message = "Cancellation request withdrawn.";
         }
         catch (UiApiException e)
@@ -594,9 +596,9 @@
         Error = Message = "";
         try
         {
-            var cancelled = await Api.Save<bool>("POST", "checkout/orders/" + Order.OrderId + "/cancel", new { });
+            var cancelled = await OrderService.CancelAsync(Order.OrderId);
             Message = cancelled ? "Order cancelled. Reserved credits released." : "Payment may have started. Review the cancellation status and contact support.";
-            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + Order.OrderId);
+            Order = await OrderService.GetAsync(Order.OrderId);
         }
         catch (UiApiException e)
         {
@@ -620,7 +622,7 @@
         Error = "";
         try
         {
-            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + Order.OrderId);
+            Order = await OrderService.GetAsync(Order.OrderId);
         }
         catch (UiApiException e)
         {
@@ -656,7 +658,7 @@
             }
             else
                 Message = "Checkout closed. Verify status before another attempt.";
-            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + Order.OrderId);
+            Order = await OrderService.GetAsync(Order.OrderId);
         }
         catch (UiApiException e)
         {

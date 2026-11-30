@@ -1,7 +1,7 @@
 @page "/order-success/{OrderId}"
 @layout CheckoutLayout
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Orders.IOrderService OrderService
 @inject UiSession Session
 <PageTitle>Order status | ELVORYSA</PageTitle>
 <main class="shell inner-page">
@@ -12,7 +12,7 @@
     @if(!Ready)
     {
         <div class="empty-state">
-            <p>Checking order status…</p>
+            <LoadingContent Kind="rows" Count="3" Label="Checking order status…"/>
         </div>
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
@@ -98,7 +98,7 @@
                 return;
             if (Guid.TryParse(requestedId, out var id))
             {
-                var order=await Api.Get<CheckoutOrderDto>("checkout/orders/" + id);
+                var order=await OrderService.GetAsync(id);
                 if(version==RouteVersion)Order=order;
             }
             else if(version==RouteVersion)

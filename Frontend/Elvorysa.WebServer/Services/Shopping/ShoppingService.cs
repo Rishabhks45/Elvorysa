@@ -35,16 +35,22 @@ public sealed class ShoppingService(UiApi api,IJSRuntime js,UiSession session) :
     }
     public async Task<CustomerCartDto> SetCartItemAsync(Guid variantId,int quantity)
     {
+        var version=session.Version;
         await cartWrites.WaitAsync();
-        try{return await SetCore(variantId,quantity);}
+        try
+        {
+            if(version!=session.Version)throw new UiApiException(401,"Session changed. Please try again.");
+            return await SetCore(variantId,quantity);
+        }
         finally{cartWrites.Release();}
     }
     public async Task<CustomerCartDto> AddCartItemAsync(Guid variantId)
     {
+        var version=session.Version;
         await cartWrites.WaitAsync();
         try
         {
-            var version=session.Version;
+            if(version!=session.Version)throw new UiApiException(401,"Session changed. Please try again.");
             var cart=await api.Get<CustomerCartDto>("shopping/cart");
             if(version!=session.Version)throw new UiApiException(401,"Session changed. Please try again.");
             var quantity=(cart.Items.FirstOrDefault(x=>x.VariantId==variantId)?.Quantity??0)+1;

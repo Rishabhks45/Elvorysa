@@ -4,7 +4,7 @@
 @page "/account/loyalty"
 @page "/account/gift-cards"
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 @inject UiSession Session
 <PageTitle>Wallet &amp; rewards | ELVORYSA</PageTitle>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
@@ -18,7 +18,7 @@
     }
     @if(!Ready)
     {
-        <p role="status">Loading rewards…</p>
+        <div class="rewards-grid">@for(var i=0;i<3;i++){<section class="panel-box metric"><span class="elv-skeleton elv-loading-metric"></span><span class="elv-skeleton elv-loading-line"></span></section>}</div>
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
@@ -112,7 +112,7 @@
                 }
                 if (Session.Staff)
                     return;
-                Balance = await Api.Get<CustomerRewardsDto>("customer/rewards");
+                Balance = await AccountService.GetRewardsAsync();
             }
             catch (UiApiException e)when (e.Status == 401)
             {
@@ -145,7 +145,7 @@
         Error = "";
         try
         {
-            History = await Api.Get<PageResult<RewardHistoryDto>>("customer/rewards/history" + UiApi.Query(("page", page.ToString())));
+            History = await AccountService.GetHistoryAsync(page);
         }
         catch (UiApiException e)when (e.Status == 401)
         {

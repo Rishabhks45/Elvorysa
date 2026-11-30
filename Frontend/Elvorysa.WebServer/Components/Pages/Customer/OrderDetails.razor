@@ -1,7 +1,7 @@
 @page "/account/orders/{OrderId:guid}"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
-@inject UiApi Api
+@inject Elvorysa.WebServer.Services.Orders.IOrderService OrderService
 @inject UiSession Session
 <PageTitle>Order details | ELVORYSA</PageTitle>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
@@ -16,7 +16,7 @@
     }
     @if(!Ready)
     {
-        <div class="panel-box"><p role="status">Loading order…</p></div>
+        <div class="panel-box"><LoadingContent Kind="cart" Count="4" Label="Loading order…"/></div>
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
@@ -170,8 +170,8 @@
         Error = "";
         try
         {
-            await Api.Save<bool>("POST", "checkout/orders/" + Order.OrderId + "/withdraw-cancellation", new { });
-            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + OrderId);
+            await OrderService.WithdrawCancellationAsync(Order.OrderId);
+            Order = await OrderService.GetAsync(OrderId);
         }
         catch (UiApiException e)
         {
@@ -227,7 +227,7 @@
             }
             if (!Session.Staff)
             {
-                var order=await Api.Get<CheckoutOrderDto>("checkout/orders/" + requestedId);
+                var order=await OrderService.GetAsync(requestedId);
                 if(version==RouteVersion)Order=order;
             }
         }
