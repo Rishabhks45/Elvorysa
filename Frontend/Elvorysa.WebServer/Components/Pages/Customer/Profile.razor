@@ -79,6 +79,18 @@
                         @Message<button class="icon-btn" aria-label="Dismiss" @onclick="()=>Message=string.Empty"><Icon Name="close" Size="16"/></button>
                     </div>
                 }
+                @if(!account.Profile.EmailVerified)
+                {
+                    <section class="panel-box form-grid">
+                        <h2>Verify your email</h2>
+                        <p class="muted">Request a verification code for your registered email. After verification, sign in again.</p>
+                        <button class="outline-btn" disabled="@Busy" @onclick="SendVerification">Send verification code</button>
+                        <form class="form-grid" @onsubmit="ConfirmVerification" @onsubmit:preventDefault>
+                            <label>Verification code<input required maxlength="32" minlength="32" autocomplete="one-time-code" @bind="VerificationCode"/></label>
+                            <button class="black-btn" type="submit" disabled="@Busy">Verify email</button>
+                        </form>
+                    </section>
+                }
                 <section class="panel-box profile-details">
                     <div class="page-heading compact">
                         <div>
@@ -145,6 +157,29 @@
 @code
 {
     private CustomerAccountDto? Account;
+    private string VerificationCode="";
+    private async Task SendVerification()
+    {
+        if(Busy)return;Busy=true;Error=Message="";
+        try{await Api.Save<bool>("POST","customer/email-verification/send",new{});Message="Check your registered email for the verification code.";}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Unable to send verification code.";}
+        finally{Busy=false;}
+    }
+    private async Task ConfirmVerification()
+    {
+        if(Busy)return;Busy=true;Error=Message="";
+        try
+        {
+            await Api.Save<bool>("POST","customer/email-verification/confirm",new ConfirmEmailVerificationRequest(VerificationCode));
+            VerificationCode="";
+            await Session.SignOutAsync();
+            Error="Email verified. Please sign in again.";
+        }
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Unable to confirm verification. Sign in again to check your status.";}
+        finally{Busy=false;}
+    }
     private bool Ready, Busy, Editing, ConfirmPhoto, AuthRequired;
     private string Error = "", Message = "", FirstName = "", LastName = "", Mobile = "";
     private long AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

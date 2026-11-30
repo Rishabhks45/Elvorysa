@@ -19,6 +19,12 @@ namespace Elvorysa.IntegrationTests;
 
 public sealed class CommerceDatabaseTests
 {
+    private sealed class VerificationSender:Elvorysa.Application.Auth.IEmailVerificationSender
+    {
+        public bool IsConfigured=>true;
+        public string Code="";
+        public Task SendAsync(string email,string code,CancellationToken ct){Code=code;return Task.CompletedTask;}
+    }
     // Test-only provider double. Never sends an HTTP payment or refund request.
     private sealed class TestCredentials:IRazorpayCredentialReader
     {
@@ -55,6 +61,16 @@ public sealed class CommerceDatabaseTests
         var admin=new User{FirstName="CI",LastName="Admin",Email=$"admin-{suffix}@example.invalid",NormalizedEmail=$"ADMIN-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Admin};
         var customer=new User{FirstName="CI",LastName="Customer",Email=$"customer-{suffix}@example.invalid",NormalizedEmail=$"CUSTOMER-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Customer};
         db.Users.AddRange(admin,customer);await db.SaveChangesAsync(ct);
+        var verificationSender=new VerificationSender();
+        var verification=new Elvorysa.Persistence.Auth.EmailVerificationService(db,verificationSender,clock);
+        Assert.True(await verification.Send(customer.Id,ct));db.ChangeTracker.Clear();
+        var pendingVerification=await db.Users.AsNoTracking().SingleAsync(x=>x.Id==customer.Id,ct);
+        Assert.NotEqual(verificationSender.Code,pendingVerification.EmailVerificationHash);Assert.False(pendingVerification.EmailVerified);
+        await Assert.ThrowsAsync<Elvorysa.Application.Catalog.CatalogException>(()=>verification.Confirm(customer.Id,new string('0',32),ct));db.ChangeTracker.Clear();
+        Assert.True(await verification.Confirm(customer.Id,verificationSender.Code,ct));db.ChangeTracker.Clear();
+        Assert.True((await db.Users.AsNoTracking().SingleAsync(x=>x.Id==customer.Id,ct)).EmailVerified);
+        await Assert.ThrowsAsync<Elvorysa.Application.Catalog.CatalogException>(()=>verification.Confirm(customer.Id,verificationSender.Code,ct));db.ChangeTracker.Clear();
+        customer=await db.Users.SingleAsync(x=>x.Id==customer.Id,ct);
         var account=new Elvorysa.Persistence.Auth.CustomerAccountService(db,clock);
         customer.MobileVerified=true;await db.SaveChangesAsync(ct);
         var updated=await account.Update(customer.Id,new UpdateProfileRequest("Updated","Customer","9876543210"),ct);
