@@ -23,6 +23,9 @@ public sealed class PaymentGatewayController(ISender sender) : ApiControllerBase
         return ApiOk(await sender.Send(new SaveRazorpayConfigurationCommand(mode, request, Actor), cancellationToken), "Gateway configuration saved.");
     }
 
+    [HttpPost("webhook-events/{eventId:guid}/retry")]
+    public async Task<ActionResult<ApiResponse<bool>>> Retry(Guid eventId,CancellationToken ct)=>ApiOk(await sender.Send(new RetryRazorpayWebhookCommand(eventId,Actor),ct));
+
     [HttpGet("webhook-events")]
     [ProducesResponseType<ApiResponse<PageResult<RazorpayWebhookEventDto>>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<PageResult<RazorpayWebhookEventDto>>>> WebhookEvents([FromQuery] PaymentGatewayMode? mode, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken cancellationToken)

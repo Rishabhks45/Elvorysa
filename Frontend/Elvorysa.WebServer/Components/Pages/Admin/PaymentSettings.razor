@@ -85,12 +85,14 @@
                     <th>Event ID</th>
                     <th>Gateway payment</th>
                     <th>Status</th>
+                    <th>Attempts / next retry</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
                 @if((InitialLoading||Busy)&&Events.Items.Count==0)
                 {
-                    <TableSkeletonRows Columns="5" Rows="5"/>
+                    <TableSkeletonRows Columns="7" Rows="5"/>
                 }
                 @foreach(var e in Events.Items)
                 {
@@ -99,7 +101,9 @@
                         <td>@e.EventType</td>
                         <td>@e.EventId</td>
                         <td>@e.GatewayPaymentId</td>
-                        <td>@e.Status</td>
+                        <td>@(e.Status=="Failed"?"Needs review":e.Status)</td>
+                        <td>@e.AttemptCount @if(e.Status=="Pending"&&e.NextAttemptAt.HasValue){<p class="muted">@e.NextAttemptAt.Value.ToLocalTime().ToString("g")</p>} @if(e.LastError is not null&&e.Status!="Processed"){<p class="muted">@e.LastError</p>}</td>
+                        <td>@if(e.Status=="Failed"){<button class="outline-btn" disabled="@Busy" @onclick="()=>Retry(e.Id)">Retry</button>}</td>
                     </tr>
                 }
             </tbody>
@@ -191,6 +195,15 @@
         {
             Error = "Could not load webhook events.";
         }
+    }
+
+    private async Task Retry(Guid id)
+    {
+        if(Busy)return;Busy=true;Error=Message="";
+        try{await Api.Save<bool>("POST",Path+"/webhook-events/"+id+"/retry",new{});Message="Event requeued for verified reconciliation.";await LoadEvents();}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Unable to requeue event.";}
+        finally{Busy=false;}
     }
 
     private async Task Save()

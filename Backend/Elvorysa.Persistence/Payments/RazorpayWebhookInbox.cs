@@ -55,6 +55,17 @@ public sealed class RazorpayWebhookInbox(ElvorysaDbContext db, IGatewaySecretPro
         return new(false);
     }
 
+    public async Task<bool> RetryAsync(Guid eventId,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(ct);
+        var count=await db.PaymentWebhookEvents.Where(e=>e.Id==eventId&&e.Provider=="Razorpay"&&e.Status=="Failed")
+            .ExecuteUpdateAsync(s=>s.SetProperty(e=>e.Status,"Pending").SetProperty(e=>e.AttemptCount,0)
+                .SetProperty(e=>e.NextAttemptAt,(DateTimeOffset?)null).SetProperty(e=>e.LastError,(string?)null),ct);
+        if(count!=1)throw new GatewayConfigurationException("Only failed webhook events can be requeued.",409);
+        db.UserActivityLogs.Add(new Elvorysa.Domain.Identity.UserActivityLog{UserId=actor,EntityName="PaymentWebhookEvent",EntityId=eventId,Action="RazorpayWebhookRequeued",CreatedAt=clock.GetUtcNow()});
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return true;
+    }
+
     public async Task<PageResult<RazorpayWebhookEventDto>> ListAsync(WebhookEventSearch search, CancellationToken ct)
     {
         if (search.Page is < 1 or > 10000 || search.PageSize is < 1 or > 100 ||

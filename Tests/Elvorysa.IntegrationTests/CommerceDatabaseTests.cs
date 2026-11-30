@@ -216,6 +216,19 @@ public sealed class CommerceDatabaseTests
         db.PaymentWebhookEvents.Add(evt);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
         await payments.ReconcilePaymentEvent(evt.Id,ct);db.ChangeTracker.Clear();
         Assert.Equal("Processed",(await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==evt.Id,ct)).Status);
+        // Failed retries cannot mutate payment or release stock. The admin requeue only restores inbox eligibility.
+        var orphan=new PaymentWebhookEvent{Provider="Razorpay",Mode="Test",EventId="orphan-"+suffix,EventType="payment.failed",PayloadHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("orphan-"+suffix))),ReceivedAt=clock.GetUtcNow(),Status="Pending",AttemptCount=7};
+        db.PaymentWebhookEvents.Add(orphan);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        var maintenance=new PaymentMaintenanceReader(db,clock);
+        Assert.Equal(8,await maintenance.ClaimWebhook(orphan.Id,ct));
+        Assert.Null(await maintenance.ClaimWebhook(orphan.Id,ct));
+        await maintenance.FinishWebhook(orphan.Id,8,"Not yet reconciled",ct);
+        Assert.Equal("Failed",(await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==orphan.Id,ct)).Status);
+        var retryInbox=new RazorpayWebhookInbox(db,null!,clock);
+        Assert.True(await retryInbox.RetryAsync(orphan.Id,admin.Id,ct));
+        var requeued=await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==orphan.Id,ct);
+        Assert.Equal("Pending",requeued.Status);Assert.Equal(0,requeued.AttemptCount);
+        Assert.DoesNotContain(order.OrderId,await gst.AutomaticCandidates(clock.GetUtcNow().AddDays(-1),0,100,ct));
         await Assert.ThrowsAsync<GatewayConfigurationException>(()=>fulfillment.Transition(order.OrderId,admin.Id,new("Processing"),ct));db.ChangeTracker.Clear();
         Assert.True(await fulfillment.WithdrawCancellation(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
         Assert.Null((await checkout.Get(customer.Id,order.OrderId,ct)).CancellationRequestedAt);

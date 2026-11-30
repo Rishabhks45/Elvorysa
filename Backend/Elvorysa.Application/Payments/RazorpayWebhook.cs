@@ -79,6 +79,7 @@ public interface IRazorpayWebhookInbox
 {
     Task<WebhookReceipt> ReceiveAsync(PaymentGatewayMode mode, string eventId, string signature, byte[] rawBody, CancellationToken ct);
     Task<PageResult<RazorpayWebhookEventDto>> ListAsync(WebhookEventSearch search, CancellationToken ct);
+    Task<bool> RetryAsync(Guid eventId,Guid actor,CancellationToken ct);
 }
 public sealed record RazorpayWebhookEventsQuery(WebhookEventSearch Search) : IRequest<PageResult<RazorpayWebhookEventDto>>;
 public sealed record ReceiveRazorpayWebhookCommand(PaymentGatewayMode Mode, string EventId, string Signature, byte[] RawBody)
@@ -93,4 +94,10 @@ public sealed class ReceiveRazorpayWebhookHandler(IRazorpayWebhookInbox inbox) :
 public sealed class RazorpayWebhookEventsHandler(IRazorpayWebhookInbox inbox) : IRequestHandler<RazorpayWebhookEventsQuery, PageResult<RazorpayWebhookEventDto>>
 {
     public Task<PageResult<RazorpayWebhookEventDto>> Handle(RazorpayWebhookEventsQuery request, CancellationToken ct) => inbox.ListAsync(request.Search, ct);
+}
+
+public sealed record RetryRazorpayWebhookCommand(Guid EventId,Guid Actor):IRequest<bool>;
+public sealed class RetryRazorpayWebhookHandler(IRazorpayWebhookInbox inbox):IRequestHandler<RetryRazorpayWebhookCommand,bool>
+{
+    public Task<bool> Handle(RetryRazorpayWebhookCommand x,CancellationToken ct)=>inbox.RetryAsync(x.EventId,x.Actor,ct);
 }
