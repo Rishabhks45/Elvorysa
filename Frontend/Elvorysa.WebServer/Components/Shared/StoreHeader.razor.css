@@ -1,2 +1,22 @@
 .elv-header-count-icon{position:relative;display:inline-flex;align-items:center;justify-content:center}
 .elv-header-count{position:absolute;right:-10px;top:-7px;display:flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#171717;color:#fff;font-size:10px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #fff}
+
+/* Storefront search only; other search controls and navigation are unaffected. */
+.elv-search.elv-search-refined{width:100%;max-width:780px;justify-self:center;min-height:48px;padding:4px 5px 4px 15px;gap:11px;border-radius:12px;background:#faf8f7;border:1px solid #e7dfda;transition:border-color .18s,box-shadow .18s,background .18s}
+.elv-search-refined:focus-within{border-color:#9e5360;background:#fff;box-shadow:0 0 0 3px #70202d0d}
+.elv-search-leading{display:flex;align-items:center;color:#7c6865;flex:none}
+.elv-search-refined input{font-size:14px;line-height:1.5;color:#302522;height:36px;outline:none;box-shadow:none;padding:0}
+.elv-search-refined input::placeholder{color:#81746e;opacity:1}
+.elv-search-refined input::-webkit-search-cancel-button{display:none}
+.elv-search-refined .elv-search-clear{display:grid;place-items:center;flex:none;width:28px;height:34px;padding:0;color:#776866;border-radius:6px}
+.elv-search-refined .elv-search-submit{display:flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:38px;padding:0 16px;border-radius:8px;background:#70202d;color:white;font-size:12px;font-weight:600}
+.elv-search-refined .elv-search-submit:hover{background:#551722}
+.elv-search-refined button:focus-visible{outline:2px solid #9e5360;outline-offset:2px}
+@media(max-width:760px){
+ .elv-search.elv-search-refined{max-width:none;min-height:46px;gap:8px;padding-left:12px;border-radius:10px}
+ .elv-search-refined input{font-size:16px}
+ .elv-search-refined .elv-search-submit{min-width:38px;padding:0 10px}
+ .elv-search-refined .elv-search-submit span,.elv-search-leading{display:none}
+ .elv-header-actions>a.elv-header-action{display:none}
+}
+@media(prefers-reduced-motion:reduce){.elv-search.elv-search-refined{transition:none}}

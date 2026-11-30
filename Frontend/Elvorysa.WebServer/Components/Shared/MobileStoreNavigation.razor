@@ -1,0 +1,37 @@
+@inject Elvorysa.WebServer.State.ShoppingState Shopping
+@inject NavigationManager Nav
+@implements IDisposable
+<nav class="elv-mobile-bottom" aria-label="Mobile shopping navigation">
+    @foreach(var item in Items)
+    {
+        var active=IsActive(item.Href);
+        var count=item.Href=="/cart"?Shopping.BagCount:item.Href=="/wishlist"?Shopping.WishlistCount:0;
+        <a href="@item.Href" class="elv-mobile-tab @(active?"is-active":"")" aria-current="@(active?"page":null)" aria-label="@(count>0?$"{item.Label}, {count} items":item.Label)">
+            <span class="elv-mobile-tab-icon"><Icon Name="@item.Icon" Size="23"/>
+                @if(count>0){<span class="elv-mobile-count">@(count>99?"99+":count.ToString())</span>}
+            </span>
+            <span>@item.Label</span>
+        </a>
+    }
+</nav>
+@code{
+    private sealed record Tab(string Href,string Label,string Icon);
+    private static readonly Tab[] Items=[new("/","Home","home"),new("/shop","Shop","dashboard"),new("/wishlist","Wishlist","heart"),new("/cart","Bag","bag"),new("/account","Account","user")];
+    private bool disposed;
+    private string Path=>new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant();
+    private bool IsActive(string href)
+    {
+        var path=Path;
+        return href switch
+        {
+            "/"=>path.Length==0,
+            "/shop"=>path=="/shop"||path=="/search"||path=="/brands"||path=="/offers"||path=="/collections"||path.StartsWith("/collections/")||path.StartsWith("/category/")||path.StartsWith("/product/"),
+            "/account"=>path=="/account"||path.StartsWith("/account/")||path=="/returns"||path=="/track-order",
+            _=>path==href
+        };
+    }
+    protected override void OnInitialized(){Shopping.Changed+=Refresh;Nav.LocationChanged+=RouteChanged;}
+    private void Refresh(){if(!disposed)_=InvokeAsync(StateHasChanged);}
+    private void RouteChanged(object? sender,LocationChangedEventArgs e)=>Refresh();
+    public void Dispose(){disposed=true;Shopping.Changed-=Refresh;Nav.LocationChanged-=RouteChanged;}
+}

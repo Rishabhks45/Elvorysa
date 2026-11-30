@@ -22,10 +22,14 @@
     </div>
     <div class="shell elv-main-header">
         <a class="elv-brand elv-brand-link" href="/" aria-label="ELVORYSA home"><BrandLogo CssClass="elv-store-logo"/></a>
-        <form class="elv-search" @onsubmit="Search" @onsubmit:preventDefault>
-            <Icon Name="search" Size="19"/>
-            <input placeholder="Search products, brands and beauty essentials" aria-label="Search" @bind="Query"/>
-            <button type="submit" aria-label="Submit search"><Icon Name="chevron" Size="18"/></button>
+        <form class="elv-search elv-search-refined" role="search" @onsubmit="Search" @onsubmit:preventDefault>
+            <span class="elv-search-leading"><Icon Name="search" Size="20"/></span>
+            <input type="search" placeholder="Search for products, brands &amp; more" aria-label="Search products and brands" autocomplete="off" @bind="Query" @bind:event="oninput"/>
+            @if(!string.IsNullOrEmpty(Query))
+            {
+                <button type="button" class="elv-search-clear" aria-label="Clear search" @onclick="()=>Query=string.Empty"><Icon Name="close" Size="17"/></button>
+            }
+            <button type="submit" class="elv-search-submit" aria-label="Submit search"><Icon Name="search" Size="18"/><span>Search</span></button>
         </form>
         <div class="elv-header-actions">
             <details class="elv-header-disclosure elv-account-disclosure">
@@ -251,7 +255,12 @@
         }
     }
 
-    private void Search() => Nav.NavigateTo("/search?q=" + Uri.EscapeDataString(Query));
+    private void Search()
+    {
+        var term=Query.Trim();
+        if(term.Length==0)return;
+        Nav.NavigateTo("/search?q="+Uri.EscapeDataString(term));
+    }
 
     public void Dispose()
     {
