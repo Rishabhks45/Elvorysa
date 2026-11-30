@@ -14,7 +14,7 @@
 </HeadContent>
 <StoreHeader/><main class="shell inner-page"><div class="breadcrumb"><a href="/shop">Products</a> / @Product?.Name</div>
 @if(Error!=""){<p class="catalog-error">@Error</p>}else if(Product is {} p){
-<div class="detail-layout"><div class="product-gallery"><div class="detail-gallery">@if(SelectedImage is not null){<img src="@SelectedImage" alt="@p.Name"/>}else{<div class="catalog-placeholder"><Icon Name="image" Size="48"/></div>}</div><div class="gallery-thumbnails">@foreach(var i in p.Images){<button class="@(SelectedImage==i.ImageUrl?"selected":"")" @onclick="()=>SelectedImage=i.ImageUrl"><img src="@i.ImageUrl" alt="@(i.AltText??p.Name)"/></button>}</div></div>
+<div class="detail-layout"><div class="product-gallery"><div class="detail-gallery">@if(SelectedImage is not null){<img class="elv-progressive-img" data-elv-progressive="true" src="@SelectedImage" alt="@p.Name" decoding="async"/>}else{<div class="catalog-placeholder"><Icon Name="image" Size="48"/></div>}</div><div class="gallery-thumbnails">@foreach(var i in p.Images){<button class="@(SelectedImage==i.ImageUrl?"selected":"")" @onclick="()=>SelectedImage=i.ImageUrl"><img src="@i.ImageUrl" alt="@(i.AltText??p.Name)"/></button>}</div></div>
 <div class="detail-info"><p class="eyebrow">@p.Brand</p><h1>@p.Name</h1>
 @if(Variant is {} v){<div class="detail-price">₹@v.SellingPrice.ToString("N2") <del>₹@v.Mrp.ToString("N2")</del></div><p>SKU: @v.Sku · @(v.AvailableQuantity>0?"In stock":"Out of stock")</p>}
 @if(p.Variants.Count>0){<GlowSelect TItem="PublicVariantDetail" TValue="Guid?" Items="@p.Variants" TextSelector="@(row=>VariantLabel(p,row))" ValueSelector="@(row=>(Guid?)row.Id)" @bind-Value="VariantId" @bind-Value:after="UpdateImage" Label="Choose variant" Clearable="false"/>}
@@ -24,7 +24,7 @@
 @if(!string.IsNullOrWhiteSpace(p.Benefits)){<details><summary>Benefits</summary><p>@p.Benefits</p></details>}
 @if(!string.IsNullOrWhiteSpace(p.HowToUse)){<details><summary>How to use</summary><p>@p.HowToUse</p></details>}
 @if(!string.IsNullOrWhiteSpace(p.Warnings)){<details><summary>Warnings</summary><p>@p.Warnings</p></details>}
-</div></div><ProductReviews @key="p.Id" ProductId="@p.Id"/>}else{<p>Loading product…</p>}</main><StoreFooter/>
+</div></div><ProductReviews @key="p.Id" ProductId="@p.Id"/>}else{<LoadingContent Kind="detail" Label="Loading product…"/>}</main><StoreFooter/>
 @code{[Parameter]public string Slug{get;set;}="";private PublicProductDetail? Product;private Guid? VariantId;private PublicVariantDetail? Variant=>Product?.Variants.FirstOrDefault(x=>x.Id==VariantId);private string? SelectedImage;private string Error="";private SeoSettingsInput? Seo;private long LoadVersion;
 protected override async Task OnParametersSetAsync()
 {

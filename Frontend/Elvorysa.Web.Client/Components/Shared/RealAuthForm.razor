@@ -20,7 +20,7 @@
 @if(Kind!="reset-password"){<label>Email address<input required type="email" @bind="Email" placeholder="you@example.com" autocomplete="email"/></label>}
 @if(Kind!="forgot-password"){<label>@(Kind=="reset-password"?"New password":"Password")<input type="password" required minlength="@(Kind=="login"?1:12)" maxlength="128" @bind="Password" placeholder="Enter password" autocomplete="@(Kind=="login"?"current-password":"new-password")"/></label>}
 @if(Kind=="login"){<a href="/forgot-password" class="text-link">Forgot password?</a>}
-<button type="submit" class="black-btn" disabled="@Busy">@(Busy?"Please wait…":Title)</button>
+<button type="submit" class="black-btn" disabled="@Busy">@if(Busy){<LoadingIndicator/>}else{@Title}</button>
 @if(Kind=="login"){<p>New to ELVORYSA? <a class="text-link" href="@AuthLink("/register")">Create account</a></p>}else{<a class="text-link" href="@AuthLink("/login")">Back to sign in</a>}
 </form></div></main>
 @inject Microsoft.JSInterop.IJSRuntime GuestJs

@@ -8,7 +8,7 @@
 <PageHeader Title="Shopping bag" Description="@(Session.Staff?"Manage items in your ELVORYSA shopping bag.":$"{Data.Items.Sum(x=>x.Quantity)} items")" />
 @if(MergeSkipped>0){<p class="notice" role="status">@MergeSkipped guest item(s) could not be merged because stock or cart capacity changed.</p>}
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
-@if(Busy&& !AuthChecked){<p role="status">Loading…</p>}
+@if(Busy&& !AuthChecked){<LoadingContent Kind="cart" Count="3" Label="Loading shopping bag…"/>}
 else if(Session.Staff){<CustomerSignInPrompt Title="Sign in to view your shopping bag" Description="Sign in or create an account to save items in your bag and proceed to checkout." IconName="bag" StaffRestricted="@Session.Staff"/>}
 else if(Data.Items.Count==0&&Error==""){<div class="empty-state"><Icon Name="bag" Size="48"/><h2>Your bag is empty</h2><a class="black-btn" href="/shop">Shop beauty</a></div>}
 else if(Data.Items.Count>0){<div class="checkout-grid"><section class="panel-box">

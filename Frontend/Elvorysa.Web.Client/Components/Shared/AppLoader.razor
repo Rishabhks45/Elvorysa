@@ -1,0 +1,6 @@
+<div class="elv-app-loading" role="status">
+    <BrandLogo Variant="vertical" Alt="ELVORYSA" CssClass="elv-loading-brand"/>
+    <div class="elv-loading-track" aria-hidden="true"><span></span></div>
+    <span>@Label</span>
+</div>
+@code { [Parameter] public string Label { get; set; } = "Loading ELVORYSA…"; }

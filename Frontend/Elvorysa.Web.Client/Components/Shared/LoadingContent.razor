@@ -1,0 +1,34 @@
+<div class="elv-loading-content" role="status" aria-live="polite" aria-label="@Label">
+    <span class="elv-loading-sr">@Label</span>
+    @if (Kind == "products")
+    {
+        <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6" aria-hidden="true">
+            @for (var i = 0; i < Count; i++)
+            {
+                <div class="elv-product-loading"><div class="elv-skeleton"></div><span class="elv-skeleton"></span><span class="elv-skeleton"></span></div>
+            }
+        </div>
+    }
+    else if (Kind == "detail")
+    {
+        <div class="detail-layout" aria-hidden="true"><div class="elv-skeleton elv-loading-square"></div><div class="elv-loading-stack"><div class="elv-skeleton elv-loading-heading"></div><div class="elv-skeleton elv-loading-line"></div><div class="elv-skeleton elv-loading-control"></div><div class="elv-skeleton elv-loading-control"></div>@for(var i=0;i<4;i++){<div class="elv-skeleton elv-loading-line"></div>}</div></div>
+    }
+    else if (Kind == "checkout")
+    {
+        <div class="elv-loading-checkout" aria-hidden="true"><div class="panel-box elv-loading-stack">@for(var i=0;i<4;i++){<div class="elv-skeleton elv-loading-control"></div>}</div><div class="panel-box elv-loading-stack"><div class="elv-skeleton elv-loading-heading"></div>@for(var i=0;i<3;i++){<div class="elv-skeleton elv-loading-line"></div>}<div class="elv-skeleton elv-loading-control"></div></div></div>
+    }
+    else
+    {
+        <div class="elv-loading-stack" aria-hidden="true">
+            @for(var i=0;i<Count;i++)
+            {
+                <div class="elv-loading-row">@if(Kind=="cart"){<div class="elv-skeleton elv-loading-thumb"></div>}<div class="elv-loading-stack elv-loading-row-body"><div class="elv-skeleton elv-loading-line"></div><div class="elv-skeleton elv-loading-line elv-loading-short"></div></div></div>
+            }
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public string Kind { get; set; } = "rows";
+    [Parameter] public string Label { get; set; } = "Loading content";
+    [Parameter] public int Count { get; set; } = 4;
+}

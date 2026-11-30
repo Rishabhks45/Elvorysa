@@ -1,0 +1,25 @@
+.elv-loading-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.elv-loading-stack{display:grid;gap:14px;align-content:start;min-width:0}
+.elv-loading-square{aspect-ratio:1;min-width:0}
+.elv-loading-heading{height:32px;width:75%}
+.elv-loading-line{height:13px;width:100%}
+.elv-loading-short{width:48%}
+.elv-loading-control{height:44px;width:100%}
+.elv-loading-row{display:flex;gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid #eee4df}
+.elv-loading-row-body{flex:1}
+.elv-loading-thumb{width:76px;aspect-ratio:1;flex:none}
+.elv-loading-checkout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px}
+.elv-inline-loading{display:inline-flex;align-items:center;gap:9px;vertical-align:middle}
+.elv-loading-spinner{display:inline-block;flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:elv-loader-spin .8s linear infinite}
+.elv-app-loading{min-height:55vh;display:grid;place-content:center;justify-items:center;gap:20px;color:#6e5953;font-size:13px}
+.elv-loading-brand{width:min(190px,60vw);height:auto}
+.elv-loading-track{width:120px;height:3px;background:#efe3dc;border-radius:3px;overflow:hidden}
+.elv-loading-track span{display:block;height:100%;width:35%;background:#aa755e;border-radius:3px;animation:elv-loader-track 1.5s ease-in-out infinite alternate}
+.elv-loading-cell{display:block;height:13px;min-width:24px;width:80%;margin:8px auto}
+.elv-loading-metric{height:32px;width:75px;display:block}
+.elv-progressive-img{background-color:#f7f1ed;transition:opacity .18s ease}
+.elv-progressive-img[data-elv-image-state="error"]{object-fit:contain!important}
+@keyframes elv-loader-spin{to{transform:rotate(360deg)}}
+@keyframes elv-loader-track{to{transform:translateX(185%)}}
+@media(max-width:700px){.elv-loading-checkout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.elv-loading-spinner,.elv-loading-track span,.elv-skeleton{animation:none!important}.elv-progressive-img{transition:none}}

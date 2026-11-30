@@ -18,8 +18,8 @@
 <button class="black-btn" disabled="@Busy" @onclick="Search">Apply filters</button><button class="outline-btn" disabled="@Busy" @onclick="Reset">Clear filters</button>
 </aside><div>
 <div class="catalog-toolbar"><span>@Data.TotalCount results</span><GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/></div>
-@if(Busy){<p role="status">Loading products…</p>}else if(Data.Items.Count==0&&Error==""){<div class="empty-state"><Icon Name="search" Size="48"/><h2>No products found</h2><button class="black-btn" @onclick="Reset">Clear filters</button></div>}
-<div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">@foreach(var p in Data.Items){<LiveProductCard @key="p.Id" Item="@p"/>}</div>
+@if(Busy){<LoadingContent Kind="products" Count="8" Label="Loading products…"/>}else if(Data.Items.Count==0&&Error==""){<div class="empty-state"><Icon Name="search" Size="48"/><h2>No products found</h2><button class="black-btn" @onclick="Reset">Clear filters</button></div>}
+@if(!Busy){<div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">@foreach(var p in Data.Items){<LiveProductCard @key="p.Id" Item="@p"/>}</div>}
 <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" /></div></div></main><StoreFooter/>
 @code{
 [Parameter]public string? InitialQuery{get;set;} [Parameter]public Guid? CategoryId{get;set;} [Parameter]public Guid? BrandId{get;set;} [Parameter]public string? CategoryName{get;set;} [Parameter]public decimal? InitialMaxPrice{get;set;}

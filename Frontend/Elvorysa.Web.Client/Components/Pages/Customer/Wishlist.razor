@@ -6,7 +6,7 @@
 <StoreHeader/><main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
 <PageHeader Title="Wishlist" Description="@(AuthRequired||Session.Staff?"Save and organize your favourite beauty essentials.":$"{Items.Length} saved products")"><Actions><a class="outline-btn" href="/shop">Explore beauty</a></Actions></PageHeader>
 @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}@if(Message!=""){<GlowBagAlert Message="@Message" OnDismiss="()=>Message=string.Empty"/>}
-@if(Busy&& !AuthChecked){<p role="status">Loading wishlist…</p>}
+@if(Busy&& !AuthChecked){<LoadingContent Kind="products" Label="Loading wishlist…"/>}
 else if(AuthRequired||Session.Staff){<CustomerSignInPrompt Title="Sign in to view your wishlist" Description="Save your favourite ELVORYSA beauty essentials and revisit them anytime." IconName="heart" StaffRestricted="@Session.Staff"/>}
 else{
 <div class="catalog-layout"><aside class="filter-panel"><h3>Filters</h3>
@@ -16,7 +16,7 @@ else{
 </aside><div><div class="catalog-toolbar"><span>@Visible.Count() results</span>
 <GlowSelect TItem="string" TValue="string" Items="@(new[]{"featured","low","high"})" TextSelector="@(x=>x=="low"?"Price: low to high":x=="high"?"Price: high to low":"Recently saved")" ValueSelector="@(x=>x)" @bind-Value="Sort" Searchable="false" Clearable="false" Label="Sort by"/>
 </div>
-@if(Busy&&Items.Length==0){<p>Loading wishlist…</p>}
+@if(Busy&&Items.Length==0){<LoadingContent Kind="products" Label="Loading wishlist…"/>}
 else if(!Visible.Any()&&Error==""){<div class="empty-state"><Icon Name="heart" Size="48"/><h2>@(Items.Length==0?"Your wishlist is empty":"No matching products")</h2>@if(Items.Length==0){<a class="black-btn" href="/shop">Shop beauty</a>}else{<button class="black-btn" @onclick="Reset">Clear filters</button>}</div>}
 <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">
 @foreach(var p in Visible){<article class="product-card wishlist-card" @key="p.ProductId"><div class="wishlist-image-wrap">
