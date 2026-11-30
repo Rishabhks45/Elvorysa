@@ -71,9 +71,9 @@
             }
         }
     }
-    else if(Checked&&!Busy&&Error=="")
+    else if(Checked&&!Busy)
     {
-        <p class="muted">@(Admin?"No issued invoice available.":"Your GST invoice has not been issued yet. Contact customer care if you need assistance.")</p>
+        @if(Error==""){<p class="muted">@(Admin?"No issued invoice available. Test payments are not eligible for statutory GST invoices.":"Your GST invoice has not been issued yet. Contact customer care if you need assistance.")</p>}
         <button type="button" class="outline-btn" disabled="@Busy" @onclick="Load">Refresh invoice</button>
         @if(Admin&&AllowIssue)
         {

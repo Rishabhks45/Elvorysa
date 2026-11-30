@@ -1,5 +1,6 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject IJSRuntime JS
 <PageTitle>@Heading | ELVORYSA</PageTitle>
 <div class="page-heading">
     <div>
@@ -34,7 +35,10 @@
     }
     @if(Kind=="invoices")
     {
-        <p class="notice">Invoice register. Open a paid order in Sales reports to issue an eligible GST invoice. Existing invoices can be downloaded here.</p>
+        <div class="notice">
+            <p>Only issued GST invoices appear here. Test payments do not consume statutory invoice numbers.</p>
+            <div class="action-row"><a class="outline-btn" href="/admin/orders">Open orders to issue invoices</a><a class="outline-btn" href="/admin/reports/sales">Sales reports</a></div>
+        </div>
     }
     <div class="table-wrap">
         <table>
@@ -64,8 +68,11 @@
                         }
                         @if(Kind=="sales"||Kind=="invoices")
                         {
-                            <td><button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Preview(row.Id)">Order preview</button>
-                            </td>
+                            <td><div class="action-row">
+                                <a class="outline-btn" href="@("/admin/orders/"+row.Id)">View order</a>
+                                <button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Preview(row.Id)">Order preview</button>
+                                @if(Kind=="invoices"){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>DownloadInvoice(row.Id)"><Icon Name="download" Size="16"/> Download PDF</button>}
+                            </div></td>
                         }
                     </tr>
                 }
@@ -75,7 +82,7 @@
     @if(!InitialLoading&&!Busy&&TotalCount==0&&Error=="")
     {
         <div class="empty-state">
-            No records in this date range and payment mode.
+            @(Kind=="invoices"?(LoadedMode==PaymentGatewayMode.Test?"Test payments cannot receive statutory GST invoices. Review the paid order in Test sales reports.":"No issued invoices in this date range. Open an eligible paid Live order to issue an invoice."):"No records in this date range and payment mode.")
         </div>
     }
     <GlowPagination Page="@CurrentPage" PageSize="@PageSize" TotalCount="@TotalCount" Disabled="@Busy" PageChanged="Go"/>
@@ -161,7 +168,7 @@
     private List<Row> Rows = [];
     private static DateOnly Today() => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).DateTime);
 
-    private DateOnly From = new(Today().Year, Today().Month, 1), To = Today();
+    private DateOnly From = Today().AddDays(-29), To = Today();
     private PaymentGatewayMode Mode = PaymentGatewayMode.Live, LoadedMode = PaymentGatewayMode.Live;
     private DateOnly AppliedFrom, AppliedTo;
     private string AppliedQuery = "";
@@ -246,6 +253,20 @@
         {
             Busy = false;
         }
+    }
+
+    private async Task DownloadInvoice(Guid id)
+    {
+        if(Busy)return;
+        Busy=true;Error="";
+        try
+        {
+            var file=await Api.Get<GstInvoicePdf>("admin/gst-invoices/"+id+"/pdf");
+            await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));
+        }
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Unable to download invoice PDF. Retry or check the backend logs.";}
+        finally{Busy=false;}
     }
 
     private async Task Preview(Guid id)

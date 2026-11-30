@@ -227,7 +227,33 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
     public async Task<PageResult<RazorpayPaymentSummary>> ListAsync(RazorpayPaymentSearch search,CancellationToken ct)
     {
         if(search.Page is <1 or >10000||search.PageSize is <1 or >100)throw new GatewayConfigurationException("Invalid pagination.");
-        var q=from p in db.Payments.AsNoTracking() join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id where p.Gateway==Provider select new RazorpayPaymentSummary(p.Id,p.OrderId,o.OrderNumber,p.Status,p.Amount,p.Currency,p.GatewayOrderId,p.TransactionId,p.CreatedAt,o.CancellationRequestedAt);
-        return new(await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.PaymentId).Skip((search.Page-1)*search.PageSize).Take(search.PageSize).ToListAsync(ct),await q.CountAsync(ct),search.Page,search.PageSize);
+        // Sort and page entity columns before constructing the DTO, not its
+        // positional record properties (which EF cannot always translate).
+        var q=from p in db.Payments.AsNoTracking() join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id
+              where p.Gateway==Provider select new {Payment=p,Order=o};
+        var count=await q.CountAsync(ct);
+        var rows=await q.OrderByDescending(x=>x.Payment.CreatedAt).ThenByDescending(x=>x.Payment.Id)
+            .Skip((search.Page-1)*search.PageSize).Take(search.PageSize)
+            .Select(x=>new RazorpayPaymentSummary(x.Payment.Id,x.Payment.OrderId,x.Order.OrderNumber,x.Payment.Status,
+                x.Payment.Amount,x.Payment.Currency,x.Payment.GatewayOrderId,x.Payment.TransactionId,x.Payment.CreatedAt,x.Order.CancellationRequestedAt))
+            .ToListAsync(ct);
+        var ids=rows.Select(x=>x.PaymentId).ToArray();
+        var intents=await db.PaymentTransactions.AsNoTracking().Where(x=>ids.Contains(x.PaymentId)&&x.Type==IntentType)
+            .Select(x=>new{x.PaymentId,x.ResponseJson}).ToListAsync(ct);
+        var byPayment=intents.ToLookup(x=>x.PaymentId);
+        return new(rows.Select(row=>row with{Mode=ListMode(byPayment[row.PaymentId].Select(x=>x.ResponseJson).ToArray())}).ToArray(),count,search.Page,search.PageSize);
+    }
+    private static PaymentGatewayMode? ListMode(string?[] values)
+    {
+        if(values.Length!=1||values[0] is null)return null;
+        try
+        {
+            using var json=JsonDocument.Parse(values[0]!);
+            if(json.RootElement.ValueKind==JsonValueKind.Object&&json.RootElement.TryGetProperty("Mode",out var mode)&&
+                mode.ValueKind==JsonValueKind.Number&&mode.TryGetInt32(out var number)&&Enum.IsDefined(typeof(PaymentGatewayMode),number))
+                return (PaymentGatewayMode)number;
+        }
+        catch(JsonException){}
+        return null;
     }
 }
