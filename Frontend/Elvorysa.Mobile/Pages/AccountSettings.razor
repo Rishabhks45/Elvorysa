@@ -24,7 +24,8 @@ else
         <h2>Biometric session unlock</h2>
         <p>Require your enrolled fingerprint or Face ID before restoring a saved session after restarting the app. Password sign-in remains available.</p>
         @if (OperatingSystem.IsIOS()) { <p>On iOS the saved refresh credential is stored with device-only biometric Keychain access.</p> }
-        else { <p>On Android this is a local authentication prompt; biometric-bound key storage is not yet enabled.</p> }
+        else if (OperatingSystem.IsAndroidVersionAtLeast(30)) { <p>New biometric enrollment on Android 11+ uses a biometric-bound Keystore key. Existing prompt-only enrollment can be disabled and enabled again to migrate.</p> }
+        else { <p>This older Android version uses a local authentication prompt.</p> }
         <button class="subtle outline" disabled="@Busy" @onclick="ToggleBiometrics">@(Biometrics.Enabled ? "Disable biometric unlock" : "Enable biometric unlock")</button>
     </section>
     <section class="panel form">
