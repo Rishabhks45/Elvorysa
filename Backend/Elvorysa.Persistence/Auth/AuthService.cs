@@ -257,6 +257,22 @@ public sealed class AuthService(ElvorysaDbContext db, IPasswordService passwords
         return Enabled(user) && user is not null ? Profile(user) : null;
     }
 
+    public async Task<UserProfileDto?> UpdateStaffProfileAsync(Guid userId,UpdateProfileRequest input,CancellationToken ct)
+    {
+        var first=input.FirstName?.Trim();var last=input.LastName?.Trim();var mobile=input.Mobile?.Trim();
+        if(string.IsNullOrWhiteSpace(first)||first.Length>100||first.Any(char.IsControl)||string.IsNullOrWhiteSpace(last)||last.Length>100||last.Any(char.IsControl)||
+            (!string.IsNullOrEmpty(mobile)&&!System.Text.RegularExpressions.Regex.IsMatch(mobile,@"^\+?[0-9]{7,15}$")))
+            throw new Elvorysa.Application.Catalog.CatalogException("Enter valid names and mobile number.");
+        await using var tx=await db.Database.BeginTransactionAsync(ct);
+        var user=await LockUserAsync(userId,ct);
+        if(!Enabled(user)||user is null||Locked(user,Now)||user.Role is not (Role.Admin or Role.BackofficeUser))return null;
+        user.FirstName=first;user.LastName=last;
+        mobile=string.IsNullOrEmpty(mobile)?null:mobile;
+        if(user.Mobile!=mobile){user.Mobile=mobile;user.MobileVerified=false;}
+        user.UpdatedAt=Now;Audit(user,"StaffProfileUpdated");
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Profile(user);
+    }
+
     public async Task<bool> ValidateSessionAsync(Guid userId, Guid sessionId, string role, bool emailVerified, CancellationToken ct)
     {
         if (!Enum.TryParse<Role>(role, false, out var parsed) || parsed.ToString() != role) return false;

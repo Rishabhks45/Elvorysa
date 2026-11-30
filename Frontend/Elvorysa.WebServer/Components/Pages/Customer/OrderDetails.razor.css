@@ -1,0 +1,1 @@
+.order-item-row{grid-template-columns:minmax(0,1fr) auto}.order-item-meta{min-width:0}.order-item-meta>p{margin-left:64px}@media(max-width:600px){.order-item-meta>p{margin-left:0}}

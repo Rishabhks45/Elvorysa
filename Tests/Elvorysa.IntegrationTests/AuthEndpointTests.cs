@@ -61,6 +61,17 @@ public sealed class AuthEndpointTests(AuthTestFactory factory) : IClassFixture<A
         Assert.Equal(expected, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(Role.Admin,HttpStatusCode.OK)]
+    [InlineData(Role.BackofficeUser,HttpStatusCode.OK)]
+    [InlineData(Role.Customer,HttpStatusCode.Forbidden)]
+    public async Task StaffCanOnlyUpdateOwnProfile(Role role,HttpStatusCode expected)
+    {
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Issue(role));
+        using var result=await client.PutAsJsonAsync("/api/v1/admin/auth/me",new UpdateProfileRequest("Updated","Staff","9876543210"));
+        Assert.Equal(expected,result.StatusCode);
+    }
     [Fact]
     public async Task InvalidSessionIsUnauthorized()
     {

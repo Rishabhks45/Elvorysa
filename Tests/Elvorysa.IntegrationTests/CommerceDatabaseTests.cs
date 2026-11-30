@@ -138,6 +138,12 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(order.OrderId,(await checkout.Place(customer.Id,request,ct)).OrderId);db.ChangeTracker.Clear();
         Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Title=="New order received");
         Assert.Equal(order.OrderId,Assert.Single((await fulfillment.Orders(1,ct,order.OrderId)).Items).Id);
+        var detail=await fulfillment.OrderDetails(order.OrderId,ct);
+        Assert.Equal(order.OrderId,detail.Order.OrderId);
+        Assert.Equal(thumbnail,Assert.Single(detail.Order.Items).ImageUrl);
+        Assert.Equal("ci-product-"+suffix,Assert.Single(detail.Order.Items).ProductSlug);
+        Assert.NotNull(detail.Order.ShippingAddress);
+        await Assert.ThrowsAsync<GatewayConfigurationException>(()=>checkout.Get(other.Id,order.OrderId,ct));
         Assert.Empty((await shopping.Cart(customer.Id,ct)).Items);db.ChangeTracker.Clear();
         Assert.Equal(2,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
         var session=await payments.CreateAsync(order.OrderId,customer.Id,ct);db.ChangeTracker.Clear();
@@ -169,6 +175,8 @@ public sealed class CommerceDatabaseTests
         var line=Assert.Single(await fulfillment.Returnable(customer.Id,order.OrderId,ct));
         var rr=await fulfillment.RequestReturn(customer.Id,new(Guid.NewGuid(),order.OrderId,line.Id,1,"CI return"),ct);db.ChangeTracker.Clear();
         Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Kind=="return"&&x.Id==rr.Id);
+        Assert.Equal(order.OrderId,(await fulfillment.ReturnDetails(rr.Id,ct)).OrderId);
+        Assert.Equal(rr.Id,Assert.Single((await fulfillment.OrderDetails(order.OrderId,ct)).Returns).Id);
         await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Approved"),ct);db.ChangeTracker.Clear();
         await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Received"),ct);db.ChangeTracker.Clear();
         var inspected=await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Inspected","Sellable"),ct);db.ChangeTracker.Clear();

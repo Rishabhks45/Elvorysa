@@ -18,6 +18,8 @@ public sealed class CommerceAuthorizationTests(AuthTestFactory factory):IClassFi
     [InlineData("/api/v1/admin/fulfillment/orders")]
     [InlineData("/api/v1/admin/fulfillment/returns")]
     [InlineData("/api/v1/admin/fulfillment/notifications")]
+    [InlineData("/api/v1/admin/fulfillment/orders/00000000-0000-4000-8000-000000000101")]
+    [InlineData("/api/v1/admin/fulfillment/returns/00000000-0000-4000-8000-000000000101")]
     [InlineData("/api/v1/customer/returns")]
     public async Task AnonymousCannotAccessCommerceData(string path)
     {
@@ -25,15 +27,18 @@ public sealed class CommerceAuthorizationTests(AuthTestFactory factory):IClassFi
         using var response=await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
     }
-    [Fact]
-    public async Task CustomerCannotReadStaffNotificationFeed()
+    [Theory]
+    [InlineData("notifications")]
+    [InlineData("orders/00000000-0000-4000-8000-000000000101")]
+    [InlineData("returns/00000000-0000-4000-8000-000000000101")]
+    public async Task CustomerCannotReadStaffCommerceDetails(string path)
     {
         using var client=factory.CreateClient();
         var now=DateTimeOffset.UtcNow;
         var token=factory.Services.GetRequiredService<IAuthTokenIssuer>()
             .Issue(new User{Id=AuthTestFactory.UserId,Role=Role.Customer},AuthTestFactory.SessionId,now,now.AddDays(7)).Token;
         client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
-        using var response=await client.GetAsync("/api/v1/admin/fulfillment/notifications");
+        using var response=await client.GetAsync("/api/v1/admin/fulfillment/"+path);
         Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
     }
     [Fact]public async Task AnonymousCannotModifyStockThroughFulfillment()

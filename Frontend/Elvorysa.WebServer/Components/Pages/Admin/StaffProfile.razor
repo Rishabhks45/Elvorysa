@@ -1,0 +1,46 @@
+@page "/admin/profile"
+@layout AdminLayout
+@using Elvorysa.Contracts
+@inject Elvorysa.WebServer.Services.Account.IStaffProfileService ProfileService
+@inject UiSession Session
+<PageTitle>My profile | ELVORYSA</PageTitle>
+<div class="page-heading"><div><h1>My profile</h1><p>Manage your personal staff account information.</p></div></div>
+<section class="panel-box form-grid">
+    @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+    @if(Message!=""){<p class="notice" role="status">@Message</p>}
+    @if(!Loaded){<LoadingContent Kind="rows" Count="4" Label="Loading profile…"/>}
+    else if(Session.Staff)
+    {
+        <form class="form-grid" @onsubmit="Save" @onsubmit:preventDefault>
+            <label>First name<input required maxlength="100" @bind="First" disabled="@Busy"/></label>
+            <label>Last name<input required maxlength="100" @bind="Last" disabled="@Busy"/></label>
+            <label>Email<input type="email" value="@Session.User?.Email" readonly/></label>
+            <label>Mobile<input type="tel" maxlength="16" @bind="Mobile" disabled="@Busy"/></label>
+            <label>Role<input value="@Session.User?.Role" readonly/></label>
+            <div class="action-row"><button class="black-btn" type="submit" disabled="@Busy">@(Busy?"Saving…":"Save changes")</button><button type="button" class="outline-btn" disabled="@Busy" @onclick="Fill">Reset changes</button></div>
+            <p class="muted">Email and role cannot be changed from this screen. To reset a password, use the existing password reset flow.</p>
+            <a href="/forgot-password">Reset password</a>
+        </form>
+    }
+</section>
+@code{
+    private bool Loaded,Busy;
+    private string First="",Last="",Mobile="",Error="",Message="";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!firstRender)return;
+        try{await Session.EnsureAsync();Fill();}
+        catch{Error="Unable to load profile.";}
+        finally{Loaded=true;StateHasChanged();}
+    }
+    private void Fill(){First=Session.User?.FirstName??"";Last=Session.User?.LastName??"";Mobile=Session.User?.Mobile??"";Message=Error="";}
+    private async Task Save()
+    {
+        if(Busy||!Session.Staff)return;
+        Busy=true;Message=Error="";
+        try{await ProfileService.UpdateAsync(new UpdateProfileRequest(First,Last,Mobile));await Session.LoadAsync();Fill();Message="Profile updated successfully.";}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Unable to update profile. Please refresh before retrying.";}
+        finally{Busy=false;}
+    }
+}

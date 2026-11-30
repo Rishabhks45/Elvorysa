@@ -51,6 +51,8 @@ public sealed class AuthTestFactory : WebApplicationFactory<Program>
         public Task RevokeUserSessionsAsync(Guid actorId, Guid targetUserId, string? ip, CancellationToken ct) => Task.CompletedTask;
         public Task<UserProfileDto?> GetProfileAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult<UserProfileDto?>(new(userId, "Test", "User", "test@example.invalid", null, UserRole.Customer, false, false));
+        public Task<UserProfileDto?> UpdateStaffProfileAsync(Guid userId,UpdateProfileRequest input,CancellationToken ct)=>
+            Task.FromResult<UserProfileDto?>(new(userId,input.FirstName,input.LastName,"test@example.invalid",input.Mobile,UserRole.Admin,false,false));
         public Task<bool> ValidateSessionAsync(Guid userId, Guid sessionId, string role, bool emailVerified, CancellationToken ct) =>
             Task.FromResult(userId == UserId && sessionId == SessionId);
     }

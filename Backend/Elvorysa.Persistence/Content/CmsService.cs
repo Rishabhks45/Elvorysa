@@ -142,27 +142,37 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
         if(!string.IsNullOrWhiteSpace(s.Query)){var term=s.Query.Trim().ToUpperInvariant();q=q.Where(x=>x.Title.ToUpper().Contains(term)||x.Type.ToUpper().Contains(term));}
         return Page(q.OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).Select(x=>new CmsSectionDto(x.Id,x.Type,x.Title,x.Subtitle,x.DisplayOrder,x.IsActive,db.HomepageSectionItems.Where(y=>y.HomepageSectionId==x.Id).OrderBy(y=>y.DisplayOrder).ThenBy(y=>y.Id).Select(y=>(y.ProductId??y.CategoryId??y.BrandId??y.CollectionId??y.BannerId)!.Value).ToArray())),s,ct);
     }
-    private IQueryable<CmsOption> OptionQuery(string kind)=>kind switch
+    private IQueryable<CmsOption> OptionQuery(string kind,string term,Guid[]? ids,int skip=0,int take=100)=>kind switch
     {
-        "products"=>db.Products.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,
+        "products"=>db.Products.AsNoTracking().Where(x=>(ids==null||ids.Contains(x.Id))&&(term==""||x.Name.ToUpper().Contains(term)))
+            .OrderBy(x=>x.Name).ThenBy(x=>x.Id).Skip(skip).Take(take).Select(x=>new CmsOption(x.Id,x.Name,
             db.ProductImages.Where(i=>i.ProductId==x.Id).OrderBy(i=>i.ProductVariantId!=null)
             .ThenByDescending(i=>i.IsPrimary).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Select(i=>i.ImageUrl).FirstOrDefault(),x.Slug)),
-        "categories"=>db.Categories.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
-        "brands"=>db.Brands.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.LogoUrl,x.Slug)),
-        "collections"=>db.Collections.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
-        "hero"=>db.Banners.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Title,x.DesktopImageUrl,null)),
+        "categories"=>db.Categories.AsNoTracking().Where(x=>(ids==null||ids.Contains(x.Id))&&(term==""||x.Name.ToUpper().Contains(term))).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Skip(skip).Take(take).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
+        "brands"=>db.Brands.AsNoTracking().Where(x=>(ids==null||ids.Contains(x.Id))&&(term==""||x.Name.ToUpper().Contains(term))).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Skip(skip).Take(take).Select(x=>new CmsOption(x.Id,x.Name,x.LogoUrl,x.Slug)),
+        "collections"=>db.Collections.AsNoTracking().Where(x=>(ids==null||ids.Contains(x.Id))&&(term==""||x.Name.ToUpper().Contains(term))).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Skip(skip).Take(take).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
+        "hero"=>db.Banners.AsNoTracking().Where(x=>(ids==null||ids.Contains(x.Id))&&(term==""||x.Title.ToUpper().Contains(term))).OrderBy(x=>x.Title).ThenBy(x=>x.Id).Skip(skip).Take(take).Select(x=>new CmsOption(x.Id,x.Title,x.DesktopImageUrl,null)),
         _=>throw new CatalogException("Unsupported CMS section type.")
     };
-    public Task<PageResult<CmsOption>> Options(string kind,CmsSearch s,CancellationToken ct)
+    public async Task<PageResult<CmsOption>> Options(string kind,CmsSearch s,CancellationToken ct)
     {
         var term=s.Query?.Trim().ToUpperInvariant()??"";
-        return Page(OptionQuery(kind).Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id),s,ct);
+        var count=kind switch
+        {
+            "products"=>await db.Products.CountAsync(x=>term==""||x.Name.ToUpper().Contains(term),ct),
+            "categories"=>await db.Categories.CountAsync(x=>term==""||x.Name.ToUpper().Contains(term),ct),
+            "brands"=>await db.Brands.CountAsync(x=>term==""||x.Name.ToUpper().Contains(term),ct),
+            "collections"=>await db.Collections.CountAsync(x=>term==""||x.Name.ToUpper().Contains(term),ct),
+            "hero"=>await db.Banners.CountAsync(x=>term==""||x.Title.ToUpper().Contains(term),ct),
+            _=>throw new CatalogException("Unsupported CMS section type.")
+        };
+        return new(await OptionQuery(kind,term,null,(s.Page-1)*s.PageSize,s.PageSize).ToListAsync(ct),count,s.Page,s.PageSize);
     }
     public async Task<CmsOption[]> SelectedOptions(string kind,Guid[] ids,CancellationToken ct)
     {
         if(!CmsRules.Items(ids,100))throw new CatalogException("Select up to 100 distinct items.");
         if(ids.Length==0)return [];
-        var items=await OptionQuery(kind).Where(x=>ids.Contains(x.Id)).ToListAsync(ct);
+        var items=await OptionQuery(kind,"",ids).ToListAsync(ct);
         return items.OrderBy(x=>Array.IndexOf(ids,x.Id)).ToArray();
     }
     private IQueryable<Guid> OptionIds(string kind)=>kind switch

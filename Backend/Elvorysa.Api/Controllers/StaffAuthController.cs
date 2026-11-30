@@ -18,6 +18,14 @@ public sealed class StaffAuthController(ISender sender) : ApiControllerBase
         return ApiOk(profile);
     }
 
+    [HttpPut("me")]
+    public async Task<ActionResult<ApiResponse<UserProfileDto>>> UpdateMe([FromBody]UpdateProfileRequest input,CancellationToken ct)
+    {
+        var profile=await sender.Send(new UpdateStaffProfileCommand(Actor,input),ct);
+        if(profile is null)return ApiError(401,"Invalid staff session.");
+        return ApiOk(profile);
+    }
+
     [HttpPost("users/{userId:guid}/revoke-sessions")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]
     [ProducesResponseType<object>(StatusCodes.Status204NoContent)]
