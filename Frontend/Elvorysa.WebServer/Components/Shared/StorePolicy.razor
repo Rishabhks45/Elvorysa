@@ -9,7 +9,8 @@
     <div class="panel-box prose-page">
         <p class="eyebrow">ABOUT ELVORYSA</p>
         <h1>@Title</h1>
-        @if(Error)
+        @if(Loading){<LoadingContent Kind="rows" Count="5" Label="Loading policy…"/>}
+        else if(Error)
         {
             <p role="alert">Policy unavailable. Contact customer care.</p>
         }
@@ -38,7 +39,7 @@
         _ => "Terms and conditions"
     };
     private string? Body;
-    private bool Error;
+    private bool Error,Loading=true;
     private string? LastKind;
     private long Version;
     protected override async Task OnParametersSetAsync()
@@ -47,6 +48,7 @@
         LastKind=Kind;var kind=Kind;var version=++Version;
         Body = null;
         Error = false;
+        Loading=true;
         try
         {
             var policy = (await Store.Get<PublicStoreSettings>("store-settings")).Policies;
@@ -62,5 +64,6 @@
         {
             if(version==Version)Error = true;
         }
+        finally{if(version==Version)Loading=false;}
     }
 }

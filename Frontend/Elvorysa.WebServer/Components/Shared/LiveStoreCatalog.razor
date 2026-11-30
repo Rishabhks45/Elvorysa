@@ -87,6 +87,9 @@
     private bool Busy = true, MasterLoaded;
     private (string? Query, Guid? Category, Guid? Brand, string? CategoryName, decimal? MaxPrice)? LastParameters;
     private PersistingComponentStateSubscription? PersistSubscription;
+    private CancellationTokenSource? RouteCancellation;
+    private long RouteVersion;
+    private CancellationToken RouteToken=>RouteCancellation?.Token??CancellationToken.None;
     private const string SnapshotKey = "elvorysa.catalog.v1";
     protected override void OnInitialized() => PersistSubscription = ComponentState.RegisterOnPersisting(Persist);
     private Task Persist()
@@ -95,7 +98,13 @@
             ComponentState.PersistAsJson(SnapshotKey, new CatalogPageSnapshot(Nav.Uri, Categories, Brands, Metadata, Data, SelectedCategory, SelectedBrand));
         return Task.CompletedTask;
     }
-    public void Dispose() => PersistSubscription?.Dispose();
+    public void Dispose()
+    {
+        ++RouteVersion;
+        RouteCancellation?.Cancel();
+        RouteCancellation?.Dispose();
+        PersistSubscription?.Dispose();
+    }
     private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Math.Max(Metadata.MaxPrice, MaxPrice ?? 0)));
     private string Heading => !string.IsNullOrWhiteSpace(InitialQuery) ? "Search results" : Categories.FirstOrDefault(x => x.Id == SelectedCategory)?.Name ?? "Products";
     private static string SortLabel(string s) => s switch
@@ -148,6 +157,10 @@
         var parameters = (InitialQuery, CategoryId, BrandId, CategoryName, InitialMaxPrice);
         if (LastParameters == parameters) return;
         LastParameters = parameters;
+        ++RouteVersion;
+        RouteCancellation?.Cancel();RouteCancellation?.Dispose();
+        RouteCancellation=new CancellationTokenSource();
+        Error="";
         Query = InitialQuery ?? "";
         SelectedCategory = CategoryId;
         SelectedBrand = BrandId;
@@ -156,6 +169,8 @@
         Sort = "name";
         Filters.Clear();
         Page = 1;
+        Data=new([],0,1,24);
+        Metadata=new(0,[]);
         if (ComponentState.TryTakeFromJson<CatalogPageSnapshot>(SnapshotKey, out var snapshot) &&
             snapshot is not null && snapshot.Uri == Nav.Uri)
         {
@@ -187,9 +202,11 @@
             NormalizeSelection();
             return;
         }
-        var c = Api.GetCategoriesAsync();
-        var b = Api.GetBrandsAsync();
-        await Task.WhenAll(c, b);
+        var version=RouteVersion;var ct=RouteToken;
+        var c=Api.GetCategoriesAsync(ct);
+        var b=Api.GetBrandsAsync(ct);
+        await Task.WhenAll(c,b);
+        if(version!=RouteVersion)return;
         Categories = await c;
         Brands = await b;
         MasterLoaded = true;
@@ -198,33 +215,34 @@
 
     private async Task LoadMetadata()
     {
-        Metadata = await Api.GetFiltersAsync(SelectedCategory);
+        var version=RouteVersion;var metadata=await Api.GetFiltersAsync(SelectedCategory,RouteToken);
+        if(version==RouteVersion)Metadata=metadata;
     }
 
     private async Task LoadInitial()
     {
+        var version=RouteVersion;var ct=RouteToken;
         Busy = true;
         try
         {
-            if (!string.IsNullOrEmpty(CategoryName) && SelectedCategory is null)
-            {
-                await LoadMasters();
-                SelectedCategory = Categories.FirstOrDefault(x => x.Name.Equals(CategoryName, StringComparison.OrdinalIgnoreCase) || x.Slug.Equals(CategoryName, StringComparison.OrdinalIgnoreCase))?.Id;
-            }
             await LoadMasters();
+            if(version!=RouteVersion)return;
+            if (!string.IsNullOrEmpty(CategoryName) && SelectedCategory is null)
+                SelectedCategory = Categories.FirstOrDefault(x => x.Name.Equals(CategoryName, StringComparison.OrdinalIgnoreCase) || x.Slug.Equals(CategoryName, StringComparison.OrdinalIgnoreCase))?.Id;
             await Task.WhenAll(LoadMetadata(), Load(manageBusy: false));
         }
+        catch(OperationCanceledException)when(ct.IsCancellationRequested){}
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if(version==RouteVersion)Error=e.Message;
         }
         catch
         {
-            Error = "Could not load filters.";
+            if(version==RouteVersion)Error="Could not load filters.";
         }
         finally
         {
-            Busy = false;
+            if(version==RouteVersion)Busy=false;
         }
     }
 
@@ -232,6 +250,7 @@
     {
         if (Busy)
             return;
+        var version=RouteVersion;var ct=RouteToken;
         SelectedCategory = id;
         Filters.Clear();
         MaxPrice = null;
@@ -242,17 +261,18 @@
         {
             await Task.WhenAll(LoadMetadata(), Load(manageBusy: false));
         }
+        catch(OperationCanceledException)when(ct.IsCancellationRequested){}
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if(version==RouteVersion)Error=e.Message;
         }
         catch
         {
-            Error = "Could not load filters.";
+            if(version==RouteVersion)Error="Could not load filters.";
         }
         finally
         {
-            Busy = false;
+            if(version==RouteVersion)Busy=false;
         }
     }
 
@@ -291,6 +311,7 @@
 
     private async Task Load(bool manageBusy = true)
     {
+        var version=RouteVersion;var ct=RouteToken;
         if (manageBusy) Busy = true;
         Error = "";
         try
@@ -298,21 +319,21 @@
             var path = UiApi.Query(("q", Query), ("categoryId", SelectedCategory?.ToString()), ("brandId", SelectedBrand?.ToString()), ("minPrice", MinPrice?.ToString(CultureInfo.InvariantCulture)), ("maxPrice", MaxPrice?.ToString(CultureInfo.InvariantCulture)), ("sort", Sort), ("page", Page.ToString()));
             foreach (var filter in Filters.Values)
                 path += "&filters=" + Uri.EscapeDataString(filter);
-            Data = await Api.GetProductsAsync(path);
+            var data=await Api.GetProductsAsync(path,ct);
+            if(version==RouteVersion)Data=data;
         }
+        catch(OperationCanceledException)when(ct.IsCancellationRequested){}
         catch (UiApiException e)
         {
-            Error = e.Message;
-            Data = new([], 0, Page, 24);
+            if(version==RouteVersion)Error=e.Message;
         }
         catch
         {
-            Error = "Unable to load products.";
-            Data = new([], 0, Page, 24);
+            if(version==RouteVersion)Error="Unable to load products.";
         }
         finally
         {
-            if (manageBusy) Busy = false;
+            if (manageBusy&&version==RouteVersion) Busy=false;
         }
     }
 }

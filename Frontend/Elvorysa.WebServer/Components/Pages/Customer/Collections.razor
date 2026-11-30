@@ -1,5 +1,8 @@
 @page "/collections"
 @layout StorefrontLayout
+@attribute [StreamRendering]
+@inject PersistentComponentState ComponentState
+@implements IDisposable
 @page "/collections/{Slug}"
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
@@ -12,10 +15,8 @@
         {
             <p class="catalog-error" role="alert">@Error</p>
         }
-        @if(Busy)
-        {
-            <p role="status">Loading collections…</p>
-        }
+        @if(Busy&&Data.Items.Count==0){<BrandGridSkeleton Label="Loading collections…"/>}
+        else if(Busy){<LoadingIndicator Label="Refreshing collections…"/>}
         <div class="elv-brand-grid">
             @foreach(var item in Data.Items)
             {
@@ -49,10 +50,7 @@
         {
             <p class="catalog-error" role="alert">@Error</p>
         }
-        @if(Busy)
-        {
-            <p role="status">Loading collection…</p>
-        }
+        @if(Busy&&Collection is null){<LoadingContent Kind="products" Count="8" Label="Loading collection…"/>}
         @if(Collection is {} c)
         {
             @if(!string.IsNullOrWhiteSpace(c.ImageUrl))
@@ -86,6 +84,11 @@
     private int Page = 1, Version;
     private bool HasParameters;
     private string? LastSlug;
+    private PersistingComponentStateSubscription? PersistSubscription;
+    private sealed record CollectionSnapshot(string? Slug,PageResult<CmsOption> Data,CmsPublicCollection? Collection);
+    protected override void OnInitialized()=>PersistSubscription=ComponentState.RegisterOnPersisting(Persist);
+    private Task Persist(){if(!Busy&&Error=="")ComponentState.PersistAsJson("elvorysa.collections.v1",new CollectionSnapshot(Slug,Data,Collection));return Task.CompletedTask;}
+    public void Dispose(){Version++;PersistSubscription?.Dispose();}
     protected override async Task OnParametersSetAsync()
     {
         if(HasParameters&&string.Equals(LastSlug,Slug,StringComparison.Ordinal))return;
@@ -96,6 +99,10 @@
         Data = new([], 0, 1, 24);
         Error = "";
         Busy = true;
+        if(ComponentState.TryTakeFromJson<CollectionSnapshot>("elvorysa.collections.v1",out var saved)&&saved is not null&&saved.Slug==Slug)
+        {
+            Data=saved.Data;Collection=saved.Collection;Busy=false;return;
+        }
         await Load();
     }
 

@@ -18,7 +18,7 @@
     }
     @if(!Loaded)
     {
-        <p role="status">Loading addresses…</p>
+        @if(Error==""){<LoadingContent Kind="rows" Count="3" Label="Loading addresses…"/>}
         @if(Error!="")
         {
             <button class="outline-btn" disabled="@Busy" @onclick="Load">Retry</button>

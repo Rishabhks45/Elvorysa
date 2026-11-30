@@ -1,0 +1,15 @@
+<div class="elv-brand-grid" role="status" aria-live="polite">
+    <span class="elv-loading-sr">@Label</span>
+    @for(var i=0;i<Count;i++)
+    {
+        <article class="elv-brand-card" aria-hidden="true">
+            <span class="elv-skeleton elv-home-brand-logo-placeholder"></span>
+            <span class="elv-skeleton elv-home-brand-name-placeholder"></span>
+            <span class="elv-skeleton elv-home-brand-link-placeholder"></span>
+        </article>
+    }
+</div>
+@code{
+    [Parameter] public int Count{get;set;}=6;
+    [Parameter] public string Label{get;set;}="Loading brands";
+}

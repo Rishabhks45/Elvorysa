@@ -1,5 +1,6 @@
 @page "/brands"
 @layout StorefrontLayout
+@attribute [StreamRendering]
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
 <PublicPageSeo Title="Brands" Description="Discover beauty brands available at ELVORYSA." NoIndex="@(Error!=string.Empty)"/>
@@ -9,6 +10,7 @@
     {
         <p class="catalog-error">@Error</p>
     }
+    @if(!Loaded&&Error==""){<BrandGridSkeleton/>}
     <div class="elv-brand-grid">
         @foreach(var b in BrandItems)
         {

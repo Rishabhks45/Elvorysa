@@ -10,7 +10,7 @@
     }
     @if(!Ready)
     {
-        <p>Loading account…</p>
+        <LoadingContent Kind="rows" Count="4" Label="Loading account…"/>
     }
     else if(Session.User is null||Session.Staff)
     {
@@ -37,7 +37,7 @@
         {
             try
             {
-                await Session.LoadAsync();
+                await Session.EnsureAsync();
             }
             catch
             {

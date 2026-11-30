@@ -1,5 +1,8 @@
 @page "/offers"
 @layout StorefrontLayout
+@attribute [StreamRendering]
+@inject PersistentComponentState ComponentState
+@implements IDisposable
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
 <PublicPageSeo Title="Offers" Description="Explore current beauty offers and product bundles at ELVORYSA." NoIndex="@(Error!=string.Empty)"/>
@@ -10,10 +13,11 @@
         <p class="catalog-error" role="alert">@Error</p>
         <button class="outline-btn" @onclick="Load" disabled="@Busy">Retry</button>
     }
-    @if(Busy)
+    @if(Busy&&Data is null)
     {
-        <p role="status">Loading offers…</p>
+        <div class="promo-grid">@for(var i=0;i<3;i++){<article class="panel-box form-grid"><LoadingContent Kind="rows" Count="3" Label="Loading offers…"/></article>}</div>
     }
+    else if(Busy){<LoadingIndicator Label="Refreshing offers…"/>}
     @if(Data is {} data)
     {
         @if(data.Offers.Length>0)
@@ -101,13 +105,20 @@
     private PublicOffersDto? Data;
     private bool Busy = true;
     private string Error = "";
-    protected override Task OnInitializedAsync() => Load();
+    private PersistingComponentStateSubscription? PersistSubscription;
+    protected override async Task OnInitializedAsync()
+    {
+        if(ComponentState.TryTakeFromJson<PublicOffersDto>("elvorysa.offers.v1",out var saved)&&saved is not null){Data=saved;Busy=false;}
+        else await Load();
+        PersistSubscription=ComponentState.RegisterOnPersisting(Persist);
+    }
+    private Task Persist(){if(!Busy&&Error==""&&Data is not null)ComponentState.PersistAsJson("elvorysa.offers.v1",Data);return Task.CompletedTask;}
+    public void Dispose()=>PersistSubscription?.Dispose();
 
     private async Task Load()
     {
         Busy = true;
         Error = "";
-        Data = null;
         try
         {
             Data = await Api.Get<PublicOffersDto>("offers");

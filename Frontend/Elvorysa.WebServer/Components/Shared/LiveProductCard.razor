@@ -1,5 +1,6 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject UiSession Session
 @inject Elvorysa.WebServer.Services.Shopping.IShoppingService ShoppingService
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -110,6 +111,8 @@
         Message = "";
         try
         {
+            await Session.EnsureAsync();
+            if(Session.User is null){Nav.NavigateTo(LoginUrl());return;}
             await ShoppingService.SetWishlistAsync(Item.Id,true);
             Saved = true;
             Message = "Saved to wishlist.";
@@ -141,13 +144,17 @@
         try
         {
             var v = Item.Variants[0];
-            await ShoppingService.AddCartItemAsync(v.Id);
+            await Session.EnsureAsync();
+            if(Session.User is null){await GuestBag.Set(JS,v.Id,Item.Slug,1,v.AvailableQuantity,true);Api.NotifyShoppingChanged();}
+            else await ShoppingService.AddCartItemAsync(v.Id);
             Message = "Added to bag.";
         }
         catch (UiApiException e)when (e.Status == 401)
         {
             try
             {
+                await Session.LoadAsync();
+                if(Session.User is not null){Message="Session changed. Please try again.";return;}
                 var v = Item.Variants[0];
                 await GuestBag.Set(JS, v.Id, Item.Slug, 1, v.AvailableQuantity, true);
                 Api.NotifyShoppingChanged();
