@@ -7,6 +7,8 @@ namespace Elvorysa.Application.Finance;
 public sealed class GstInvoiceOptions
 {
     public bool Enabled {get;set;}
+    public bool AutomaticIssuanceEnabled {get;set;}
+    public DateTimeOffset? AutomaticIssuanceAfterUtc {get;set;}
     public bool MixedTenderEnabled {get;set;}
     public bool CreditNotesEnabled {get;set;}
     public string? CreditNotePrefix {get;set;}

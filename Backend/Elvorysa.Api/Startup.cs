@@ -120,7 +120,9 @@ public sealed class Startup(IConfiguration configuration)
         services.AddHostedService<UnpaidOrderExpiryWorker>();
 
         services.AddSingleton<IGstInvoicePdfRenderer, GstInvoicePdfRenderer>();
-        services.AddScoped<IGstInvoices, GstInvoiceService>();
+        services.AddScoped<GstInvoiceService>();
+        services.AddScoped<IGstInvoices>(sp=>sp.GetRequiredService<GstInvoiceService>());
+        services.AddHostedService<AutomaticGstInvoiceWorker>();
         services.AddScoped<IRewardsService, RewardsService>();
         services.AddScoped<IStoreSettingsService, StoreSettingsService>();
         services.AddScoped<IFinanceReader, FinanceReader>();
