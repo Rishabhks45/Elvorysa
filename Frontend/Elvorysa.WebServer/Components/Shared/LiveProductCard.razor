@@ -7,7 +7,7 @@
         <a class="image-button" aria-label="@("View "+Item.Name)" href="@Link">
             @if(!string.IsNullOrWhiteSpace(Item.ImageUrl))
             {
-                <img src="@Item.ImageUrl" alt="@Item.Name" loading="lazy" decoding="async"/>
+                <img @key="Item.ImageUrl" class="elv-progressive-img" data-elv-progressive="true" src="@Item.ImageUrl" alt="@Item.Name" loading="lazy" decoding="async"/>
             }
             else
             {
@@ -44,7 +44,7 @@
         @(Item.Variants.Any(x=>x.AvailableQuantity>0)?"In stock":"Out of stock")</p>
         @if(Item.Variants.Count==1&&Item.Variants[0].AvailableQuantity>0)
         {
-            <button class="outline-btn elv-card-action" disabled="@Busy" @onclick="Add"><Icon Name="bag" Size="17"/> @(Busy?"Please wait…":"Add to Bag")</button>
+            <button class="outline-btn elv-card-action" disabled="@Busy" @onclick="Add">@if(Busy){<LoadingIndicator/>}else{<Icon Name="bag" Size="17"/> <span>Add to Bag</span>}</button>
         }
         else
         {

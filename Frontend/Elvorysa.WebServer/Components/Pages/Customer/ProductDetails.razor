@@ -41,7 +41,7 @@
                 <div class="detail-gallery">
                     @if(SelectedImage is not null)
                     {
-                        <img src="@SelectedImage" alt="@p.Name"/>
+                        <img @key="SelectedImage" class="elv-progressive-img" data-elv-progressive="true" src="@SelectedImage" alt="@p.Name" decoding="async"/>
                     }
                     else
                     {
@@ -137,7 +137,7 @@
     }
     else
     {
-        <p>Loading product…</p>
+        <LoadingContent Kind="detail" Label="Loading product…"/>
     }
 </main>
 <StoreFooter/>

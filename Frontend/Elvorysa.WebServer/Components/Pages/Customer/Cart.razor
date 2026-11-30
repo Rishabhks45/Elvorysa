@@ -17,7 +17,7 @@
     }
     @if(Busy&& !AuthChecked)
     {
-        <p role="status">Loading…</p>
+        <LoadingContent Kind="cart" Count="3" Label="Loading shopping bag…"/>
     }
     else if(Session.Staff)
     {

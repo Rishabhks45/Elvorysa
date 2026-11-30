@@ -22,7 +22,7 @@
     {
         <article class="panel-box metric">
             <p>@m.Item1</p>
-            <strong>@m.Item2</strong>
+            @if(m.Item2=="—"&&Error==""){<span class="elv-skeleton elv-loading-metric" role="status" aria-label="Loading metric"></span>}else{<strong>@m.Item2</strong>}
             <small>Current catalog and inventory</small>
         </article>
     }
@@ -77,7 +77,7 @@
     </div>
     @if(!OrdersLoaded)
     {
-        <p class="muted">Loading orders…</p>
+        <LoadingContent Count="4" Label="Loading orders…"/>
     }
     else if(Orders.Count==0&&Error=="")
     {

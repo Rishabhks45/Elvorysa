@@ -38,7 +38,7 @@
     </div>
     @if(Busy)
     {
-        <p>Loading…</p>
+        <LoadingIndicator Label="Loading products or processing changes…"/>
     }
     <div class="table-wrap">
         <table>
@@ -57,6 +57,13 @@
                 </tr>
             </thead>
             <tbody>
+                @if(Busy&&Data.Items.Count==0)
+                {
+                    @for(var i=0;i<5;i++)
+                    {
+                        <tr aria-hidden="true">@for(var j=0;j<8;j++){<td><span class="elv-skeleton elv-loading-cell"></span></td>}</tr>
+                    }
+                }
                 @foreach(var r in Data.Items)
                 {
                     <tr @key="r.Id">
@@ -194,7 +201,7 @@
     private Guid? Category, Brand;
     private string Query = "", Status = "", Error = "", Message = "";
     private int Page = 1;
-    private bool Busy;
+    private bool Busy = true;
     private Guid? ArchiveId;
     private HashSet<Guid> Selected = [];
     private List<VariantAdminDto> TargetVariants = [];
@@ -216,6 +223,10 @@
             catch
             {
                 Error = "Could not load brands.";
+            }
+            finally
+            {
+                Busy = false;
             }
             StateHasChanged();
         }

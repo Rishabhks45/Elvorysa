@@ -12,7 +12,7 @@
     }
     @if(Busy&& !Session.Ready)
     {
-        <p>Loading orders…</p>
+        <LoadingContent Kind="rows" Count="3" Label="Loading orders…"/>
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
@@ -26,7 +26,7 @@
                 <h2>My orders</h2>
                 @if(Busy)
                 {
-                    <p>Loading orders…</p>
+                    @if(Data.Items.Count==0){<LoadingContent Kind="rows" Count="3" Label="Loading orders…"/>}else{<LoadingIndicator Label="Refreshing orders…"/>}
                 }
                 else if(Data.Items.Count==0&&Error=="")
                 {

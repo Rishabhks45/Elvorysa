@@ -35,7 +35,7 @@
             </div>
             @if(Busy)
             {
-                <p role="status">Loading products…</p>
+                <LoadingContent Kind="products" Count="8" Label="Loading products…"/>
             }
             else if(Data.Items.Count==0&&Error=="")
             {
@@ -45,12 +45,15 @@
                     <button class="black-btn" @onclick="Reset">Clear filters</button>
                 </div>
             }
-            <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-                @foreach(var p in Data.Items)
-                {
-                    <LiveProductCard @key="p.Id" Item="@p"/>
-                }
-            </div>
+            @if(!Busy)
+            {
+                <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+                    @foreach(var p in Data.Items)
+                    {
+                        <LiveProductCard @key="p.Id" Item="@p"/>
+                    }
+                </div>
+            }
             <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" />
         </div>
     </div>

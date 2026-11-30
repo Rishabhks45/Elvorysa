@@ -19,7 +19,7 @@
     }
     @if(Busy&& !AuthChecked)
     {
-        <p role="status">Loading wishlist…</p>
+        <LoadingContent Kind="products" Label="Loading wishlist…"/>
     }
     else if(AuthRequired||Session.Staff)
     {
@@ -44,7 +44,7 @@
                 </div>
                 @if(Busy&&Items.Length==0)
                 {
-                    <p>Loading wishlist…</p>
+                    <LoadingContent Kind="products" Label="Loading wishlist…"/>
                 }
                 else if(!Visible.Any()&&Error=="")
                 {

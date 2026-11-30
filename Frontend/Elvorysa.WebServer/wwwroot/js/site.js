@@ -202,3 +202,17 @@ window.elvorysaDownloadInvoice = function (name, base64) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
 };
+
+// Preserve native lazy loading and provide a same-origin fallback for failed catalog images.
+(() => {
+  const selector = 'img[data-elv-progressive]';
+  const fallback = '/images/brand/elvorysa-icon.svg';
+  const settle = image => {
+    if (!image.matches?.(selector) || !image.complete) return;
+    if (image.naturalWidth > 0) { image.dataset.elvImageState = image.getAttribute('src') === fallback ? 'error' : 'ready'; return; }
+    if (image.getAttribute('src') !== fallback) { image.dataset.elvImageState = 'error'; image.setAttribute('src', fallback); }
+  };
+  document.addEventListener('load', e => { if(e.target instanceof HTMLImageElement) settle(e.target); }, true);
+  document.addEventListener('error', e => { if(e.target instanceof HTMLImageElement) settle(e.target); }, true);
+  document.querySelectorAll(selector).forEach(settle);
+})();

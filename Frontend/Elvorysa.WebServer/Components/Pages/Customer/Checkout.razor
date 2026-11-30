@@ -16,11 +16,13 @@
     {
         <p class="notice" role="status">@Message</p>
     }
+    @if(Ready && Busy)
+    {
+        <p class="notice"><LoadingIndicator Label="@(VerifyingPayment ? "Verifying your payment…" : "Processing your request…")"/></p>
+    }
     @if(!Ready)
     {
-        <div class="panel-box">
-            <p>Loading checkout…</p>
-        </div>
+        <LoadingContent Kind="checkout" Label="Loading checkout…"/>
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
@@ -389,7 +391,7 @@
     private Guid? ShippingId;
     private Guid RequestId = Guid.NewGuid();
     private int Quantity = 1;
-    private bool Ready, Busy, NeedsLoad = true, AuthRequired;
+    private bool Ready, Busy, NeedsLoad = true, AuthRequired, VerifyingPayment;
     private string CouponCode = "", GiftCode = "";
     private decimal WalletAmount, GiftAmount;
     private long LoyaltyPoints;
@@ -642,6 +644,8 @@
             var callback = await JS.InvokeAsync<CheckoutCallback>("elvorysaOpenRazorpay", CancellationToken.None, session);
             if (callback.Completed && callback.RazorpayOrderId is not null && callback.RazorpayPaymentId is not null && callback.RazorpaySignature is not null)
             {
+                VerifyingPayment = true;
+                await InvokeAsync(StateHasChanged);
                 var result = await Api.Save<RazorpayPaymentStatus>("POST", path + "/verify", new VerifyRazorpayPaymentRequest(callback.RazorpayOrderId, callback.RazorpayPaymentId, callback.RazorpaySignature));
                 Message = result.Status == "Paid" ? "Payment verified successfully." : "Payment received for verification. Current status: " + result.Status;
             }
@@ -659,6 +663,7 @@
         }
         finally
         {
+            VerifyingPayment = false;
             Busy = false;
         }
     }
