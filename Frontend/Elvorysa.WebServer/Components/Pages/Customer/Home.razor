@@ -2,7 +2,9 @@
 @attribute [StreamRendering]
 @using Elvorysa.Contracts
 @implements IDisposable
-@inject IPublicStoreReader PublicStore
+@using Elvorysa.WebServer.Services.Catalog
+@inject IPublicCatalogService PublicStore
+@inject PersistentComponentState ComponentState
 <PageTitle>@(Seo?.HomeTitle??"ELVORYSA | Discover your beauty")</PageTitle>
 <HeadContent>
 @if(!string.IsNullOrWhiteSpace(Seo?.Description))
@@ -490,7 +492,7 @@
     {
         try
         {
-            Seo = (await PublicStore.Get<PublicStoreSettings>("store-settings")).Seo;
+            Seo = await PublicStore.GetSeoAsync();
         }
         catch
         { /* Keep existing homepage title on settings failure. */
@@ -594,6 +596,7 @@
 
     public void Dispose()
     {
+        PersistSubscription?.Dispose();
         var cts = AutoSlideCts;
         AutoSlideCts = null;
         if (cts is null)
@@ -613,7 +616,29 @@
     private IReadOnlyList<ProductDto> Products = [];
     private bool CmsLoaded, CategoriesLoaded, BrandsLoaded, ProductsLoaded, Loading;
     private string Error = "";
-    protected override Task OnInitializedAsync() => Load();
+    private PersistingComponentStateSubscription? PersistSubscription;
+    private const string SnapshotKey = "elvorysa.home.v1";
+    protected override async Task OnInitializedAsync()
+    {
+        if (ComponentState.TryTakeFromJson<HomepageSnapshot>(SnapshotKey, out var snapshot) && snapshot is not null)
+        {
+            Cms = snapshot.Cms;
+            Categories = snapshot.Categories;
+            Brands = snapshot.Brands;
+            Products = snapshot.Products;
+            Seo = snapshot.Seo;
+            CmsLoaded = CategoriesLoaded = BrandsLoaded = ProductsLoaded = true;
+        }
+        else
+            await Load();
+        PersistSubscription = ComponentState.RegisterOnPersisting(Persist);
+    }
+    private Task Persist()
+    {
+        if (!Loading && Error == "" && CmsLoaded && CategoriesLoaded && BrandsLoaded && ProductsLoaded && Cms is not null && Seo is not null)
+            ComponentState.PersistAsJson(SnapshotKey, new HomepageSnapshot(Cms, Categories, Brands, Products.ToArray(), Seo));
+        return Task.CompletedTask;
+    }
 
     private async Task Read(Func<Task> work)
     {
@@ -645,22 +670,22 @@
             {
                 try
                 {
-                    Cms = await PublicStore.Get<CmsHomepage>("cms/homepage");
+                    Cms = await PublicStore.GetHomepageAsync();
                     Slide = 0;
                     LastSlideChangeUtc = DateTime.UtcNow;
                 }
                 finally { CmsLoaded = true; }
             }), Read(async () =>
             {
-                try { Categories = await PublicStore.Get<CategoryDto[]>("categories"); }
+                try { Categories = await PublicStore.GetCategoriesAsync(); }
                 finally { CategoriesLoaded = true; }
             }), Read(async () =>
             {
-                try { Products = (await PublicStore.Get<PageResult<ProductDto>>("products?pageSize=12")).Items; }
+                try { Products = (await PublicStore.GetProductsAsync("?pageSize=12")).Items; }
                 finally { ProductsLoaded = true; }
             }), Read(async () =>
             {
-                try { Brands = await PublicStore.Get<BrandDto[]>("brands"); }
+                try { Brands = await PublicStore.GetBrandsAsync(); }
                 finally { BrandsLoaded = true; }
             }));
         }

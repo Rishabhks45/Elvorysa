@@ -1,6 +1,9 @@
 @attribute [StreamRendering]
 @using Elvorysa.Contracts
-@inject IPublicStoreReader Api
+@using Elvorysa.WebServer.Services.Catalog
+@inject IPublicCatalogService Api
+@inject PersistentComponentState ComponentState
+@implements IDisposable
 @inject NavigationManager Nav
 <PublicPageSeo Title="@Heading" Description="@($"Explore {Heading.ToLowerInvariant()} at ELVORYSA. Discover beauty and cosmetics.")" NoIndex="@(Error!=""||new Uri(Nav.Uri).AbsolutePath=="/search"||(!string.IsNullOrWhiteSpace(CategoryName)&&SelectedCategory is null))"/>
 <StoreHeader/>
@@ -34,11 +37,11 @@
                 <span>@Data.TotalCount results</span>
                 <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/>
             </div>
-            @if(Busy)
+            @if(Busy && Data.Items.Count==0)
             {
                 <LoadingContent Kind="products" Count="8" Label="Loading products…"/>
             }
-            else if(Data.Items.Count==0&&Error=="")
+            else if(!Busy&&Data.Items.Count==0&&Error=="")
             {
                 <div class="empty-state">
                     <Icon Name="search" Size="48"/>
@@ -46,9 +49,10 @@
                     <button class="black-btn" @onclick="Reset">Clear filters</button>
                 </div>
             }
-            @if(!Busy)
+            @if(Data.Items.Count>0)
             {
-                <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+                @if(Busy){<LoadingIndicator Label="Refreshing products…"/>}
+                <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6" aria-busy="@Busy">
                     @foreach(var p in Data.Items)
                     {
                         <LiveProductCard @key="p.Id" Item="@p"/>
@@ -83,6 +87,17 @@
     private decimal? MinPrice, MaxPrice;
     private int Page = 1;
     private bool Busy = true, MasterLoaded;
+    private (string? Query, Guid? Category, Guid? Brand, string? CategoryName, decimal? MaxPrice)? LastParameters;
+    private PersistingComponentStateSubscription? PersistSubscription;
+    private const string SnapshotKey = "elvorysa.catalog.v1";
+    protected override void OnInitialized() => PersistSubscription = ComponentState.RegisterOnPersisting(Persist);
+    private Task Persist()
+    {
+        if (!Busy && MasterLoaded && Error == "")
+            ComponentState.PersistAsJson(SnapshotKey, new CatalogPageSnapshot(Nav.Uri, Categories, Brands, Metadata, Data, SelectedCategory, SelectedBrand));
+        return Task.CompletedTask;
+    }
+    public void Dispose() => PersistSubscription?.Dispose();
     private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Math.Max(Metadata.MaxPrice, MaxPrice ?? 0)));
     private string Heading => !string.IsNullOrWhiteSpace(InitialQuery) ? "Search results" : Categories.FirstOrDefault(x => x.Id == SelectedCategory)?.Name ?? "Products";
     private static string SortLabel(string s) => s switch
@@ -132,6 +147,9 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        var parameters = (InitialQuery, CategoryId, BrandId, CategoryName, InitialMaxPrice);
+        if (LastParameters == parameters) return;
+        LastParameters = parameters;
         Query = InitialQuery ?? "";
         SelectedCategory = CategoryId;
         SelectedBrand = BrandId;
@@ -140,6 +158,19 @@
         Sort = "name";
         Filters.Clear();
         Page = 1;
+        if (ComponentState.TryTakeFromJson<CatalogPageSnapshot>(SnapshotKey, out var snapshot) &&
+            snapshot is not null && snapshot.Uri == Nav.Uri)
+        {
+            Categories = snapshot.Categories;
+            Brands = snapshot.Brands;
+            Metadata = snapshot.Metadata;
+            Data = snapshot.Products;
+            SelectedCategory = snapshot.CategoryId;
+            SelectedBrand = snapshot.BrandId;
+            MasterLoaded = true;
+            Busy = false;
+            return;
+        }
         await LoadInitial();
     }
 
@@ -158,8 +189,8 @@
             NormalizeSelection();
             return;
         }
-        var c = Api.Get<CategoryDto[]>("categories");
-        var b = Api.Get<BrandDto[]>("brands");
+        var c = Api.GetCategoriesAsync();
+        var b = Api.GetBrandsAsync();
         await Task.WhenAll(c, b);
         Categories = await c;
         Brands = await b;
@@ -169,7 +200,7 @@
 
     private async Task LoadMetadata()
     {
-        Metadata = await Api.Get<CatalogFilterMetadata>("catalog-filters" + UiApi.Query(("categoryId", SelectedCategory?.ToString())));
+        Metadata = await Api.GetFiltersAsync(SelectedCategory);
     }
 
     private async Task LoadInitial()
@@ -266,10 +297,10 @@
         Error = "";
         try
         {
-            var path = "products" + UiApi.Query(("q", Query), ("categoryId", SelectedCategory?.ToString()), ("brandId", SelectedBrand?.ToString()), ("minPrice", MinPrice?.ToString(CultureInfo.InvariantCulture)), ("maxPrice", MaxPrice?.ToString(CultureInfo.InvariantCulture)), ("sort", Sort), ("page", Page.ToString()));
+            var path = UiApi.Query(("q", Query), ("categoryId", SelectedCategory?.ToString()), ("brandId", SelectedBrand?.ToString()), ("minPrice", MinPrice?.ToString(CultureInfo.InvariantCulture)), ("maxPrice", MaxPrice?.ToString(CultureInfo.InvariantCulture)), ("sort", Sort), ("page", Page.ToString()));
             foreach (var filter in Filters.Values)
                 path += "&filters=" + Uri.EscapeDataString(filter);
-            Data = await Api.Get<PageResult<ProductDto>>(path);
+            Data = await Api.GetProductsAsync(path);
         }
         catch (UiApiException e)
         {

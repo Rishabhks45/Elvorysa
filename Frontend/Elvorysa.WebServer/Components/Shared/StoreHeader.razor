@@ -1,5 +1,6 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Elvorysa.WebServer.Services.Catalog.IPublicCatalogService Catalog
 @inject UiSession Session
 @inject NavigationManager Nav
 @implements IDisposable
@@ -181,7 +182,7 @@
     {
         try
         {
-            Categories = await Api.Get<CategoryDto[]>("categories");
+            Categories = await Catalog.GetCategoriesAsync();
         }
         catch
         {

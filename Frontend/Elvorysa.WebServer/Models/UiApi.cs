@@ -45,28 +45,3 @@ public sealed class UiApi(IJSRuntime js)
     public Task<bool> Delete(string path) => Send<bool>("DELETE", "backend/" + path);
     public static string Query(params (string Key, string? Value)[] pairs) => "?" + string.Join("&", pairs.Where(x => !string.IsNullOrWhiteSpace(x.Value)).Select(x => Uri.EscapeDataString(x.Key) + "=" + Uri.EscapeDataString(x.Value!)));
 }
-public sealed class UiSession(UiApi api)
-{
-    public UserProfileDto? User { get; private set; }
-    public bool Ready { get; private set; }
-    public bool Staff => User?.Role is Elvorysa.Contracts.UserRole.Admin or Elvorysa.Contracts.UserRole.BackofficeUser;
-    public bool Admin => User?.Role == Elvorysa.Contracts.UserRole.Admin;
-    public event Action? Changed;
-    public async Task LoadAsync()
-    {
-        try { User = await api.Get<UserProfileDto>("auth/me"); }
-        catch (UiApiException e) when (e.Status == 401) { User = null; }
-        finally { Ready = true; Changed?.Invoke(); }
-    }
-    public async Task SignInAsync(string action, object input)
-    {
-        User = await api.Send<UserProfileDto>("POST", action, input);
-        Ready = true; Changed?.Invoke();
-    }
-    public async Task SignOutAsync()
-    {
-        try { await api.Send<bool>("POST", "backend/auth/logout"); }
-        catch (UiApiException e) when (e.Status == 401) { }
-        User = null; Ready = true; Changed?.Invoke();
-    }
-}

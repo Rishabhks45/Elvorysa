@@ -2,6 +2,7 @@ using Elvorysa.ApiClient;
 using Elvorysa.WebServer.Components;
 using Elvorysa.WebServer.Models;
 using Elvorysa.WebServer.Security;
+using Elvorysa.WebServer.Services.Catalog;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
@@ -29,6 +30,7 @@ builder.Services.AddHttpClient("BackendBff", client =>
 
 builder.Services.AddScoped<UiApi>();
 builder.Services.AddScoped<IPublicStoreReader, ServerPublicStoreReader>();
+builder.Services.AddScoped<IPublicCatalogService, PublicCatalogService>();
 builder.Services.AddScoped<UiSession>();
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5081/") });
 builder.Services.AddScoped<ElvorysaClient>();

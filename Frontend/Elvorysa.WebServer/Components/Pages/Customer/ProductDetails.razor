@@ -3,7 +3,10 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject Microsoft.JSInterop.IJSRuntime GuestJs
-@inject IPublicStoreReader PublicStore
+@using Elvorysa.WebServer.Services.Catalog
+@inject IPublicCatalogService PublicStore
+@inject PersistentComponentState ComponentState
+@implements IDisposable
 @inject UiSession Session
 @inject NavigationManager Nav
 <PageTitle>@(string.IsNullOrWhiteSpace(Product?.MetaTitle)?(Product?.Name??"Product")+" | ELVORYSA":Product.MetaTitle)</PageTitle>
@@ -154,18 +157,51 @@
     private string Error = "";
     private SeoSettingsInput? Seo;
     private long LoadVersion;
+    private string? LoadedSlug;
+    private CancellationTokenSource? LoadCancellation;
+    private PersistingComponentStateSubscription? PersistSubscription;
+    private string SnapshotKey => "elvorysa.product.v1:" + Slug;
+    protected override void OnInitialized() => PersistSubscription = ComponentState.RegisterOnPersisting(Persist);
+    private Task Persist()
+    {
+        if (Product is not null && Error == "" && LoadedSlug == Slug)
+            ComponentState.PersistAsJson(SnapshotKey, new ProductPageSnapshot(Slug, Product, Seo));
+        return Task.CompletedTask;
+    }
+    public void Dispose()
+    {
+        ++LoadVersion;
+        LoadCancellation?.Cancel();
+        LoadCancellation?.Dispose();
+        PersistSubscription?.Dispose();
+    }
     protected override async Task OnParametersSetAsync()
     {
+        if (string.Equals(LoadedSlug, Slug, StringComparison.Ordinal)) return;
         var version = ++LoadVersion;
         var slug = Slug;
+        LoadedSlug = slug;
+        LoadCancellation?.Cancel();
+        LoadCancellation?.Dispose();
+        LoadCancellation = new CancellationTokenSource();
+        var ct = LoadCancellation.Token;
         Product = null;
         VariantId = null;
         SelectedImage = null;
         Error = "";
         Seo = null;
+        if (ComponentState.TryTakeFromJson<ProductPageSnapshot>(SnapshotKey, out var snapshot) &&
+            snapshot is not null && snapshot.Slug == slug)
+        {
+            Product = snapshot.Product;
+            Seo = snapshot.Seo;
+            VariantId = Product.Variants.FirstOrDefault(x => x.AvailableQuantity > 0)?.Id ?? Product.Variants.FirstOrDefault()?.Id;
+            UpdateImage();
+            return;
+        }
         try
         {
-            var product = await PublicStore.Get<PublicProductDetail>("products/" + Uri.EscapeDataString(slug));
+            var product = await PublicStore.GetProductAsync(slug, ct);
             if (version != LoadVersion)
                 return;
             Product = product;
@@ -173,7 +209,7 @@
             UpdateImage();
             try
             {
-                var seo = (await PublicStore.Get<PublicStoreSettings>("store-settings")).Seo;
+                var seo = await PublicStore.GetSeoAsync(ct);
                 if (version == LoadVersion)
                     Seo = seo;
             }
@@ -181,6 +217,7 @@
             {
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (UiApiException e)
         {
             if (version == LoadVersion)
