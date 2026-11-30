@@ -76,6 +76,22 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         Page(page);var q=db.Orders.AsNoTracking();if(orderId.HasValue)q=q.Where(x=>x.Id==orderId.Value);var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
         var items=new List<FulfillmentOrderDto>();foreach(var o in rows)items.Add(await Summary(o,ct));return new(items,await q.CountAsync(ct),page,24);
     }
+    public async Task<StaffOrderDetailDto> OrderDetails(Guid id,CancellationToken ct)
+    {
+        var order=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Error("Order not found.",404);
+        var model=await OrderReadModel.Read(db,order,ct);
+        var history=await db.OrderStatusHistory.AsNoTracking().Where(x=>x.OrderId==id).OrderByDescending(x=>x.CreatedAt).ThenBy(x=>x.Id)
+            .Select(x=>new StaffOrderHistoryDto(x.PreviousStatus,x.NewStatus,x.Remarks,x.CreatedAt)).Take(100).ToArrayAsync(ct);
+        var requests=await db.ReturnRequests.AsNoTracking().Where(x=>x.OrderId==id).OrderByDescending(x=>x.RequestedAt).ToListAsync(ct);
+        var returns=new List<ReturnRecordDto>();
+        foreach(var request in requests)returns.Add(await ReturnDto(request,ct));
+        return new(model,returns.ToArray(),history);
+    }
+    public async Task<ReturnRecordDto> ReturnDetails(Guid id,CancellationToken ct)
+    {
+        var request=await db.ReturnRequests.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Error("Return not found.",404);
+        return await ReturnDto(request,ct);
+    }
     public async Task<FulfillmentOrderDto> Transition(Guid orderId,Guid actor,FulfillmentTransitionRequest request,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(ct);await StockWriteLock.AcquireAsync(db,ct);
@@ -135,7 +151,11 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         var o=await db.Orders.AsNoTracking().SingleAsync(x=>x.Id==r.OrderId,ct);
         var line=await db.ReturnItems.AsNoTracking().SingleAsync(x=>x.ReturnRequestId==r.Id,ct);
         var item=await db.OrderItems.AsNoTracking().SingleAsync(x=>x.Id==line.OrderItemId,ct);
-        return new(r.Id,r.ReturnNumber,o.OrderNumber,item.ProductName,item.Sku,line.Quantity,r.Reason,r.Status,line.RefundAmount,line.Restock,line.Condition);
+        var product=await db.ProductVariants.AsNoTracking().Where(v=>v.Id==item.ProductVariantId&&v.Product.Status==Elvorysa.Domain.Catalog.ProductStatus.Active&&v.Product.Brand.IsActive).Select(v=>v.Product.Slug).FirstOrDefaultAsync(ct);
+        var image=await db.ProductImages.AsNoTracking().Where(i=>i.ProductVariantId==item.ProductVariantId||
+            (i.ProductVariantId==null&&db.ProductVariants.Any(v=>v.Id==item.ProductVariantId&&v.ProductId==i.ProductId)))
+            .OrderByDescending(i=>i.ProductVariantId==item.ProductVariantId).ThenByDescending(i=>i.IsPrimary).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Select(i=>i.ImageUrl).FirstOrDefaultAsync(ct);
+        return new(r.Id,r.ReturnNumber,o.OrderNumber,item.ProductName,item.Sku,line.Quantity,r.Reason,r.Status,line.RefundAmount,line.Restock,line.Condition,o.Id,product,image,r.RequestedAt);
     }
     public async Task<ReturnRecordDto> RequestReturn(Guid actor,RequestReturnInput request,CancellationToken ct)
     {

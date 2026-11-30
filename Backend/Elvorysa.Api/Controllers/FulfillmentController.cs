@@ -15,6 +15,10 @@ public sealed class FulfillmentController(ISender sender):ApiControllerBase
     [HttpGet("orders")]
     [ProducesResponseType<ApiResponse<PageResult<FulfillmentOrderDto>>>(200)]
     public async Task<ActionResult<ApiResponse<PageResult<FulfillmentOrderDto>>>> Orders([FromQuery]int? page,[FromQuery]Guid? orderId,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentOrdersQuery(page??1,orderId),ct));
+    [HttpGet("orders/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<StaffOrderDetailDto>>> OrderDetails(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new StaffOrderDetailsQuery(id),ct));
+    [HttpGet("returns/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<ReturnRecordDto>>> ReturnDetails(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new StaffReturnDetailsQuery(id),ct));
     [HttpPut("orders/{id:guid}/status")]
     [ProducesResponseType<ApiResponse<FulfillmentOrderDto>>(200)]
     public async Task<ActionResult<ApiResponse<FulfillmentOrderDto>>> Transition(Guid id,[FromBody]FulfillmentTransitionRequest input,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentTransitionCommand(id,Actor,input),ct));

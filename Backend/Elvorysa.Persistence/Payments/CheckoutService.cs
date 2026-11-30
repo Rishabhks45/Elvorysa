@@ -144,11 +144,7 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         return (best,bestAllocation);
     }
     public async Task<CheckoutQuote> Quote(Guid actor,CheckoutQuoteRequest request,CancellationToken ct){await Enabled(ct);return await Calculate(actor,request,ct);}
-    private async Task<CheckoutOrderDto> Dto(Order order,CancellationToken ct)
-    {
-        var lines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.Id).Select(x=>new CheckoutQuoteLine(x.ProductVariantId,x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.TaxRate,x.TaxAmount,x.Total,x.Discount)).ToListAsync(ct);
-        return new(order.Id,order.OrderNumber,order.OrderStatus,order.PaymentStatus,order.GrandTotal,lines,order.Subtotal,order.Tax,order.Shipping,order.CreatedAt,order.Discount,order.CouponCode,order.BundleSnapshot is null?null:System.Text.Json.JsonSerializer.Deserialize<BundleCheckoutSnapshot>(order.BundleSnapshot),order.Wallet,order.GiftCardAmount,order.Loyalty>0?System.Text.Json.JsonSerializer.Deserialize<TenderAllocationSnapshot>(order.TenderAllocationJson!)?.LoyaltyLots?.Sum(x=>x.Points)??0:0,order.Loyalty,order.CancellationRequestedAt);
-    }
+    private Task<CheckoutOrderDto> Dto(Order order,CancellationToken ct,bool details=true)=>OrderReadModel.Read(db,order,ct,details);
     public async Task<CheckoutOrderDto> Place(Guid actor,PlaceCheckoutOrderRequest request,CancellationToken ct)
     {
         if(request.RequestId==Guid.Empty)throw Error("Checkout request ID required.");
@@ -231,6 +227,6 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
     {
         if(page is <1 or >10000)throw Error("Invalid page.");
         var q=db.Orders.AsNoTracking().Where(x=>x.UserId==actor);var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
-        var result=new List<CheckoutOrderDto>();foreach(var order in rows)result.Add(await Dto(order,ct));return new(result,await q.CountAsync(ct),page,24);
+        var result=new List<CheckoutOrderDto>();foreach(var order in rows)result.Add(await Dto(order,ct,details:false));return new(result,await q.CountAsync(ct),page,24);
     }
 }
