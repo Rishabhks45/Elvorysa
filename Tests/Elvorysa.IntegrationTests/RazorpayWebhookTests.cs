@@ -56,6 +56,8 @@ public sealed class RazorpayWebhookTests(AuthTestFactory factory) : IClassFixtur
             return Task.FromResult(new WebhookReceipt(true));
         }
 
+        public Task<bool> RetryAsync(Guid eventId,Guid actor,CancellationToken ct)=>throw new NotSupportedException();
+
         public Task<PageResult<RazorpayWebhookEventDto>> ListAsync(WebhookEventSearch search, CancellationToken ct) =>
             throw new NotSupportedException();
     }
