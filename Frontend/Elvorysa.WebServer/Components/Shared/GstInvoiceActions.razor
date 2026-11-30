@@ -75,7 +75,7 @@
     {
         @if(Error==""){<p class="muted">@(Admin?"No issued invoice available. Test payments are not eligible for statutory GST invoices.":"Your GST invoice has not been issued yet. Contact customer care if you need assistance.")</p>}
         <button type="button" class="outline-btn" disabled="@Busy" @onclick="Load">Refresh invoice</button>
-        @if(Admin&&AllowIssue)
+        @if(Admin&&AllowIssue&&InvoiceMissing)
         {
             @if(!ConfirmIssue)
             {
@@ -104,7 +104,7 @@
     private GstInvoiceDocument? Invoice;
     private GstCreditPreview[]? Credits;
     private GstInvoiceDocument[]? CustomerCredits;
-    private bool Busy, Checked, ConfirmIssue;
+    private bool Busy, Checked, ConfirmIssue, InvoiceMissing;
     private string Error = "", Message = "";
     private string Endpoint => (Admin ? "admin" : "customer") + "/gst-invoices/" + OrderId;
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -121,12 +121,14 @@
         Busy = true;
         Error = "";
         Invoice = null;
+        InvoiceMissing = false;
         try
         {
             Invoice = await Api.Get<GstInvoiceDocument>(Endpoint);
         }
         catch (UiApiException e)when (e.Status == 404)
         {
+            InvoiceMissing = true;
         }
         catch (UiApiException e)
         {
@@ -145,7 +147,7 @@
 
     private async Task Issue()
     {
-        if (Busy || !Admin || !AllowIssue || !ConfirmIssue)
+        if (Busy || !Admin || !AllowIssue || !ConfirmIssue || !InvoiceMissing)
             return;
         Busy = true;
         Error = Message = "";
@@ -153,6 +155,7 @@
         {
             Invoice = await Api.Save<GstInvoiceDocument>("POST", "admin/gst-invoices/issue", new IssueGstInvoiceRequest(OrderId));
             ConfirmIssue = false;
+            InvoiceMissing = false;
             Message = "Invoice issued.";
         }
         catch (UiApiException e)
