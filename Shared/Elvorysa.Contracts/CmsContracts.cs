@@ -2,6 +2,16 @@ namespace Elvorysa.Contracts;
 
 public sealed record CmsSearch(string? Query = null, int Page = 1, int PageSize = 24);
 public sealed record CmsOption(Guid Id, string Name, string? ImageUrl = null, string? Slug = null);
+public sealed record CmsOptionLookup(Guid[] ItemIds);
+public static class CmsSectionTypes
+{
+    public static string Normalize(string? type)=>(type??"").Trim().ToLowerInvariant() switch
+    {
+        "category"=>"categories","product"=>"products","brand"=>"brands","collection"=>"collections",
+        "banner" or "banners"=>"hero",var value=>value
+    };
+    public static bool IsSupported(string type)=>type is "hero" or "products" or "categories" or "brands" or "collections";
+}
 public sealed record CmsMediaDto(Guid Id, string Name, string Url, long SizeBytes, DateTimeOffset CreatedAt);
 public sealed class CmsMediaUpload
 {

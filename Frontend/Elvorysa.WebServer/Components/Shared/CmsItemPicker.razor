@@ -1,12 +1,32 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@implements IDisposable
 <div class="form-grid">
     <label>Selected items (@Value.Length / @Limit)</label>
+    @if(SelectedError!="")
+    {
+        <p class="catalog-error" role="alert">@SelectedError</p>
+        <button type="button" class="outline-btn" disabled="@Resolving" @onclick="ResolveSelected">Retry loading selected items</button>
+    }
     @for(var i=0;i<Value.Length;i++)
     {
         var index=i;var id=Value[i];
         <div class="cms-selected-item" @key="id">
-            <span>@(i+1). @(Names.GetValueOrDefault(id)??id.ToString())</span>
+            <div class="cms-picker-identity">
+                <span>@(i+1).</span>
+                @if(ItemsById.TryGetValue(id,out var selected))
+                {
+                    <CmsPickerItemIdentity Item="@selected"/>
+                }
+                else if(Resolving||NeedsResolve)
+                {
+                    <span class="cms-picker-thumb elv-skeleton"></span><span class="elv-skeleton cms-picker-name-skeleton"></span>
+                }
+                else
+                {
+                    <span class="cms-picker-name muted">@(Missing.Contains(id)?"Item no longer available":"Item details unavailable")</span>
+                }
+            </div>
             <div class="action-row">
                 <button type="button" class="outline-btn" disabled="@(i==0)" aria-label="Move item up" @onclick="()=>Move(index,-1)">↑</button>
                 <button type="button" class="outline-btn" disabled="@(i==Value.Length-1)" aria-label="Move item down" @onclick="()=>Move(index,1)">↓</button>
@@ -29,7 +49,7 @@
             @foreach(var item in Data.Items)
             {
                 <div class="cms-selected-item" @key="item.Id">
-                    <span>@item.Name</span>
+                    <CmsPickerItemIdentity Item="@item"/>
                     <button type="button" class="outline-btn" disabled="@(Value.Length>=Limit||Value.Contains(item.Id))" @onclick="()=>Add(item)">@(Value.Contains(item.Id)?"Selected":"Add")</button>
                 </div>
             }
@@ -53,7 +73,12 @@
     [Parameter]
     public int Limit { get; set; } = 24;
     private PageResult<CmsOption> Data = new([], 0, 1, 12);
-    private readonly Dictionary<Guid, string> Names = new();
+    private readonly Dictionary<Guid,CmsOption> ItemsById=new();
+    private readonly HashSet<Guid> Missing=new();
+    private Guid[] PreviousValue=[];
+    private string SelectedError="";
+    private bool Resolving,NeedsResolve,Disposed;
+    private int Version,ResolveVersion;
     private string Query = "", Error = "", PreviousKind = "";
     private bool Open, Busy;
     protected override void OnParametersSet()
@@ -63,10 +88,44 @@
             PreviousKind = Kind;
             Open = false;
             Data = new([], 0, 1, 12);
-            Names.Clear();
-            Query = Error = "";
+            ++Version;++ResolveVersion;
+            ItemsById.Clear();Missing.Clear();
+            PreviousValue=[];Busy=Resolving=false;
+            Query=Error=SelectedError="";
+            NeedsResolve=true;
+        }
+        if(!PreviousValue.SequenceEqual(Value))
+        {
+            PreviousValue=Value.ToArray();
+            if(Value.Any(id=>!ItemsById.ContainsKey(id)&&!Missing.Contains(id)))NeedsResolve=true;
         }
     }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!NeedsResolve||Disposed)return;
+        NeedsResolve=false;
+        await ResolveSelected();
+        if(!Disposed)await InvokeAsync(StateHasChanged);
+    }
+    private async Task ResolveSelected()
+    {
+        var ids=Value.Where(id=>!ItemsById.ContainsKey(id)&&!Missing.Contains(id)).Distinct().ToArray();
+        if(ids.Length==0)return;
+        var version=Version;var request=++ResolveVersion;
+        Resolving=true;SelectedError="";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var rows=await Api.Save<CmsOption[]>("POST","admin/cms/options/"+Kind,new CmsOptionLookup(ids));
+            if(Disposed||version!=Version||request!=ResolveVersion)return;
+            foreach(var row in rows){ItemsById[row.Id]=row;Missing.Remove(row.Id);}
+            foreach(var id in ids)if(!ItemsById.ContainsKey(id))Missing.Add(id);
+        }
+        catch(UiApiException ex){if(!Disposed&&version==Version&&request==ResolveVersion)SelectedError=ex.Message;}
+        catch{if(!Disposed&&version==Version&&request==ResolveVersion)SelectedError="Unable to load selected items.";}
+        finally{if(!Disposed&&version==Version&&request==ResolveVersion)Resolving=false;}
+    }
+    public void Dispose(){Disposed=true;++Version;++ResolveVersion;}
 
     private async Task Toggle()
     {
@@ -79,31 +138,37 @@
 
     private async Task Load(int page)
     {
-        if (Busy)
-            return;
-        Busy = true;
+        if(Busy||Disposed)return;
+        var version=Version;
+        Busy=true;
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<CmsOption>>("admin/cms/options/" + Kind + UiApi.Query(("q", Query), ("page", page.ToString()), ("pageSize", "12")));
-            foreach (var item in Data.Items)
-                Names[item.Id] = item.Name;
+            var data=await Api.Get<PageResult<CmsOption>>("admin/cms/options/" + Kind + UiApi.Query(("q", Query), ("page", page.ToString()), ("pageSize", "12")));
+            if(Disposed||version!=Version)return;
+            Data=data;
+            foreach(var item in Data.Items){ItemsById[item.Id]=item;Missing.Remove(item.Id);}
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if(!Disposed&&version==Version)Error=e.Message;
         }
         catch
         {
-            Error = "Unable to load items.";
+            if(!Disposed&&version==Version)Error="Unable to load items.";
         }
         finally
         {
-            Busy = false;
+            if(!Disposed&&version==Version)Busy=false;
         }
     }
 
-    private Task Add(CmsOption item) => Value.Length >= Limit || Value.Contains(item.Id) ? Task.CompletedTask : ValueChanged.InvokeAsync(Value.Append(item.Id).ToArray());
+    private Task Add(CmsOption item)
+    {
+        if(Value.Length>=Limit||Value.Contains(item.Id))return Task.CompletedTask;
+        ItemsById[item.Id]=item;Missing.Remove(item.Id);
+        return ValueChanged.InvokeAsync(Value.Append(item.Id).ToArray());
+    }
 
     private Task Remove(Guid id) => ValueChanged.InvokeAsync(Value.Where(x => x != id).ToArray());
 

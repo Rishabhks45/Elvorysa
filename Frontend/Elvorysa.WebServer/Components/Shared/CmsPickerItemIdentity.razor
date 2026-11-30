@@ -1,0 +1,13 @@
+@using Elvorysa.Contracts
+<div class="cms-picker-item-identity">
+    @if(!string.IsNullOrWhiteSpace(Item.ImageUrl))
+    {
+        <img class="cms-picker-item-thumb" src="@Item.ImageUrl" alt="" loading="lazy"/>
+    }
+    else
+    {
+        <span class="cms-picker-item-thumb cms-picker-item-placeholder"><Icon Name="image" Size="20"/></span>
+    }
+    <span class="cms-picker-item-name">@Item.Name</span>
+</div>
+@code{[Parameter,EditorRequired] public CmsOption Item{get;set;}=default!;}

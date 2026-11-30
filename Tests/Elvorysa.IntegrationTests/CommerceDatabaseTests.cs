@@ -85,6 +85,15 @@ public sealed class CommerceDatabaseTests
         db.ChangeTracker.Clear();
         var variant=await db.ProductVariants.AsNoTracking().SingleAsync(x=>x.ProductId==product,ct);
         var reader=new CatalogReader(db);
+        var cms=new Elvorysa.Persistence.Content.CmsService(db,null!,clock,reader);
+        var selectedProduct=Assert.Single(await cms.SelectedOptions("products",[Guid.NewGuid(),product],ct));
+        Assert.Equal(product,selectedProduct.Id);
+        Assert.Equal("CI product "+suffix,selectedProduct.Name);
+        Assert.Equal(product,Assert.Single((await cms.Options("products",new CmsSearch("CI product "+suffix),ct)).Items).Id);
+        Assert.Equal(category,Assert.Single(await cms.SelectedOptions("categories",[category],ct)).Id);
+        Assert.Equal(brand,Assert.Single(await cms.SelectedOptions("brands",[brand],ct)).Id);
+        Assert.Equal("categories",CmsSectionTypes.Normalize(" Categories "));
+        Assert.Equal("collections",CmsSectionTypes.Normalize("Collection"));
         var facets=await reader.FiltersAsync(category,ct);
         Assert.Equal(100m,facets.MaxPrice);
         var facet=Assert.Single(facets.Attributes);

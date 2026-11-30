@@ -138,25 +138,25 @@
                 }
                 else
                 {
-                    <label>
-                        Section type<select value="@Section.Type" @onchange="ChangeType"><option value="hero">Hero banners</option>
-                        <option value="products">Products</option>
-                        <option value="categories">Categories</option>
-                        <option value="brands">Brands</option>
-                        <option value="collections">Collections</option>
-                        </select>
-                    </label>
+                    <GlowSelect TItem="SectionTypeOption" TValue="string" Items="@SectionTypes" TextSelector="@(x=>x.Label)" ValueSelector="@(x=>x.Value)" Value="@Section.Type" ValueChanged="ChangeType" EmptyValue="@string.Empty" Label="Section type" Required="true" ShowValidation="true" Searchable="false" Clearable="false" Disabled="@Busy"/>
+                    @if(!CmsSectionTypes.IsSupported(Section.Type))
+                    {
+                        <p class="catalog-error" role="alert">Unsupported saved section type. Select the correct type before saving.</p>
+                    }
                     <label>Title<input required maxlength="200" @bind="Section.Title"/></label>
                     <label>Subtitle<textarea maxlength="500" @bind="Section.Subtitle"/></label>
                     <label>Display order<input type="number" min="0" max="100000" @bind="Section.DisplayOrder"/></label>
                     <label class="catalog-checkbox"><input type="checkbox" @bind="Section.IsActive"/> Active</label>
-                    <CmsItemPicker @key="Section.Type" Kind="@Section.Type" @bind-Value="Section.ItemIds"/>
+                    @if(CmsSectionTypes.IsSupported(Section.Type))
+                    {
+                        <CmsItemPicker @key="Section.Type" Kind="@Section.Type" @bind-Value="Section.ItemIds"/>
+                    }
                     <p class="muted">Active sections appear in display order below the hero. Once configured, only active CMS sections are shown. The service strip remains fixed.</p>
                 }
             </div>
             <div class="cms-editor-footer">
                 <button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button>
-                <button type="submit" class="black-btn" disabled="@(Busy||(Kind=="media"&&ArchiveTarget is null&&FileBytes.Length==0))">@(Busy?"Please wait…":ArchiveTarget is not null?"Confirm archive":"Save")</button>
+                <button type="submit" class="black-btn" disabled="@(Busy||(Kind=="media"&&ArchiveTarget is null&&FileBytes.Length==0)||(Kind=="sections"&&ArchiveTarget is null&&!CmsSectionTypes.IsSupported(Section.Type)))">@(Busy?"Please wait…":ArchiveTarget is not null?"Confirm archive":"Save")</button>
             </div>
         </form>
     </aside>
@@ -165,6 +165,12 @@
 @code
 {
     private bool InitialLoading = true;
+    private sealed record SectionTypeOption(string Value,string Label);
+    private static readonly SectionTypeOption[] SectionTypes =
+    [
+        new("hero","Hero banners"),new("products","Products"),new("categories","Categories"),
+        new("brands","Brands"),new("collections","Collections")
+    ];
     [Parameter]
     public string Kind { get; set; } = "media";
     private string Title => Kind switch
@@ -328,18 +334,18 @@
                     ImageUrl = c.ImageUrl,
                     DisplayOrder = c.DisplayOrder,
                     IsActive = c.IsActive,
-                    ProductIds = c.ProductIds
+                    ProductIds = c.ProductIds.ToArray()
                 };
                 break;
             case CmsSectionDto s:
                 Section = new()
                 {
-                    Type = s.Type,
+                    Type = CmsSectionTypes.Normalize(s.Type),
                     Title = s.Title,
                     Subtitle = s.Subtitle,
                     DisplayOrder = s.DisplayOrder,
                     IsActive = s.IsActive,
-                    ItemIds = s.ItemIds
+                    ItemIds = s.ItemIds.ToArray()
                 };
                 break;
         }
@@ -364,10 +370,9 @@
 
     private void SetDesktop(string? value) => Banner.DesktopImageUrl = value ?? "";
 
-    private void ChangeType(ChangeEventArgs e)
+    private void ChangeType(string type)
     {
-        var type = e.Value?.ToString() ?? "products";
-        if (type != Section.Type)
+        if (CmsSectionTypes.IsSupported(type)&&type != Section.Type)
         {
             Section.Type = type;
             Section.ItemIds = [];

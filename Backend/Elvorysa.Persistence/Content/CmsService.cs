@@ -142,18 +142,28 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
         if(!string.IsNullOrWhiteSpace(s.Query)){var term=s.Query.Trim().ToUpperInvariant();q=q.Where(x=>x.Title.ToUpper().Contains(term)||x.Type.ToUpper().Contains(term));}
         return Page(q.OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).Select(x=>new CmsSectionDto(x.Id,x.Type,x.Title,x.Subtitle,x.DisplayOrder,x.IsActive,db.HomepageSectionItems.Where(y=>y.HomepageSectionId==x.Id).OrderBy(y=>y.DisplayOrder).ThenBy(y=>y.Id).Select(y=>(y.ProductId??y.CategoryId??y.BrandId??y.CollectionId??y.BannerId)!.Value).ToArray())),s,ct);
     }
+    private IQueryable<CmsOption> OptionQuery(string kind)=>kind switch
+    {
+        "products"=>db.Products.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,
+            db.ProductImages.Where(i=>i.ProductId==x.Id).OrderBy(i=>i.ProductVariantId!=null)
+            .ThenByDescending(i=>i.IsPrimary).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Select(i=>i.ImageUrl).FirstOrDefault(),x.Slug)),
+        "categories"=>db.Categories.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
+        "brands"=>db.Brands.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.LogoUrl,x.Slug)),
+        "collections"=>db.Collections.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),
+        "hero"=>db.Banners.AsNoTracking().Select(x=>new CmsOption(x.Id,x.Title,x.DesktopImageUrl,null)),
+        _=>throw new CatalogException("Unsupported CMS section type.")
+    };
     public Task<PageResult<CmsOption>> Options(string kind,CmsSearch s,CancellationToken ct)
     {
         var term=s.Query?.Trim().ToUpperInvariant()??"";
-        return kind switch
-        {
-            "products"=>Page(db.Products.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,null,x.Slug)),s,ct),
-            "categories"=>Page(db.Categories.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),s,ct),
-            "brands"=>Page(db.Brands.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,x.LogoUrl,x.Slug)),s,ct),
-            "collections"=>Page(db.Collections.AsNoTracking().Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)),s,ct),
-            "hero"=>Page(db.Banners.AsNoTracking().Where(x=>term==""||x.Title.ToUpper().Contains(term)).OrderBy(x=>x.Title).ThenBy(x=>x.Id).Select(x=>new CmsOption(x.Id,x.Title,x.DesktopImageUrl,null)),s,ct),
-            _=>throw new CatalogException("Unsupported CMS section type.")
-        };
+        return Page(OptionQuery(kind).Where(x=>term==""||x.Name.ToUpper().Contains(term)).OrderBy(x=>x.Name).ThenBy(x=>x.Id),s,ct);
+    }
+    public async Task<CmsOption[]> SelectedOptions(string kind,Guid[] ids,CancellationToken ct)
+    {
+        if(!CmsRules.Items(ids,100))throw new CatalogException("Select up to 100 distinct items.");
+        if(ids.Length==0)return [];
+        var items=await OptionQuery(kind).Where(x=>ids.Contains(x.Id)).ToListAsync(ct);
+        return items.OrderBy(x=>Array.IndexOf(ids,x.Id)).ToArray();
     }
     private IQueryable<Guid> OptionIds(string kind)=>kind switch
     {
@@ -228,11 +238,7 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
         var result=new List<CmsPublicSection>();var now=Now;
         foreach(var s in sections)
         {
-            var kind=s.Type.Trim().ToLowerInvariant() switch
-            {
-                "collection"=>"collections",
-                var value=>value
-            };
+            var kind=CmsSectionTypes.Normalize(s.Type);
             var ids=await db.HomepageSectionItems.AsNoTracking().Where(x=>x.HomepageSectionId==s.Id).OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).Select(x=>(x.ProductId??x.CategoryId??x.BrandId??x.CollectionId??x.BannerId)!.Value).Take(24).ToArrayAsync(ct);
             ProductDto[] products=[];CmsOption[] links=[];CmsBannerDto[] banners=[];
             switch(kind)

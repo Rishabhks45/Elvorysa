@@ -1,0 +1,1 @@
+.cms-picker-identity{display:flex;align-items:center;gap:10px;min-width:0;flex:1}.cms-picker-thumb{width:48px;height:48px;border-radius:6px;flex:none}.cms-picker-name-skeleton{display:block;width:70%;height:14px;border-radius:4px}.cms-picker-name{overflow-wrap:anywhere}@media(max-width:480px){.cms-selected-item{flex-wrap:wrap}.cms-picker-identity{flex-basis:100%}}

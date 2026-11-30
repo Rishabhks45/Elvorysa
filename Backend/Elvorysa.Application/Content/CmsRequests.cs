@@ -20,6 +20,7 @@ public interface ICmsService
     Task<PageResult<CmsSectionDto>> Sections(CmsSearch search, CancellationToken ct);
     Task<CmsSectionDto> SaveSection(Guid? id, CmsSectionInput input, Guid actor, CancellationToken ct);
     Task<PageResult<CmsOption>> Options(string kind, CmsSearch search, CancellationToken ct);
+    Task<CmsOption[]> SelectedOptions(string kind,Guid[] ids,CancellationToken ct);
     Task Delete(string kind, Guid id, Guid actor, CancellationToken ct);
     Task<CmsHomepage> Homepage(CancellationToken ct);
     Task<PageResult<CmsOption>> PublicCollections(CmsSearch search, CancellationToken ct);
@@ -35,6 +36,7 @@ public sealed record CmsSaveCollectionCommand(Guid? Id, CmsCollectionInput Input
 public sealed record CmsSectionsQuery(CmsSearch Search) : IRequest<PageResult<CmsSectionDto>>;
 public sealed record CmsSaveSectionCommand(Guid? Id, CmsSectionInput Input, Guid Actor) : IRequest<CmsSectionDto>;
 public sealed record CmsOptionsQuery(string Kind, CmsSearch Search) : IRequest<PageResult<CmsOption>>;
+public sealed record CmsSelectedOptionsQuery(string Kind,Guid[] Ids):IRequest<CmsOption[]>;
 public sealed record CmsDeleteCommand(string Kind, Guid Id, Guid Actor) : IRequest;
 public sealed record CmsHomepageQuery : IRequest<CmsHomepage>;
 public sealed record CmsPublicCollectionsQuery(CmsSearch Search) : IRequest<PageResult<CmsOption>>;
@@ -45,7 +47,7 @@ public sealed class CmsHandlers(ICmsService service) :
     IRequestHandler<CmsBannersQuery,PageResult<CmsBannerDto>>, IRequestHandler<CmsSaveBannerCommand,CmsBannerDto>,
     IRequestHandler<CmsCollectionsQuery,PageResult<CmsCollectionDto>>, IRequestHandler<CmsSaveCollectionCommand,CmsCollectionDto>,
     IRequestHandler<CmsSectionsQuery,PageResult<CmsSectionDto>>, IRequestHandler<CmsSaveSectionCommand,CmsSectionDto>,
-    IRequestHandler<CmsOptionsQuery,PageResult<CmsOption>>, IRequestHandler<CmsDeleteCommand>,
+    IRequestHandler<CmsOptionsQuery,PageResult<CmsOption>>, IRequestHandler<CmsSelectedOptionsQuery,CmsOption[]>, IRequestHandler<CmsDeleteCommand>,
     IRequestHandler<CmsHomepageQuery,CmsHomepage>, IRequestHandler<CmsPublicCollectionsQuery,PageResult<CmsOption>>,
     IRequestHandler<CmsPublicCollectionQuery,CmsPublicCollection>
 {
@@ -59,6 +61,7 @@ public sealed class CmsHandlers(ICmsService service) :
     public Task<PageResult<CmsSectionDto>> Handle(CmsSectionsQuery x,CancellationToken ct)=>service.Sections(x.Search,ct);
     public Task<CmsSectionDto> Handle(CmsSaveSectionCommand x,CancellationToken ct)=>service.SaveSection(x.Id,x.Input,x.Actor,ct);
     public Task<PageResult<CmsOption>> Handle(CmsOptionsQuery x,CancellationToken ct)=>service.Options(x.Kind,x.Search,ct);
+    public Task<CmsOption[]> Handle(CmsSelectedOptionsQuery x,CancellationToken ct)=>service.SelectedOptions(x.Kind,x.Ids,ct);
     public Task Handle(CmsDeleteCommand x,CancellationToken ct)=>service.Delete(x.Kind,x.Id,x.Actor,ct);
     public Task<CmsHomepage> Handle(CmsHomepageQuery x,CancellationToken ct)=>service.Homepage(ct);
     public Task<PageResult<CmsOption>> Handle(CmsPublicCollectionsQuery x,CancellationToken ct)=>service.PublicCollections(x.Search,ct);

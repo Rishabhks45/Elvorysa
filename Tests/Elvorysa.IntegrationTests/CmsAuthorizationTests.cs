@@ -47,6 +47,8 @@ public sealed class CmsAuthorizationTests(AuthTestFactory factory) : IClassFixtu
             using var response=await client.GetAsync("/api/v1/admin/cms/"+path);
             Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
         }
+        using var lookup=await client.PostAsJsonAsync("/api/v1/admin/cms/options/products",new CmsOptionLookup([Guid.NewGuid()]));
+        Assert.Equal(HttpStatusCode.Forbidden,lookup.StatusCode);
         using var create=await client.PostAsJsonAsync("/api/v1/admin/cms/banners",new CmsBannerInput());
         Assert.Equal(HttpStatusCode.Forbidden,create.StatusCode);
         using var delete=await client.DeleteAsync("/api/v1/admin/cms/banners/"+Guid.NewGuid());
@@ -62,6 +64,8 @@ public sealed class CmsAuthorizationTests(AuthTestFactory factory) : IClassFixtu
             using var response=await client.GetAsync("/api/v1/admin/cms/"+path+"?page=0");
             Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);
         }
+        using var lookup=await client.PostAsJsonAsync("/api/v1/admin/cms/options/products",new CmsOptionLookup([Guid.Empty]));
+        Assert.Equal(HttpStatusCode.BadRequest,lookup.StatusCode);
         using var media=await client.PostAsJsonAsync("/api/v1/admin/cms/media",new CmsMediaUpload());
         Assert.Equal(HttpStatusCode.BadRequest,media.StatusCode);
         using var banner=await client.PostAsJsonAsync("/api/v1/admin/cms/banners",new CmsBannerInput{Title="Campaign",DesktopImageUrl="/uploads/cms/image.png",RedirectUrl="//example.com"});

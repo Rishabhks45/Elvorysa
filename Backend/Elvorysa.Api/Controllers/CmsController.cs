@@ -40,6 +40,13 @@ public sealed class CmsController(ISender sender):ApiControllerBase
     {await ValidateAsync(input,ct);return ApiOk(await sender.Send(new CmsSaveSectionCommand(id,input,Actor),ct));}
     [HttpGet("options/{kind}")]
     public async Task<ActionResult<ApiResponse<PageResult<CmsOption>>>> Options(string kind,string? q,int page=1,int pageSize=24,CancellationToken ct=default)=>ApiOk(await sender.Send(new CmsOptionsQuery(kind,await Search(q,page,pageSize,ct)),ct));
+    [HttpPost("options/{kind}")]
+    public async Task<ActionResult<ApiResponse<CmsOption[]>>> SelectedOptions(string kind,[FromBody] CmsOptionLookup input,CancellationToken ct)
+    {
+        if(!CmsSectionTypes.IsSupported(kind)||!CmsRules.Items(input.ItemIds,100))
+            return ApiError(400,"Choose up to 100 distinct valid item IDs and a supported section type.");
+        return ApiOk(await sender.Send(new CmsSelectedOptionsQuery(kind,input.ItemIds),ct));
+    }
     [HttpDelete("{kind}/{id:guid}")]
     public async Task<IActionResult> Archive(string kind,Guid id,CancellationToken ct)
     {await sender.Send(new CmsDeleteCommand(kind,id,Actor),ct);return NoContent();}
