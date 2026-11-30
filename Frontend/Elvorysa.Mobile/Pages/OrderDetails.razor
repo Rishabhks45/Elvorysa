@@ -47,6 +47,11 @@ else
                         </div>
                     </article>
                 }
+                @if (order.Bundle is null && order.Items.Count > 0)
+                {
+                    <button class="primary" disabled="@Busy" @onclick="Reorder">Reorder all available items</button>
+                    <p>Restores original quantities without duplicating units already in your bag. Unavailable items are reported.</p>
+                }
                 <p>Reordering uses current catalog prices and stock. Review your bag before checkout.</p><a href="/bag">View bag</a>
             </section>
             <CheckoutTotals Items="@order.Items" Subtotal="@order.Subtotal" Tax="@order.Tax" Shipping="@order.Shipping" Discount="@order.Discount" Wallet="@order.WalletAmount" Gift="@order.GiftCardAmount" Loyalty="@order.LoyaltyAmount" Total="@order.Total" />
@@ -98,6 +103,21 @@ else
         await Api.Withdraw(who, id, lifetime.Token);
         var result = await Api.Order(who, id, lifetime.Token);
         if (Valid(v)) { Order = result; Notice = "Cancellation status refreshed."; }
+    });
+    private Task Reorder() => Run(async (who, id, v) =>
+    {
+        if (Order is not { Bundle: null } order || !Valid(v)) return;
+        var requested = order.Items.GroupBy(x => x.VariantId)
+            .Select(g => new CheckoutLine(g.Key, g.Sum(x => x.Quantity))).ToArray();
+        if (requested.Length > 50 || requested.Any(x => x.VariantId == Guid.Empty || x.Quantity is < 1 or > 20))
+        { Error = "Order quantities exceed current bag limits. Add individual products instead."; return; }
+        var result = await Shopping.MergeAsync(who, () => Api.Merge(who, requested, lifetime.Token), lifetime.Token);
+        if (!Valid(v)) return;
+        var missing = requested.Where(x => result.SkippedVariants.Contains(x.VariantId) ||
+            !result.Cart.Items.Any(y => y.VariantId == x.VariantId && y.IsAvailable && y.Quantity >= x.Quantity))
+            .Select(x => order.Items.First(y => y.VariantId == x.VariantId).ProductName).Distinct().ToArray();
+        Notice = missing.Length == 0 ? "Original quantities are in your bag. Review current prices before checkout."
+            : "Review your bag. Unavailable items: " + string.Join(", ", missing);
     });
     private Task BuyAgain(CheckoutQuoteLine line) => Run(async (who, id, v) =>
     {

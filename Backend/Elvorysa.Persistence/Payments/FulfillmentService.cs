@@ -155,7 +155,10 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         var image=await db.ProductImages.AsNoTracking().Where(i=>i.ProductVariantId==item.ProductVariantId||
             (i.ProductVariantId==null&&db.ProductVariants.Any(v=>v.Id==item.ProductVariantId&&v.ProductId==i.ProductId)))
             .OrderByDescending(i=>i.ProductVariantId==item.ProductVariantId).ThenByDescending(i=>i.IsPrimary).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Select(i=>i.ImageUrl).FirstOrDefaultAsync(ct);
-        return new(r.Id,r.ReturnNumber,o.OrderNumber,item.ProductName,item.Sku,line.Quantity,r.Reason,r.Status,line.RefundAmount,line.Restock,line.Condition,o.Id,product,image,r.RequestedAt);
+        var refunds=await db.Refunds.AsNoTracking().Where(x=>x.ReturnRequestId==r.Id)
+            .OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id)
+            .Select(x=>new CustomerRefundRecord(x.Method,x.Amount,x.Status,x.RefundedAt)).ToArrayAsync(ct);
+        return new(r.Id,r.ReturnNumber,o.OrderNumber,item.ProductName,item.Sku,line.Quantity,r.Reason,r.Status,line.RefundAmount,line.Restock,line.Condition,o.Id,product,image,r.RequestedAt,refunds);
     }
     public async Task<ReturnRecordDto> RequestReturn(Guid actor,RequestReturnInput request,CancellationToken ct)
     {

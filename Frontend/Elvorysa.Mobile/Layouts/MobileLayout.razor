@@ -33,7 +33,7 @@
     private bool Ready, restoring;
     private string? RestoreError;
     private bool disposed, refreshing;
-    private bool Offline => Microsoft.Maui.Networking.Connectivity.Default.NetworkAccess != NetworkAccess.Internet;
+    private bool Offline => Microsoft.Maui.Networking.Connectivity.Current.NetworkAccess != NetworkAccess.Internet;
     private int BagCount => Session.Identity is null ? Guest.Items.Sum(x => x.Quantity) : Shopping.Current.BagCount;
     protected override async Task OnInitializedAsync()
     {
@@ -41,7 +41,7 @@
         Shopping.Changed += OnShoppingChanged;
         Guest.Changed += OnShoppingChanged;
         Session.Changed += OnSessionChanged;
-        Microsoft.Maui.Networking.Connectivity.Default.ConnectivityChanged += NetworkChanged;
+        Microsoft.Maui.Networking.Connectivity.Current.ConnectivityChanged += NetworkChanged;
         NativeEvents.Resumed += Resumed;
         await Restore();
     }
@@ -89,7 +89,7 @@
     {
         disposed = true;
         Session.Changed -= OnSessionChanged;
-        Microsoft.Maui.Networking.Connectivity.Default.ConnectivityChanged -= NetworkChanged;
+        Microsoft.Maui.Networking.Connectivity.Current.ConnectivityChanged -= NetworkChanged;
         NativeEvents.Resumed -= Resumed;
         Shopping.Changed -= OnShoppingChanged;
         Guest.Changed -= OnShoppingChanged;

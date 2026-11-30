@@ -16,15 +16,17 @@ public static class LocalCatalogCache
         }
         catch (Exception) { return []; }
     }
-    public static void Write<T>(string key, IEnumerable<T> data)
+    public static void Write<T>(string key, IEnumerable<T> data) => TryWrite(key, data);
+    public static bool TryWrite<T>(string key, IEnumerable<T> data)
     {
         try
         {
             var value = JsonSerializer.Serialize(data);
-            if (value.Length <= MaxJson) Preferences.Default.Set(key, value);
-            else Preferences.Default.Remove(key);
+            if (value.Length > MaxJson) return false;
+            Preferences.Default.Set(key, value);
+            return true;
         }
-        catch (Exception) { /* Browsing remains usable with in-memory cache. */ }
+        catch (Exception) { return false; }
     }
     public static void Remove(string key) { try { Preferences.Default.Remove(key); } catch (Exception) { } }
 }

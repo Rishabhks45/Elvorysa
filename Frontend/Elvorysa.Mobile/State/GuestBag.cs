@@ -6,7 +6,6 @@ namespace Elvorysa.Mobile.State;
 
 // Guest estimates are never submitted as prices. Merge uses the existing idempotent
 // max(existing,guest) endpoint. Skipped lines stay visible for explicit removal/retry.
-public sealed record GuestLine(Guid VariantId, string Slug, string Name, string Sku, string? ImageUrl, decimal Price, int Quantity, int Available);
 public sealed class GuestBag : IDisposable
 {
     private readonly ISessionIdentitySource session;
@@ -14,23 +13,39 @@ public sealed class GuestBag : IDisposable
     private readonly ShoppingState shopping;
     private readonly object sync = new();
     private readonly SemaphoreSlim gate = new(1, 1);
-    private const string CacheKey = "elvorysa.guest.bag.v1";
+    private const string LegacyKey = "elvorysa.guest.bag.v1";
+    private const string CacheKey = "elvorysa.guest.journal.v2";
+    private GuestBagJournal journal;
     private readonly List<GuestLine> items = [];
     private SessionIdentity? owner;
     public event Action? Changed;
     public GuestBag(ISessionIdentitySource session, CheckoutApi api, ShoppingState shopping)
     {
         this.session = session; this.api = api; this.shopping = shopping; owner = session.Identity;
-        if (owner is null) items.AddRange(LocalCatalogCache.Read<GuestLine>(CacheKey, 50).Where(x => x is not null && x.VariantId != Guid.Empty && x.Quantity is >= 1 and <= 20).DistinctBy(x => x.VariantId));
+        journal = LocalCatalogCache.Read<GuestBagJournal>(CacheKey, 1).FirstOrDefault()
+            ?? new(GuestBagJournal.Normalize(LocalCatalogCache.Read<GuestLine>(LegacyKey, 50)), null, []);
+        journal = new(GuestBagJournal.Normalize(journal.Guest ?? []), journal.PendingOwner,
+            GuestBagJournal.Normalize(journal.Pending ?? []));
+        if (owner is not null) journal = journal.Bind(owner.UserId);
+        items.AddRange(owner is null ? journal.Guest : journal.Pending);
+        Persist();
         session.Changed += SessionChanged;
     }
     private void SessionChanged()
     {
         lock (sync)
         {
-            if (owner is not null && !ReferenceEquals(owner, session.Identity)) items.Clear();
-            owner = session.Identity;
-            if (owner is not null) LocalCatalogCache.Remove(CacheKey);
+            var next = session.Identity;
+            if (ReferenceEquals(owner, next)) return;
+            // Explicit logout/account switch discards the previous customer's retry.
+            // On cold startup, the hidden persisted pending bag is recovered only for
+            // its original customer, never silently transferred to another account.
+            if (owner is not null) journal = journal.ClearBound();
+            if (next is not null) journal = journal.Bind(next.UserId);
+            owner = next;
+            items.Clear();
+            items.AddRange(owner is null ? journal.Guest : journal.Pending);
+            Persist();
         }
         Changed?.Invoke();
     }
@@ -48,7 +63,7 @@ public sealed class GuestBag : IDisposable
                 product.Images.FirstOrDefault(x => x.VariantSku == variant.Sku)?.ImageUrl ?? product.Images.FirstOrDefault(x => x.IsPrimary)?.ImageUrl ?? product.Images.FirstOrDefault()?.ImageUrl,
                 variant.SellingPrice, quantity, variant.AvailableQuantity);
             if (existing < 0) items.Add(line); else items[existing] = line;
-            LocalCatalogCache.Write(CacheKey, items);
+            Persist();
         }
         Changed?.Invoke();
     }
@@ -65,7 +80,7 @@ public sealed class GuestBag : IDisposable
                 if (owner is not null || quantity < 1 || quantity > Math.Min(20, items[index].Available)) return;
                 items[index] = items[index] with { Quantity = quantity };
             }
-            if (owner is null) LocalCatalogCache.Write(CacheKey, items);
+            Persist();
         }
         Changed?.Invoke();
     }
@@ -83,17 +98,24 @@ public sealed class GuestBag : IDisposable
                 lines = items.ToArray();
             }
             if (lines.Length == 0) return;
-            var result = await api.Merge(current, lines.Select(x => new CheckoutLine(x.VariantId, x.Quantity)).ToArray(), ct);
+            var result = await shopping.MergeAsync(current, () => api.Merge(current, lines.Select(x => new CheckoutLine(x.VariantId, x.Quantity)).ToArray(), ct), ct);
             lock (sync)
             {
                 if (!ReferenceEquals(owner, current) || !ReferenceEquals(session.Identity, current)) return;
                 var skipped = result.SkippedVariants.ToHashSet();
                 items.RemoveAll(x => lines.Any(y => y.VariantId == x.VariantId) && !skipped.Contains(x.VariantId));
+                Persist();
             }
             Changed?.Invoke();
-            await shopping.EnsureAsync(true, ct);
+            await shopping.EnsureAsync(ct: ct);
         }
         finally { gate.Release(); }
+    }
+    private void Persist()
+    {
+        journal = owner is null ? journal with { Guest = items.ToArray() }
+            : journal with { PendingOwner = owner.UserId, Pending = items.ToArray() };
+        if (LocalCatalogCache.TryWrite(CacheKey, new[] { journal })) LocalCatalogCache.Remove(LegacyKey);
     }
     public void Dispose() => session.Changed -= SessionChanged;
 }

@@ -47,7 +47,17 @@ else
                 <p>Reason: @row.Reason</p>
                 @if (!string.IsNullOrWhiteSpace(row.Condition)) { <p>Inspection: @row.Condition</p> }
                 <p>@(row.RefundAmount > 0 ? "Recorded refund value: ₹" + row.RefundAmount.ToString("0.00") : "Refund amount not determined.")</p>
-                <small>Return status and calculated value alone do not confirm that money has been received.</small>
+                <h3>Refund processing</h3>
+                @if (row.Refunds is null) { <p>Refund status is unavailable from this store version.</p> }
+                else if (row.Refunds.Length == 0) { <p>No refund transaction recorded yet.</p> }
+                else
+                {
+                    @foreach (var refund in row.Refunds)
+                    {
+                        <div class="summary-row"><span>@(refund.Method == "Razorpay" ? "Online payment" : refund.Method == "StoreCredits" ? "Store credits" : refund.Method)<br /><small>@refund.Status @refund.RefundedAt?.ToLocalTime().ToString("dd MMM yyyy")</small></span><strong>₹@refund.Amount.ToString("0.00")</strong></div>
+                    }
+                    <small>Amounts refer to the recorded refund method. Mixed-payment allocations are available on issued credit notes. A successful provider refund can take time to reach your bank.</small>
+                }
                 @if (row.OrderId is Guid id) { <div class="shop-links"><a href="@($"/account/orders/{id:D}")">Order, payment &amp; credit notes</a></div> }
             </article>
         }

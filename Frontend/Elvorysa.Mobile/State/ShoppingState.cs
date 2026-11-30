@@ -93,6 +93,20 @@ public sealed class ShoppingState : IDisposable
             Publish(owner, cart: await api.SetCartAsync(owner, variantId, quantity, ct));
         }, ct);
 
+    // Serialize guest recovery and reorder with ordinary cart mutations and reads.
+    public async Task<GuestCartMergeResult> MergeAsync(SessionIdentity owner, Func<Task<GuestCartMergeResult>> merge, CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            Check(owner);
+            var result = await merge();
+            Publish(owner, cart: result.Cart);
+            return result;
+        }
+        finally { gate.Release(); }
+    }
+
     public Task SetQuantityAsync(Guid variantId, int quantity, CancellationToken ct = default) =>
         Mutate(async owner => Publish(owner, cart: await api.SetCartAsync(owner, variantId, quantity, ct)), ct);
 

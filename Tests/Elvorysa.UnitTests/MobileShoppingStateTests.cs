@@ -72,6 +72,20 @@ public sealed class MobileShoppingStateTests
     }
 
     [Fact]
+    public async Task MergePublishesServerCartAndDoesNotInventQuantity()
+    {
+        var session = new FakeSession();
+        session.SignIn(Guid.NewGuid());
+        var api = new FakeApi();
+        using var state = new ShoppingState(session, api);
+        var variant = Guid.NewGuid();
+        CustomerCartDto server = new(null, [new(variant, Guid.NewGuid(), "Product", "product", "sku", 10, 3, 20, true)], 30);
+        await state.MergeAsync(session.Identity!, () => Task.FromResult(new GuestCartMergeResult(server, [])));
+        Assert.Equal(3, state.Current.BagCount);
+        Assert.Same(server, state.Current.Cart);
+    }
+
+    [Fact]
     public async Task WishlistToggleUsesServerResponse()
     {
         var session = new FakeSession();
