@@ -62,8 +62,15 @@
     private CheckoutOrderDto? Order;
     private string Error = "";
     private bool Ready, NeedsLoad = true, AuthRequired;
+    private bool HasParameters;
+    private string? LastOrderId;
+    private long RouteVersion;
     protected override void OnParametersSet()
     {
+        if(HasParameters&&LastOrderId==OrderId)return;
+        HasParameters=true;
+        LastOrderId=OrderId;
+        ++RouteVersion;
         NeedsLoad = true;
         Ready = false;
         Order = null;
@@ -74,11 +81,14 @@
         if (!NeedsLoad)
             return;
         NeedsLoad = false;
+        var version=RouteVersion;
+        var requestedId=OrderId;
         AuthRequired = false;
         try
         {
             if (!Session.Ready)
                 await Session.LoadAsync();
+            if(version!=RouteVersion)return;
             if (Session.User is null)
             {
                 AuthRequired = true;
@@ -86,27 +96,33 @@
             }
             if (Session.Staff)
                 return;
-            if (Guid.TryParse(OrderId, out var id))
-                Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + id);
-            else
+            if (Guid.TryParse(requestedId, out var id))
+            {
+                var order=await Api.Get<CheckoutOrderDto>("checkout/orders/" + id);
+                if(version==RouteVersion)Order=order;
+            }
+            else if(version==RouteVersion)
                 Error = "Invalid order reference.";
         }
         catch (UiApiException e)when (e.Status == 401)
         {
-            AuthRequired = true;
+            if(version==RouteVersion)AuthRequired = true;
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if(version==RouteVersion)Error = e.Message;
         }
         catch
         {
-            Error = "Could not verify order status.";
+            if(version==RouteVersion)Error = "Could not verify order status.";
         }
         finally
         {
-            Ready = true;
-            StateHasChanged();
+            if(version==RouteVersion)
+            {
+                Ready=true;
+                StateHasChanged();
+            }
         }
     }
 }

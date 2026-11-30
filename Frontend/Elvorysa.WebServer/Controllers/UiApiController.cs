@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Elvorysa.ApiClient;
 using Elvorysa.Contracts;
 using Elvorysa.WebServer.Security;
+using Elvorysa.WebServer.Services.Catalog;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -31,7 +32,7 @@ internal sealed class UiApiGuardAttribute : Attribute, IAsyncActionFilter
 [ApiController]
 [Route("ui-api")]
 [UiApiGuard]
-public sealed class UiApiController(IHttpClientFactory factory, WebSessions sessions, IWebHostEnvironment environment) : ControllerBase
+public sealed class UiApiController(IHttpClientFactory factory, WebSessions sessions, IWebHostEnvironment environment, PublicMasterCache publicMasters) : ControllerBase
 {
     private const string SessionCookie = "elvorysa_session";
     private const int MaxRequestBytes = 4 * 1024 * 1024;
@@ -212,6 +213,10 @@ public sealed class UiApiController(IHttpClientFactory factory, WebSessions sess
             var timing = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             Response.Headers["Server-Timing"] = "backend;dur=" + timing.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture);
+            if(response.IsSuccessStatusCode&&!HttpMethods.IsGet(Request.Method)&&
+               (path.StartsWith("admin/catalog/",StringComparison.OrdinalIgnoreCase)||
+                path.StartsWith("admin/store-settings/",StringComparison.OrdinalIgnoreCase)))
+                publicMasters.Invalidate();
             if (entry is not null && (response.StatusCode == HttpStatusCode.Unauthorized || isLogout))
             {
                 entry.Revoked = true;

@@ -64,8 +64,13 @@
     private bool Busy = true, AuthChecked, AuthRequired, NeedsLoad = true;
     private ReturnableItemDto[] Returnable = [];
     private PageResult<ReturnRecordDto> Data = new([], 0, 1, 24);
+    private bool HasParameters;
+    private Guid? LastOrderId;
     protected override void OnParametersSet()
     {
+        if(HasParameters&&LastOrderId==OrderId)return;
+        HasParameters=true;LastOrderId=OrderId;
+        ItemId=null;Returnable=[];Quantity=1;Reason="";RequestId=Guid.NewGuid();
         NeedsLoad = true;
     }
 

@@ -19,6 +19,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddSingleton<WebSessions>();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<PublicMasterCache>();
 
 var bffSecret = builder.Configuration["Api:BffSecret"];
 builder.Services.AddHttpClient("BackendBff", client =>

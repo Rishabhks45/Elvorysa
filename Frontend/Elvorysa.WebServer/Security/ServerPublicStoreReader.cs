@@ -2,11 +2,14 @@ using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Elvorysa.Contracts;
 using Elvorysa.WebServer.Models;
+using Elvorysa.WebServer.Services.Catalog;
 
 namespace Elvorysa.WebServer.Security;
-public sealed class ServerPublicStoreReader(IHttpClientFactory clients):IPublicStoreReader
+public sealed class ServerPublicStoreReader(IHttpClientFactory clients,PublicMasterCache masters):IPublicStoreReader
 {
-    public async Task<T> Get<T>(string path,CancellationToken ct=default)
+    public Task<T> Get<T>(string path,CancellationToken ct=default) =>
+        masters.GetAsync(path,token=>Read<T>(path,token),ct);
+    private async Task<T> Read<T>(string path,CancellationToken ct)
     {
         var route=path.Split('?')[0];
         if(!Regex.IsMatch(route,@"^(?:store-settings|categories|brands|catalog-filters|offers|products(?:/[a-z0-9-]{1,220})?|cms/homepage|cms/collections(?:/[a-z0-9-]{1,180})?)$",RegexOptions.CultureInvariant))

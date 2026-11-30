@@ -39,14 +39,19 @@
     };
     private string? Body;
     private bool Error;
+    private string? LastKind;
+    private long Version;
     protected override async Task OnParametersSetAsync()
     {
+        if(LastKind==Kind)return;
+        LastKind=Kind;var kind=Kind;var version=++Version;
         Body = null;
         Error = false;
         try
         {
             var policy = (await Store.Get<PublicStoreSettings>("store-settings")).Policies;
-            Body = Kind switch
+            if(version!=Version)return;
+            Body = kind switch
             {
                 "privacy" => policy?.Privacy,
                 "returns" => policy?.Returns,
@@ -55,7 +60,7 @@
         }
         catch
         {
-            Error = true;
+            if(version==Version)Error = true;
         }
     }
 }

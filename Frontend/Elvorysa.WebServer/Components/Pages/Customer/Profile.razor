@@ -161,12 +161,12 @@
 
     private async Task Load()
     {
-        Ready = false;
+        if(Account is null)Ready = false;
         AuthRequired = false;
         Error = "";
         try
         {
-            await Session.LoadAsync();
+            if(!Session.Ready)await Session.LoadAsync();
             if (Session.User is not null && !Session.Staff)
             {
                 Account = await Api.Get<CustomerAccountDto>("customer/account");

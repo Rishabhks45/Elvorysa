@@ -84,8 +84,12 @@
     private string Error = "";
     private bool Busy = true;
     private int Page = 1, Version;
+    private bool HasParameters;
+    private string? LastSlug;
     protected override async Task OnParametersSetAsync()
     {
+        if(HasParameters&&string.Equals(LastSlug,Slug,StringComparison.Ordinal))return;
+        HasParameters=true;LastSlug=Slug;
         Version++;
         Page = 1;
         Collection = null;
@@ -97,7 +101,7 @@
 
     private async Task GoToPage(int page)
     {
-        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
+        if (Busy || page == Page || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
             return;
         Page = page;
         await Load();

@@ -10,7 +10,7 @@
     {
         <p class="catalog-error" role="alert">@Error</p>
     }
-    @if(Busy&& !Session.Ready)
+    @if(!HasLoaded)
     {
         <LoadingContent Kind="rows" Count="3" Label="Loading orders…"/>
     }
@@ -62,7 +62,7 @@
 @code
 {
     private PageResult<CheckoutOrderDto> Data = new([], 0, 1, 24);
-    private bool Busy = true, AuthRequired;
+    private bool Busy = true, AuthRequired, HasLoaded;
     private string Error = "";
     private int Page = 1;
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -112,6 +112,7 @@
         }
         finally
         {
+            HasLoaded = true;
             Busy = false;
         }
     }

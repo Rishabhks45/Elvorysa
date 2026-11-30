@@ -192,8 +192,15 @@
     private CheckoutOrderDto? Order;
     private bool Ready, NeedsLoad = true, AuthRequired, Busy;
     private string Error = "";
+    private bool HasParameters;
+    private Guid LastOrderId;
+    private long RouteVersion;
     protected override void OnParametersSet()
     {
+        if(HasParameters&&LastOrderId==OrderId)return;
+        HasParameters=true;
+        LastOrderId=OrderId;
+        ++RouteVersion;
         NeedsLoad = true;
         Ready = false;
         Order = null;
@@ -204,36 +211,45 @@
         if (!NeedsLoad)
             return;
         NeedsLoad = false;
+        var version=RouteVersion;
+        var requestedId=OrderId;
         Error = "";
         AuthRequired = false;
         try
         {
             if (!Session.Ready)
                 await Session.LoadAsync();
+            if(version!=RouteVersion)return;
             if (Session.User is null)
             {
                 AuthRequired = true;
                 return;
             }
             if (!Session.Staff)
-                Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + OrderId);
+            {
+                var order=await Api.Get<CheckoutOrderDto>("checkout/orders/" + requestedId);
+                if(version==RouteVersion)Order=order;
+            }
         }
         catch (UiApiException e)when (e.Status == 401)
         {
-            AuthRequired = true;
+            if(version==RouteVersion)AuthRequired = true;
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if(version==RouteVersion)Error = e.Message;
         }
         catch
         {
-            Error = "Could not load order.";
+            if(version==RouteVersion)Error = "Could not load order.";
         }
         finally
         {
-            Ready = true;
-            StateHasChanged();
+            if(version==RouteVersion)
+            {
+                Ready=true;
+                StateHasChanged();
+            }
         }
     }
 }

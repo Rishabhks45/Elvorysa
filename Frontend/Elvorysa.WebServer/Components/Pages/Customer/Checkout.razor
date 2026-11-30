@@ -398,8 +398,12 @@
     private string FullName = "", Mobile = "", Line1 = "", Line2 = "", City = "", State = "", Pin = "", Error = "", Message = "";
     private sealed record CheckoutCallback(bool Completed, string? RazorpayOrderId, string? RazorpayPaymentId, string? RazorpaySignature);
 
+    private (bool FromCart, Guid? Bundle, Guid? Variant, Guid? Order)? LastParameters;
     protected override void OnParametersSet()
     {
+        var parameters=(FromCart,BundleId,VariantId,OrderId);
+        if(LastParameters==parameters)return;
+        LastParameters=parameters;
         NeedsLoad = true;
         if (OrderId is null)
         {
