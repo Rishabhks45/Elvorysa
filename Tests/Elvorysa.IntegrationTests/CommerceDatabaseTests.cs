@@ -151,6 +151,19 @@ public sealed class CommerceDatabaseTests
         Assert.Single(await shopping.SetWish(customer.Id,product,true,ct));
         var items=new[]{new CheckoutLine(variant.Id,2)};
         var quote=await checkout.Quote(customer.Id,new(items,shipping.Id),ct);Assert.Equal(220m,quote.Total);
+        // Exercise real PostgreSQL coupon evaluation without changing the remaining payment fixture.
+        var manualCoupon=new Elvorysa.Domain.Marketing.Coupon{Code="CI-M-"+suffix.ToUpperInvariant(),DiscountType="Percentage",DiscountValue=10,IsActive=true,CreatedBy=admin.Id};
+        var automaticCoupon=new Elvorysa.Domain.Marketing.Coupon{Code="CI-A-"+suffix.ToUpperInvariant(),DiscountType="Percentage",DiscountValue=5,Automatic=true,IsActive=true,CreatedBy=admin.Id};
+        db.Coupons.AddRange(manualCoupon,automaticCoupon);
+        db.CouponProducts.AddRange(new Elvorysa.Domain.Marketing.CouponProduct{CouponId=manualCoupon.Id,ProductId=product},new Elvorysa.Domain.Marketing.CouponProduct{CouponId=automaticCoupon.Id,ProductId=product});
+        await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        options.Value.CouponsEnabled=true;options.Value.AutomaticPromotionsEnabled=true;
+        var couponQuote=await checkout.Quote(customer.Id,new(items,shipping.Id,manualCoupon.Code.ToLowerInvariant()),ct);
+        Assert.Equal(manualCoupon.Code,couponQuote.CouponCode);Assert.Equal(20m,couponQuote.Discount);Assert.Equal(198m,couponQuote.Total);Assert.False(couponQuote.AutomaticPromotion);
+        var automaticQuote=await checkout.Quote(customer.Id,new(items,shipping.Id),ct);
+        Assert.True(automaticQuote.AutomaticPromotion);Assert.Equal(209m,automaticQuote.Total);
+        await Assert.ThrowsAsync<GatewayConfigurationException>(()=>checkout.Quote(customer.Id,new(items,shipping.Id,"INVALID-"+suffix),ct));
+        options.Value.CouponsEnabled=false;options.Value.AutomaticPromotionsEnabled=false;
         var address=new CheckoutAddress("CI customer","9999999999","Test address",null,"Delhi","Delhi","110001");
         var request=new PlaceCheckoutOrderRequest(Guid.NewGuid(),items,shipping.Id,address,quote.Total,cart.Id);
         var order=await checkout.Place(customer.Id,request,ct);db.ChangeTracker.Clear();

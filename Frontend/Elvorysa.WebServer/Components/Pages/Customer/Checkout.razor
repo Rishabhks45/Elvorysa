@@ -200,7 +200,7 @@
                         <div class="checkout-benefit form-grid">
                             <strong>Coupons &amp; offers</strong>
                             <div class="checkout-coupon-row">
-                                <input aria-label="Coupon code" maxlength="100" placeholder="Enter coupon code" disabled="@Busy" @bind="CouponCode" @bind:after="InvalidateQuote"/>
+                                <input aria-label="Coupon code" maxlength="100" placeholder="Enter coupon code" disabled="@Busy" @bind="CouponCode" @bind:event="oninput" @bind:after="InvalidateQuote"/>
                                 <button type="button" class="outline-btn" disabled="@(Busy||ShippingId is null||string.IsNullOrWhiteSpace(CouponCode))" @onclick="ApplyCoupon">Apply</button>
                                 @if(!string.IsNullOrWhiteSpace(CouponCode)){<button type="button" class="text-link" disabled="@Busy" @onclick="RemoveCoupon">Remove</button>}
                             </div>
