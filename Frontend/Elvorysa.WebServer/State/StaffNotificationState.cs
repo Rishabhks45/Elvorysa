@@ -13,6 +13,7 @@ public sealed class StaffNotificationState(IStaffNotificationService service,UiS
     private string StorageKey=>"elvorysa.staffNotifications.v1."+owner;
     public StaffOrderNotificationDto[] Items { get; private set; }=[];
     public string Error { get; private set; }="";
+    public int? LowStockCount { get; private set; }
     public bool Loaded { get; private set; }
     public int Unread=>Items.Count(x=>!IsRead(x));
     public event Action? Changed;
@@ -21,14 +22,14 @@ public sealed class StaffNotificationState(IStaffNotificationService service,UiS
     public async Task RefreshAsync()
     {
         if(busy)return;
-        if(!session.Staff){Items=[];seen.Clear();owner=null;Loaded=false;Error="";Changed?.Invoke();return;}
+        if(!session.Staff){Items=[];seen.Clear();owner=null;Loaded=false;Error="";LowStockCount=null;Changed?.Invoke();return;}
         var user=session.User?.Id;
         busy=true;
         try
         {
             if(owner!=user)
             {
-                owner=user;Items=[];seen.Clear();Loaded=false;Error="";
+                owner=user;Items=[];seen.Clear();Loaded=false;Error="";LowStockCount=null;
                 Changed?.Invoke();
                 try
                 {
@@ -40,12 +41,21 @@ public sealed class StaffNotificationState(IStaffNotificationService service,UiS
             }
             var list=await service.GetAsync();
             if(session.Staff&&user==session.User?.Id){Items=list;Loaded=true;Error="";}
-            else{Items=[];seen.Clear();owner=null;Loaded=false;Error="";}
+            if(session.Staff&&user==session.User?.Id)
+            {
+                try
+                {
+                    var summary=await service.GetInventorySummaryAsync();
+                    if(session.Staff&&user==session.User?.Id)LowStockCount=summary.LowStockCount;
+                }
+                catch{}
+            }
+            else{Items=[];seen.Clear();owner=null;Loaded=false;Error="";LowStockCount=null;}
         }
         catch
         {
             if(user==session.User?.Id&&session.Staff)Error="Unable to refresh notifications. Retrying automatically.";
-            else{Items=[];seen.Clear();owner=null;Loaded=false;Error="";}
+            else{Items=[];seen.Clear();owner=null;Loaded=false;Error="";LowStockCount=null;}
         }
         finally{busy=false;Changed?.Invoke();}
     }

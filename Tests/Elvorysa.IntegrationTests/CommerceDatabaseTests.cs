@@ -120,6 +120,8 @@ public sealed class CommerceDatabaseTests
         var request=new PlaceCheckoutOrderRequest(Guid.NewGuid(),items,shipping.Id,address,quote.Total,cart.Id);
         var order=await checkout.Place(customer.Id,request,ct);db.ChangeTracker.Clear();
         Assert.Equal(order.OrderId,(await checkout.Place(customer.Id,request,ct)).OrderId);db.ChangeTracker.Clear();
+        Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Title=="New order received");
+        Assert.Equal(order.OrderId,Assert.Single((await fulfillment.Orders(1,ct,order.OrderId)).Items).Id);
         Assert.Empty((await shopping.Cart(customer.Id,ct)).Items);db.ChangeTracker.Clear();
         Assert.Equal(2,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
         var session=await payments.CreateAsync(order.OrderId,customer.Id,ct);db.ChangeTracker.Clear();
@@ -128,11 +130,13 @@ public sealed class CommerceDatabaseTests
         Assert.False(await fulfillment.CancelUnstarted(order.OrderId,ct));db.ChangeTracker.Clear();
         Assert.False(await fulfillment.CancelCustomerUnstarted(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
         Assert.NotNull((await checkout.Get(customer.Id,order.OrderId,ct)).CancellationRequestedAt);
+        Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Title=="Cancellation requested");
         await Assert.ThrowsAsync<GatewayConfigurationException>(()=>payments.CreateAsync(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
         gateway.Captured=true;
         var remote=Assert.Single(await gateway.GetOrderPaymentsAsync(await creds.ReadAsync(PaymentGatewayMode.Test,ct),session.GatewayOrderId,ct));
         var signature=Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes("fixture-api-secret"),Encoding.UTF8.GetBytes(session.GatewayOrderId+"|"+remote.Id)));
         Assert.Equal("Paid",(await payments.VerifyAsync(order.OrderId,customer.Id,new(session.GatewayOrderId,remote.Id,signature),ct)).Status);db.ChangeTracker.Clear();
+        Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Title=="Payment received");
         var evt=new PaymentWebhookEvent{Provider="Razorpay",Mode="Test",EventId="evt-"+suffix,EventType="payment.captured",PayloadHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(suffix))),GatewayOrderId=session.GatewayOrderId,GatewayPaymentId=remote.Id,AmountMinor=22000,Currency="INR",ReceivedAt=clock.GetUtcNow(),Status="Pending"};
         db.PaymentWebhookEvents.Add(evt);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
         await payments.ReconcilePaymentEvent(evt.Id,ct);db.ChangeTracker.Clear();
@@ -148,6 +152,7 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(8,shipped.Quantity);Assert.Equal(0,shipped.ReservedQuantity);
         var line=Assert.Single(await fulfillment.Returnable(customer.Id,order.OrderId,ct));
         var rr=await fulfillment.RequestReturn(customer.Id,new(Guid.NewGuid(),order.OrderId,line.Id,1,"CI return"),ct);db.ChangeTracker.Clear();
+        Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Kind=="return"&&x.Id==rr.Id);
         await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Approved"),ct);db.ChangeTracker.Clear();
         await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Received"),ct);db.ChangeTracker.Clear();
         var inspected=await fulfillment.TransitionReturn(rr.Id,admin.Id,new("Inspected","Sellable"),ct);db.ChangeTracker.Clear();
@@ -157,11 +162,13 @@ public sealed class CommerceDatabaseTests
         Assert.Equal("Processing",refund.Status);Assert.NotNull(refund.GatewayRefundId);
         var final=await payments.Recover(refund.Id,refund.GatewayRefundId!,ct);db.ChangeTracker.Clear();
         Assert.Equal("Succeeded",final.Status);Assert.Equal(1,gateway.RefundCreates);
+        Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Kind=="refund"&&x.Id==refund.Id);
         Assert.Equal("PartiallyRefunded",(await checkout.Get(customer.Id,order.OrderId,ct)).PaymentStatus);
         var unpaid=await checkout.Place(customer.Id,new(Guid.NewGuid(),[new(variant.Id,1)],shipping.Id,address,110m),ct);db.ChangeTracker.Clear();
         Assert.True(await fulfillment.CancelUnstarted(unpaid.OrderId,ct));db.ChangeTracker.Clear();
         Assert.False(await fulfillment.CancelUnstarted(unpaid.OrderId,ct));
         Assert.Equal("Cancelled",(await checkout.Get(customer.Id,unpaid.OrderId,ct)).OrderStatus);
+        Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==unpaid.OrderId&&x.Title=="Order cancelled");
         Assert.Equal(0,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
 
         // Guest cart merge is atomic and retry-safe, not an additive merge.

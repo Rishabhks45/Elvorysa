@@ -50,12 +50,26 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
                         orderby p.PaidAt descending,p.Id descending
                         select new StaffOrderNotificationDto(p.Id,"payment",o.Id,o.OrderNumber,"Payment received",p.PaidAt!.Value))
                         .Take(limit).ToListAsync(ct);
+        var failed=await (from t in db.PaymentTransactions.AsNoTracking()
+                          join p in db.Payments.AsNoTracking() on t.PaymentId equals p.Id
+                          join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id
+                          where t.Type=="RazorpayAttemptFailed"
+                          orderby t.CreatedAt descending,t.Id descending
+                          select new StaffOrderNotificationDto(t.Id,"payment-failed",o.Id,o.OrderNumber,"Payment attempt failed",t.CreatedAt))
+                          .Take(limit).ToListAsync(ct);
+        var refunds=await (from r in db.Refunds.AsNoTracking()
+                           join rr in db.ReturnRequests.AsNoTracking() on r.ReturnRequestId equals rr.Id
+                           join o in db.Orders.AsNoTracking() on rr.OrderId equals o.Id
+                           where r.RefundedAt!=null
+                           orderby r.RefundedAt descending,r.Id descending
+                           select new StaffOrderNotificationDto(r.Id,"refund",o.Id,o.OrderNumber,"Refund completed",r.RefundedAt!.Value))
+                           .Take(limit).ToListAsync(ct);
         var events=history.Select(h=>new StaffOrderNotificationDto(h.Id,"order",h.OrderId,h.OrderNumber,
             h.Remarks?.StartsWith("Cancellation requested",StringComparison.OrdinalIgnoreCase)==true ? "Cancellation requested" :
             h.Remarks?.StartsWith("Customer withdrew cancellation",StringComparison.OrdinalIgnoreCase)==true ? "Cancellation withdrawn" :
             h.PreviousStatus=="Pending"&&h.NewStatus=="Confirmed" ? "New order received" :
             h.NewStatus=="Cancelled" ? "Order cancelled" : "Order status: "+h.NewStatus,h.CreatedAt));
-        return events.Concat(returns).Concat(paid).OrderByDescending(x=>x.At).ThenByDescending(x=>x.Id).Take(limit).ToArray();
+        return events.Concat(returns).Concat(paid).Concat(failed).Concat(refunds).OrderByDescending(x=>x.At).ThenByDescending(x=>x.Id).Take(limit).ToArray();
     }
     public async Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct,Guid? orderId=null)
     {

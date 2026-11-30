@@ -21,12 +21,12 @@
             @foreach(var item in Notifications.Items)
             {
                 <button type="button" class="order-notification-row @(!Notifications.IsRead(item)?"unread":"")" @onclick="()=>Visit(item)" @key="(item.Kind,item.Id)">
-                    <Icon Name="@(item.Kind=="return"?"return":item.Kind=="payment"?"card":"bag")" Size="19"/>
+                    <Icon Name="@(item.Kind is "return" or "refund"?"return":item.Kind.StartsWith("payment",StringComparison.Ordinal)?"card":"bag")" Size="19"/>
                     <span><strong>@item.Title</strong><small>@item.OrderNumber</small><small>@item.At.ToString("dd MMM, HH:mm zzz")</small></span>
                     @if(!Notifications.IsRead(item)){<i aria-label="Unread"></i>}
                 </button>
             }
-            <div class="order-notification-footer"><a href="/admin/orders">View orders</a><a href="/admin/returns">Returns</a><a href="/admin/low-stock">Low stock</a></div>
+            <div class="order-notification-footer"><a href="/admin/orders">View orders</a><a href="/admin/returns">Returns</a><a href="/admin/low-stock">Low stock@(Notifications.LowStockCount is int low?$" ({low})":"")</a></div>
         </section>
     }
 </div>
