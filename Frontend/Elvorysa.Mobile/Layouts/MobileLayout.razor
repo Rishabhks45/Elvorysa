@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject CustomerSession Session
+@inject ShoppingState Shopping
 
 <header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
 <main class="content">
@@ -20,15 +21,37 @@
 <nav class="tabs" aria-label="Main navigation">
     <NavLink href="" Match="NavLinkMatch.All"><span aria-hidden="true">⌂</span>Home</NavLink>
     <NavLink href="shop"><span aria-hidden="true">▦</span>Shop</NavLink>
-    <NavLink href="wishlist"><span aria-hidden="true">♡</span>Wishlist</NavLink>
-    <NavLink href="bag"><span aria-hidden="true">▢</span>Bag</NavLink>
+    <NavLink href="wishlist"><span class="tab-icon" aria-hidden="true">♡ @if (Shopping.Current.WishlistCount > 0) { <sup class="count">@Shopping.Current.WishlistCount</sup> }</span>Wishlist</NavLink>
+    <NavLink href="bag"><span class="tab-icon" aria-hidden="true">▢ @if (Shopping.Current.BagCount > 0) { <sup class="count">@Shopping.Current.BagCount</sup> }</span>Bag</NavLink>
     <NavLink href="account"><span aria-hidden="true">◎</span>Account</NavLink>
 </nav>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private bool Ready, restoring;
     private string? RestoreError;
-    protected override Task OnInitializedAsync() => Restore();
+    private bool disposed;
+    protected override async Task OnInitializedAsync()
+    {
+        // Resolve the state before subscribing so session changes clear old data first.
+        Shopping.Changed += OnShoppingChanged;
+        Session.Changed += OnSessionChanged;
+        await Restore();
+    }
+    private void OnShoppingChanged()
+    {
+        if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); });
+    }
+    private void OnSessionChanged()
+    {
+        if (!disposed) _ = InvokeAsync(RefreshShopping);
+    }
+    private async Task RefreshShopping()
+    {
+        if (disposed) return;
+        try { await Shopping.EnsureAsync(ct: lifetime.Token); }
+        catch (Exception) { /* Shopping pages expose errors and retry. */ }
+        if (!disposed) StateHasChanged();
+    }
     private async Task Restore()
     {
         if (restoring) return;
@@ -39,5 +62,11 @@
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally { restoring = false; Ready = true; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose()
+    {
+        disposed = true;
+        Session.Changed -= OnSessionChanged;
+        Shopping.Changed -= OnShoppingChanged;
+        lifetime.Cancel(); lifetime.Dispose();
+    }
 }

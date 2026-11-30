@@ -7,6 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Backend/Elvorysa.Domain/Elvorysa.Domain.csproj" />
+    <ProjectReference Include="../../Shared/Elvorysa.Contracts/Elvorysa.Contracts.csproj" />
+    <Compile Include="../../Frontend/Elvorysa.Mobile/Authentication/ISessionIdentitySource.cs" Link="Mobile/ISessionIdentitySource.cs" />
+    <Compile Include="../../Frontend/Elvorysa.Mobile/Services/ICustomerApi.cs" Link="Mobile/ICustomerApi.cs" />
+    <Compile Include="../../Frontend/Elvorysa.Mobile/State/ShoppingState.cs" Link="Mobile/ShoppingState.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />

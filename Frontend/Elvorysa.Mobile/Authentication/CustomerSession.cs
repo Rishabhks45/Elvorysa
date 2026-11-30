@@ -7,12 +7,14 @@ namespace Elvorysa.Mobile.Authentication;
 
 // Single session per app process. Only refresh credentials survive an app restart.
 // All credential transitions share one gate, including logout and restore.
-public sealed class CustomerSession(AuthApiClient auth)
+public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
 {
     private const string StorageKey = "elvorysa.customer.refresh.v1";
     private readonly SemaphoreSlim gate = new(1, 1);
     private AuthResponse? current;
     private bool restored;
+    private SessionIdentity? identity;
+    public SessionIdentity? Identity => Volatile.Read(ref identity);
     public UserProfileDto? User => Volatile.Read(ref current)?.User;
     public event Action? Changed;
 
@@ -52,11 +54,13 @@ public sealed class CustomerSession(AuthApiClient auth)
         finally { gate.Release(); }
     }
 
-    public async Task<string> GetAccessTokenAsync(CancellationToken ct = default)
+    public async Task<string> GetAccessTokenAsync(CancellationToken ct = default, SessionIdentity? expected = null)
     {
         await gate.WaitAsync(ct);
         try
         {
+            if (expected is not null && !ReferenceEquals(expected, Identity))
+                throw new HttpRequestException("Session changed.", null, HttpStatusCode.Unauthorized);
             if (current is null && restored)
                 throw new HttpRequestException("Sign in required.", null, HttpStatusCode.Unauthorized);
             if (current is null || current.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.AddSeconds(30))
@@ -64,6 +68,8 @@ public sealed class CustomerSession(AuthApiClient auth)
                 await RefreshCoreAsync(ct);
                 restored = true;
             }
+            if (expected is not null && !ReferenceEquals(expected, Identity))
+                throw new HttpRequestException("Session changed.", null, HttpStatusCode.Unauthorized);
             return current?.AccessToken ?? throw new HttpRequestException("Sign in required.", null, HttpStatusCode.Unauthorized);
         }
         finally { gate.Release(); }
@@ -99,8 +105,13 @@ public sealed class CustomerSession(AuthApiClient auth)
             Clear();
             throw;
         }
+        var previous = Identity;
         Volatile.Write(ref current, response);
-        Changed?.Invoke();
+        if (previous?.UserId != response.User.Id)
+        {
+            Volatile.Write(ref identity, new SessionIdentity(response.User.Id));
+            Changed?.Invoke();
+        }
     }
 
     public async Task LogoutAsync(CancellationToken ct = default)
@@ -127,8 +138,10 @@ public sealed class CustomerSession(AuthApiClient auth)
 
     private void Clear()
     {
+        var previous = Identity;
+        Volatile.Write(ref identity, null);
         Volatile.Write(ref current, null);
-        SecureStorage.Default.Remove(StorageKey);
-        Changed?.Invoke();
+        try { SecureStorage.Default.Remove(StorageKey); }
+        finally { if (previous is not null) Changed?.Invoke(); }
     }
 }

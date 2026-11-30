@@ -1,17 +1,10 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Elvorysa.ApiClient;
 using Elvorysa.Contracts;
 using Elvorysa.Mobile.Authentication;
 
 namespace Elvorysa.Mobile.Services;
-
-public interface ICustomerApi
-{
-    Task<CmsHomepage> GetHomepageAsync(CancellationToken ct = default);
-    Task<PageResult<ProductDto>> GetProductsAsync(string? query, int page, CancellationToken ct = default);
-    Task<CustomerCartDto> GetCartAsync(CancellationToken ct = default);
-    Task<WishlistItemDto[]> GetWishlistAsync(CancellationToken ct = default);
-}
 
 public sealed class CustomerApi(HttpClient http, CustomerSession session) : ICustomerApi
 {
@@ -19,16 +12,23 @@ public sealed class CustomerApi(HttpClient http, CustomerSession session) : ICus
         http.GetDataAsync<CmsHomepage>("api/v1/cms/homepage", ct);
     public Task<PageResult<ProductDto>> GetProductsAsync(string? query, int page, CancellationToken ct = default) =>
         http.GetDataAsync<PageResult<ProductDto>>($"api/v1/products?page={page}&pageSize=20&q={Uri.EscapeDataString(query ?? "")}", ct);
-    public Task<CustomerCartDto> GetCartAsync(CancellationToken ct = default) =>
-        GetCustomerAsync<CustomerCartDto>("api/v1/shopping/cart", ct);
-    public Task<WishlistItemDto[]> GetWishlistAsync(CancellationToken ct = default) =>
-        GetCustomerAsync<WishlistItemDto[]>("api/v1/shopping/wishlist", ct);
+    public Task<PublicProductDetail> GetProductAsync(string slug, CancellationToken ct = default) =>
+        http.GetDataAsync<PublicProductDetail>("api/v1/products/" + Uri.EscapeDataString(slug), ct);
+    public Task<CustomerCartDto> GetCartAsync(SessionIdentity owner, CancellationToken ct = default) =>
+        SendCustomerAsync<CustomerCartDto>(HttpMethod.Get, "api/v1/shopping/cart", owner, null, ct);
+    public Task<WishlistItemDto[]> GetWishlistAsync(SessionIdentity owner, CancellationToken ct = default) =>
+        SendCustomerAsync<WishlistItemDto[]>(HttpMethod.Get, "api/v1/shopping/wishlist", owner, null, ct);
+    public Task<CustomerCartDto> SetCartAsync(SessionIdentity owner, Guid variantId, int quantity, CancellationToken ct = default) =>
+        SendCustomerAsync<CustomerCartDto>(HttpMethod.Put, $"api/v1/shopping/cart/items/{variantId:D}", owner, new SetCartItemRequest(quantity), ct);
+    public Task<WishlistItemDto[]> SetWishlistAsync(SessionIdentity owner, Guid productId, bool saved, CancellationToken ct = default) =>
+        SendCustomerAsync<WishlistItemDto[]>(saved ? HttpMethod.Put : HttpMethod.Delete, $"api/v1/shopping/wishlist/{productId:D}", owner, null, ct);
 
-    private async Task<T> GetCustomerAsync<T>(string path, CancellationToken ct)
+    private async Task<T> SendCustomerAsync<T>(HttpMethod method, string path, SessionIdentity owner, object? body, CancellationToken ct)
     {
-        var token = await session.GetAccessTokenAsync(ct);
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        var token = await session.GetAccessTokenAsync(ct, owner);
+        using var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await http.SendAsync(request, ct);
         return await response.ReadDataAsync<T>(ct);
     }

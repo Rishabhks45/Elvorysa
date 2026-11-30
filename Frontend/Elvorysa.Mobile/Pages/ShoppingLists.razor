@@ -3,81 +3,84 @@
 @implements IDisposable
 @inject NavigationManager Nav
 @inject CustomerSession Session
-@inject ICustomerApi Api
+@inject ShoppingState Shopping
 @inject ApiConfiguration Configuration
 <h1>@(Bag ? "Shopping bag" : "Wishlist")</h1>
-@if (Session.User is null)
+@if (Session.Identity is null)
 {
     <p>Sign in to view your saved items.</p><a class="primary" href="/account">Sign in</a>
 }
 else
 {
-    <button class="subtle" @onclick="Load" disabled="@Busy">Refresh</button>
+    <button class="subtle" @onclick="Refresh" disabled="@Busy">Refresh</button>
     @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
-    @if (Busy && Cart is null && Wishlist is null) { <div class="skeleton tile" role="status" aria-label="Loading items"></div> }
-    @if (Bag && Cart is not null)
+    @if (Busy && (Bag ? Shopping.Current.Cart is null : Shopping.Current.Wishlist is null))
+    { <div class="skeleton tile" role="status" aria-label="Loading items"></div> }
+    @if (Bag && Shopping.Current.Cart is { } cart)
     {
-        @if (Cart.Items.Count == 0) { <p>Your bag is empty.</p> }
-        @foreach (var item in Cart.Items)
+        @if (cart.Items.Count == 0) { <p>Your bag is empty.</p><a href="/shop">Explore products</a> }
+        @foreach (var item in cart.Items)
         {
-            <article class="line">
+            <article class="line" @key="item.VariantId">
                 @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
-                <div><strong>@item.Name</strong><p>Quantity: @item.Quantity</p>@if (item.UnitPrice is { } price) { <span>₹@price.ToString("0.00")</span> }</div>
+                <div class="line-info">
+                    @if (!string.IsNullOrWhiteSpace(item.Slug)) { <a href="@ProductUrl(item.Slug)"><strong>@item.Name</strong></a> }
+                    else { <strong>@item.Name</strong> }
+                    @if (item.UnitPrice is { } price) { <p>₹@price.ToString("0.00")</p> }
+                    @if (!item.IsAvailable) { <p>Requested quantity unavailable.</p> }
+                    <div class="quantity">
+                        <button disabled="@(Busy || item.Quantity <= 1 || item.Quantity - 1 > item.AvailableQuantity)" @onclick="() => Set(item.VariantId, item.Quantity - 1)" aria-label="Decrease quantity">−</button>
+                        <span>@item.Quantity</span>
+                        <button disabled="@(Busy || item.Quantity >= Math.Min(20, item.AvailableQuantity))" @onclick="() => Set(item.VariantId, item.Quantity + 1)" aria-label="Increase quantity">+</button>
+                    </div>
+                    <button class="subtle" disabled="@Busy" @onclick="() => Set(item.VariantId, 0)">Remove</button>
+                </div>
             </article>
         }
-        <p><strong>Subtotal: ₹@Cart.Subtotal.ToString("0.00")</strong></p>
+        <p><strong>Subtotal: ₹@cart.Subtotal.ToString("0.00")</strong></p>
     }
-    @if (!Bag && Wishlist is not null)
+    @if (!Bag && Shopping.Current.Wishlist is { } wishlist)
     {
-        @if (Wishlist.Length == 0) { <p>No saved products yet.</p> }
-        @foreach (var item in Wishlist)
+        @if (wishlist.Length == 0) { <p>No saved products yet.</p><a href="/shop">Explore products</a> }
+        @foreach (var item in wishlist)
         {
-            <article class="line">
+            <article class="line" @key="item.ProductId">
                 @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
-                <div><strong>@item.Name</strong><p>@item.Brand</p></div>
+                <div class="line-info">
+                    @if (!string.IsNullOrWhiteSpace(item.Slug)) { <a href="@ProductUrl(item.Slug)"><strong>@item.Name</strong></a> }
+                    else { <strong>@item.Name</strong> }
+                    <p>@item.Brand</p>
+                    <button class="subtle" disabled="@Busy" @onclick="() => RemoveWish(item.ProductId)">Remove</button>
+                </div>
             </article>
         }
     }
 }
 @code {
-    private CancellationTokenSource? request;
-    private CustomerCartDto? Cart;
-    private WishlistItemDto[]? Wishlist;
-    private Guid? owner;
-    private bool Bag, Busy, initialized;
+    private readonly CancellationTokenSource lifetime = new();
+    private bool Bag => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] == "bag";
+    private bool Busy, disposed;
     private string? Error;
-    protected override Task OnParametersSetAsync()
+    protected override void OnInitialized() => Shopping.Changed += OnChanged;
+    protected override Task OnInitializedAsync() => Run(() => Shopping.EnsureAsync(ct: lifetime.Token));
+    private static string ProductUrl(string slug) => "/product/" + Uri.EscapeDataString(slug);
+    private Task Refresh() => Run(() => Shopping.EnsureAsync(true, lifetime.Token));
+    private Task Set(Guid id, int quantity) => Run(() => Shopping.SetQuantityAsync(id, quantity, lifetime.Token));
+    private Task RemoveWish(Guid id) => Run(() => Shopping.SetWishlistAsync(id, false, lifetime.Token));
+    private async Task Run(Func<Task> action)
     {
-        var bag = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] == "bag";
-        if (initialized && Bag == bag && owner == Session.User?.Id) return Task.CompletedTask;
-        initialized = true; Bag = bag; owner = Session.User?.Id;
-        Cart = null; Wishlist = null;
-        return Load();
+        if (Busy || disposed) return;
+        Busy = true; Error = null;
+        try { await action(); }
+        catch (Exception ex) when (!disposed) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed) { }
+        finally { Busy = false; }
     }
-    private async Task Load()
+    private void OnChanged() { if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); }); }
+    public void Dispose()
     {
-        request?.Cancel(); request?.Dispose();
-        var cts = request = new CancellationTokenSource();
-        var token = cts.Token;
-        Error = null; Busy = true;
-        try
-        {
-            var userId = Session.User?.Id;
-            if (userId is null) return;
-            if (Bag)
-            {
-                var result = await Api.GetCartAsync(token);
-                if (!token.IsCancellationRequested && Session.User?.Id == userId) Cart = result;
-            }
-            else
-            {
-                var result = await Api.GetWishlistAsync(token);
-                if (!token.IsCancellationRequested && Session.User?.Id == userId) Wishlist = result;
-            }
-        }
-        catch (Exception ex) when (!token.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        finally { if (ReferenceEquals(request, cts)) Busy = false; }
+        disposed = true;
+        Shopping.Changed -= OnChanged;
+        lifetime.Cancel(); lifetime.Dispose();
     }
-    public void Dispose() { request?.Cancel(); request?.Dispose(); request = null; }
 }

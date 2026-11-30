@@ -1,5 +1,5 @@
 @inject ApiConfiguration Configuration
-<article class="product">
+<article class="product"><a class="product-link" href="@("/product/" + Uri.EscapeDataString(Product.Slug))">
     <div class="product-image">
         @if (Configuration.ImageUrl(Product.ImageUrl) is { } image)
         { <img src="@image" alt="@Product.Name" loading="lazy" /> }
@@ -11,5 +11,5 @@
         @if (Product.Variants.Count > 0)
         { <span>From ₹@Product.Variants.Min(v => v.SellingPrice).ToString("0.00")</span> }
     </div>
-</article>
+</a></article>
 @code { [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!; }

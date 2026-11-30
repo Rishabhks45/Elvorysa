@@ -3,6 +3,7 @@ using Elvorysa.Mobile.Authentication;
 using Elvorysa.Mobile.Configuration;
 using Elvorysa.Mobile.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Elvorysa.Mobile.State;
 
 namespace Elvorysa.Mobile;
 
@@ -24,6 +25,8 @@ public static class MauiProgram
         builder.Services.AddHttpClient<ICustomerApi, CustomerApi>(Configure)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddSingleton<CustomerSession>();
+        builder.Services.AddSingleton<ISessionIdentitySource>(sp => sp.GetRequiredService<CustomerSession>());
+        builder.Services.AddSingleton<ShoppingState>();
         return builder.Build();
     }
 }

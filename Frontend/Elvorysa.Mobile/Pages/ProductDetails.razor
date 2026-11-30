@@ -1,0 +1,135 @@
+@page "/product/{Slug}"
+@implements IDisposable
+@inject ICustomerApi Api
+@inject ApiConfiguration Configuration
+@inject CustomerSession Session
+@inject ShoppingState Shopping
+@inject NavigationManager Nav
+<a href="/shop">← Shop</a>
+@if (Loading && Product is null)
+{
+    <div class="skeleton detail-image" role="status" aria-label="Loading product"></div>
+    <div class="skeleton detail-lines"></div>
+}
+@if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Load" disabled="@Loading">Retry</button></p> }
+@if (Product is { } product)
+{
+    <div class="detail-layout">
+        <div>
+            <div class="detail-image">
+                @if (Configuration.ImageUrl(Image) is { } image) { <img src="@image" alt="@product.Name" /> }
+                else { <span>No image</span> }
+            </div>
+            <div class="thumbnails">
+                @foreach (var photo in product.Images)
+                {
+                    @if (Configuration.ImageUrl(photo.ImageUrl) is { } thumb)
+                    { <button class="@(Image == photo.ImageUrl ? "selected" : "")" @onclick="() => Image = photo.ImageUrl"><img src="@thumb" alt="@(photo.AltText ?? product.Name)" loading="lazy" /></button> }
+                }
+            </div>
+        </div>
+        <div>
+            <p>@product.Brand</p><h1>@product.Name</h1>
+            @if (Selected is { } variant)
+            {
+                <p class="detail-price">₹@variant.SellingPrice.ToString("0.00") @if (variant.Mrp > variant.SellingPrice) { <del>₹@variant.Mrp.ToString("0.00")</del> }</p>
+                <p>@(variant.AvailableQuantity > 0 ? "In stock" : "Out of stock")</p>
+            }
+            @if (product.Variants.Count > 0)
+            {
+                <h2>Choose variant</h2>
+                <div class="variants">
+                    @foreach (var option in product.Variants)
+                    {
+                        <button class="@(option.Id == VariantId ? "selected" : "")" aria-pressed="@(option.Id == VariantId)" disabled="@Busy" @onclick="() => Choose(option.Id)">@Label(product, option) @(option.AvailableQuantity > 0 ? "" : " (out of stock)")</button>
+                    }
+                </div>
+            }
+            <div class="detail-actions">
+                <button class="primary" disabled="@(Busy || Selected is null || Selected.AvailableQuantity <= 0)" @onclick="Add">Add to bag</button>
+                <button class="subtle outline" disabled="@Busy" @onclick="ToggleWish">@(Saved ? "♥ Saved" : "♡ Wishlist")</button>
+            </div>
+            @if (Message is not null) { <p class="notice" role="status">@Message</p> }
+            @if (Session.Identity is null) { <p>Sign in to save products or add them to your bag.</p> }
+            <details open><summary>Product details</summary><p>@product.Description</p></details>
+            @if (!string.IsNullOrWhiteSpace(product.Ingredients)) { <details><summary>Ingredients</summary><p>@product.Ingredients</p></details> }
+            @if (!string.IsNullOrWhiteSpace(product.Benefits)) { <details><summary>Benefits</summary><p>@product.Benefits</p></details> }
+            @if (!string.IsNullOrWhiteSpace(product.HowToUse)) { <details><summary>How to use</summary><p>@product.HowToUse</p></details> }
+            @if (!string.IsNullOrWhiteSpace(product.Warnings)) { <details><summary>Warnings</summary><p>@product.Warnings</p></details> }
+            @if (product.Specifications.Count > 0)
+            {
+                <details><summary>Specifications</summary><dl>
+                    @foreach (var spec in product.Specifications) { <dt>@spec.Name</dt><dd>@(spec.Value ?? spec.NumberValue?.ToString() ?? spec.BooleanValue?.ToString()) @spec.Unit</dd> }
+                </dl></details>
+            }
+        </div>
+    </div>
+}
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    private string? loadedSlug, Image, Error, Message;
+    private PublicProductDetail? Product;
+    private Guid? VariantId;
+    private PublicVariantDetail? Selected => Product?.Variants.FirstOrDefault(x => x.Id == VariantId);
+    private bool Loading, Busy, disposed;
+    private CancellationTokenSource? request;
+    private readonly CancellationTokenSource lifetime = new();
+    private bool Saved => Product is { } product && Shopping.Current.Wishlist?.Any(x => x.ProductId == product.Id) == true;
+    protected override void OnInitialized() => Shopping.Changed += OnChanged;
+    protected override Task OnParametersSetAsync() => loadedSlug == Slug ? Task.CompletedTask : Load();
+    private async Task Load()
+    {
+        loadedSlug = Slug;
+        request?.Cancel(); request?.Dispose();
+        var cts = request = new CancellationTokenSource();
+        var ct = cts.Token;
+        Product = null; Error = Message = Image = null; VariantId = null; Loading = true;
+        try
+        {
+            var result = await Api.GetProductAsync(Slug, ct);
+            if (ct.IsCancellationRequested) return;
+            Product = result;
+            Choose(result.Variants.FirstOrDefault(x => x.AvailableQuantity > 0)?.Id ?? result.Variants.FirstOrDefault()?.Id);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(request, cts)) Loading = false; }
+    }
+    private void Choose(Guid? id)
+    {
+        VariantId = id;
+        var sku = Selected?.Sku;
+        Image = Product?.Images.FirstOrDefault(x => x.VariantSku == sku && x.IsPrimary)?.ImageUrl
+            ?? Product?.Images.FirstOrDefault(x => x.VariantSku == sku)?.ImageUrl
+            ?? Product?.Images.FirstOrDefault(x => x.VariantSku is null && x.IsPrimary)?.ImageUrl
+            ?? Product?.Images.FirstOrDefault()?.ImageUrl;
+    }
+    private static string Label(PublicProductDetail product, PublicVariantDetail variant) =>
+        variant.Options.Count == 0 ? variant.Sku : string.Join(" / ", variant.Options.Select(o =>
+            product.VariantAxes.FirstOrDefault(a => a.AttributeId == o.AttributeId)?.Values.FirstOrDefault(v => v.Id == o.AttributeValueId)?.Data.Value ?? variant.Sku));
+    private Task Add() => Selected is { } v ? Mutate(() => Shopping.AddAsync(v.Id, lifetime.Token), "Added to bag.") : Task.CompletedTask;
+    private Task ToggleWish()
+    {
+        if (Product is not { } product) return Task.CompletedTask;
+        return Mutate(() => Shopping.ToggleWishlistAsync(product.Id, lifetime.Token), "Wishlist updated.");
+    }
+    private async Task Mutate(Func<Task> action, string message)
+    {
+        if (Busy || disposed) return;
+        if (Session.Identity is null) { Nav.NavigateTo("/account"); return; }
+        Busy = true; Message = null;
+        var slug = Slug;
+        try { await action(); if (!disposed && Slug == slug) Message = message; }
+        catch (Exception ex) when (!disposed) { if (Slug == slug) Message = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed) { }
+        finally { Busy = false; }
+    }
+    private void OnChanged() { if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); }); }
+    public void Dispose()
+    {
+        disposed = true;
+        Shopping.Changed -= OnChanged;
+        request?.Cancel(); request?.Dispose(); request = null;
+        lifetime.Cancel(); lifetime.Dispose();
+    }
+}
