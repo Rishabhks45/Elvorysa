@@ -47,7 +47,9 @@ else
     private readonly CancellationTokenSource lifetime = new();
     private string Mode = "login", Email = "", Password = "", FirstName = "", LastName = "", Mobile = "", ResetToken = "";
     private string? Error, Notice;
-    private bool Busy;
+    private bool Busy, disposed;
+    protected override void OnInitialized() => Session.Changed += SessionChanged;
+    private void SessionChanged() { if (!disposed) _ = InvokeAsync(() => { if (!disposed) { Password = ResetToken = ""; StateHasChanged(); } }); }
     private string Title => Mode switch { "register" => "Create account", "forgot" => "Send reset link", "reset" => "Reset password", _ => "Sign in" };
     private void Change(string mode) { Mode = mode; Password = ResetToken = ""; Error = Notice = null; }
     private async Task Submit()
@@ -84,5 +86,5 @@ else
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally { Busy = false; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { disposed = true; Session.Changed -= SessionChanged; Password = ResetToken = ""; lifetime.Cancel(); lifetime.Dispose(); }
 }

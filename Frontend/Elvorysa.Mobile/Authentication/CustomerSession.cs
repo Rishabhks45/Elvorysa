@@ -1,15 +1,13 @@
 using System.Net;
 using Elvorysa.ApiClient;
 using Elvorysa.Contracts;
-using Microsoft.Maui.Storage;
 
 namespace Elvorysa.Mobile.Authentication;
 
 // Single session per app process. Only refresh credentials survive an app restart.
 // All credential transitions share one gate, including logout and restore.
-public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
+public sealed class CustomerSession(AuthApiClient auth, IRefreshCredentialStore storage, TimeProvider clock) : ISessionIdentitySource
 {
-    private const string StorageKey = "elvorysa.customer.refresh.v1";
     private readonly SemaphoreSlim gate = new(1, 1);
     private AuthResponse? current;
     private bool restored;
@@ -63,7 +61,7 @@ public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
                 throw new HttpRequestException("Session changed.", null, HttpStatusCode.Unauthorized);
             if (current is null && restored)
                 throw new HttpRequestException("Sign in required.", null, HttpStatusCode.Unauthorized);
-            if (current is null || current.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.AddSeconds(30))
+            if (current is null || current.AccessTokenExpiresAt <= clock.GetUtcNow().AddSeconds(30))
             {
                 await RefreshCoreAsync(ct);
                 restored = true;
@@ -87,17 +85,34 @@ public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
         finally { gate.Release(); }
     }
 
+    // A revoked/rejected access token must not leave a false signed-in UI.
+    // Never replay a mutation, or clear a newer session/token because of a late response.
+    public async Task RejectAccessTokenAsync(SessionIdentity owner, string? rejectedToken)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            if (ReferenceEquals(owner, Identity) && current is not null &&
+                rejectedToken is not null && string.Equals(current.AccessToken, rejectedToken, StringComparison.Ordinal))
+            { Clear(); restored = true; }
+        }
+        finally { gate.Release(); }
+    }
+
     private async Task RefreshCoreAsync(CancellationToken ct)
     {
-        var token = current?.RefreshToken ?? await SecureStorage.Default.GetAsync(StorageKey);
+        var token = current?.RefreshToken ?? await storage.ReadAsync();
         if (string.IsNullOrWhiteSpace(token)) { Clear(); return; }
-        if (current is not null && current.RefreshTokenExpiresAt <= DateTimeOffset.UtcNow)
+        if (current is not null && current.RefreshTokenExpiresAt <= clock.GetUtcNow())
         { Clear(); return; }
         try
         {
             // Do not cancel a rotation after it has been dispatched; persist the returned credential first.
             ct.ThrowIfCancellationRequested();
-            await AcceptAsync(await auth.RefreshAsync(new RefreshTokenRequest(token), CancellationToken.None));
+            var response = await auth.RefreshAsync(new RefreshTokenRequest(token), CancellationToken.None);
+            if (Identity is { } previous && response.User.Id != previous.UserId)
+            { Clear(); throw new UnauthorizedAccessException("Refreshed account identity changed."); }
+            await AcceptAsync(response);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         { Clear(); }
@@ -105,13 +120,16 @@ public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
 
     private async Task AcceptAsync(AuthResponse response)
     {
-        if (response.User.Role != UserRole.Customer)
+        if (response.User.Role != UserRole.Customer || response.User.Id == Guid.Empty)
         {
             try { await auth.LogoutAsync(response.AccessToken); }
             finally { Clear(); }
             throw new UnauthorizedAccessException("Only customer accounts can sign in to this app.");
         }
-        try { await SecureStorage.Default.SetAsync(StorageKey, response.RefreshToken); }
+        if (string.IsNullOrWhiteSpace(response.AccessToken) || string.IsNullOrWhiteSpace(response.RefreshToken) ||
+            response.AccessTokenExpiresAt <= clock.GetUtcNow() || response.RefreshTokenExpiresAt <= clock.GetUtcNow())
+        { Clear(); throw new UnauthorizedAccessException("Invalid session credentials."); }
+        try { await storage.WriteAsync(response.RefreshToken); }
         catch
         {
             Clear();
@@ -131,9 +149,13 @@ public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
         await gate.WaitAsync(ct);
         try
         {
-            if (current is not null && current.AccessTokenExpiresAt <= DateTimeOffset.UtcNow)
+            if (current is not null && current.AccessTokenExpiresAt <= clock.GetUtcNow())
                 await RefreshCoreAsync(ct);
-            if (current is not null) await auth.LogoutAsync(current.AccessToken, false, ct);
+            if (current is not null)
+            {
+                try { await auth.LogoutAsync(current.AccessToken, false, ct); }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) { }
+            }
             Clear();
             restored = true;
         }
@@ -153,7 +175,7 @@ public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
         var previous = Identity;
         Volatile.Write(ref identity, null);
         Volatile.Write(ref current, null);
-        try { SecureStorage.Default.Remove(StorageKey); }
+        try { storage.Remove(); }
         finally { if (previous is not null) Changed?.Invoke(); }
     }
 }

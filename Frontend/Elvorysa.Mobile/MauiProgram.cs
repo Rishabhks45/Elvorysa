@@ -34,6 +34,8 @@ public static class MauiProgram
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddSingleton<GuestBag>();
         builder.Services.AddSingleton<CatalogState>();
+        builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+        builder.Services.AddSingleton<IRefreshCredentialStore, SecureRefreshCredentialStore>();
         builder.Services.AddSingleton<CustomerSession>();
         builder.Services.AddSingleton<ISessionIdentitySource>(sp => sp.GetRequiredService<CustomerSession>());
         builder.Services.AddSingleton<ShoppingState>();

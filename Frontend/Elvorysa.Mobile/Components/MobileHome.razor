@@ -69,7 +69,7 @@
     {
         // Only read-only browsing screens. Never discard a checkout, return, or profile form.
         var route = Current.Split('?')[0];
-        if (!disposed && Connectivity.Default.NetworkAccess == NetworkAccess.Internet &&
+        if (!disposed && Microsoft.Maui.Networking.Connectivity.Default.NetworkAccess == NetworkAccess.Internet &&
             route is "" or "categories" or "brands" or "collections" or "offers")
         { refreshVersion++; StateHasChanged(); }
     });

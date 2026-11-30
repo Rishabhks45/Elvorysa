@@ -22,6 +22,8 @@ public sealed class AccountApi(HttpClient http, CustomerSession session)
     {
         using var request = await Request(owner, HttpMethod.Get, Account + "/avatar", null, ct);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            await session.RejectAccessTokenAsync(owner, request.Headers.Authorization?.Parameter);
         Check(owner);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
@@ -73,6 +75,8 @@ public sealed class AccountApi(HttpClient http, CustomerSession session)
     {
         using var request = await Request(owner, method, path, data, ct);
         using var response = await http.SendAsync(request, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            await session.RejectAccessTokenAsync(owner, request.Headers.Authorization?.Parameter);
         var value = await response.ReadDataAsync<T>(ct);
         Check(owner);
         return value;

@@ -39,6 +39,10 @@ public sealed class CatalogApi(HttpClient http, CustomerSession session) : ICata
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await session.GetAccessTokenAsync(ct, owner));
         request.Content = JsonContent.Create(input);
         using var response = await http.SendAsync(request, ct);
-        return await response.ReadDataAsync<ReviewDto>(ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            await session.RejectAccessTokenAsync(owner, request.Headers.Authorization?.Parameter);
+        var review = await response.ReadDataAsync<ReviewDto>(ct);
+        if (!ReferenceEquals(owner, session.Identity)) throw new HttpRequestException("Session changed.", null, System.Net.HttpStatusCode.Unauthorized);
+        return review;
     }
 }

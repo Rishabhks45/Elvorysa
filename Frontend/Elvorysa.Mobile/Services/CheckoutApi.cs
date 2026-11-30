@@ -32,6 +32,8 @@ public sealed class CheckoutApi(HttpClient http, CustomerSession session)
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await session.GetAccessTokenAsync(ct, owner));
         if (input is not null) request.Content = JsonContent.Create(input);
         using var response = await http.SendAsync(request, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            await session.RejectAccessTokenAsync(owner, request.Headers.Authorization?.Parameter);
         var data = await response.ReadDataAsync<T>(ct);
         if (!ReferenceEquals(owner, session.Identity)) throw new HttpRequestException("Session changed.", null, HttpStatusCode.Unauthorized);
         return data;

@@ -30,7 +30,11 @@ public sealed class CustomerApi(HttpClient http, CustomerSession session) : ICus
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await http.SendAsync(request, ct);
-        return await response.ReadDataAsync<T>(ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            await session.RejectAccessTokenAsync(owner, request.Headers.Authorization?.Parameter);
+        var result = await response.ReadDataAsync<T>(ct);
+        if (!ReferenceEquals(owner, session.Identity)) throw new HttpRequestException("Session changed.", null, System.Net.HttpStatusCode.Unauthorized);
+        return result;
     }
 }
 
@@ -41,7 +45,9 @@ public static class ApiErrors
         UnauthorizedAccessException => "Only customer accounts can sign in.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } => "Your credentials or session are invalid. Please sign in again.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden } => "You do not have access to this resource.",
-        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict } => "This request conflicts with an existing record.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict } => "Price, stock, or record status may have changed. Refresh before retrying.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } => "This item or document is not available.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.ServiceUnavailable } => "The store is temporarily unavailable. Try again later.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => "Too many requests. Please try again later.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest } => "Please check the information you entered.",
         OperationCanceledException => "The request timed out or was cancelled. Try again.",
