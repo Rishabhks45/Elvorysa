@@ -135,6 +135,7 @@
 .elv-store-header .elv-utility{background:#70202d;color:#fff;font-size:12px}
 .elv-store-header .elv-main-header{min-height:84px}.elv-store-header .elv-search{background:#fbf8f6;border-color:#e9ddd6;border-radius:6px}
 .elv-store-header .elv-category-nav{justify-content:center;column-gap:clamp(14px,2vw,30px);border-bottom:1px solid #f2e9e4}
+@media(min-width:761px){.elv-store-header .elv-category-nav{column-gap:clamp(10px,1vw,16px)}}
 .elv-store-header .elv-category-nav> a,.elv-store-header .elv-category-disclosure summary{font-size:14px;font-weight:500;color:#302522}
 .elv-store-header .elv-category-nav a:hover,.elv-store-header .elv-category-disclosure summary:hover,.elv-store-header .elv-category-disclosure[open] summary{color:#9e3e49}
 .elv-home{color:var(--elv-ink)}.elv-home .section{margin:60px 0}.elv-home .section-head{margin-bottom:25px;align-items:flex-end}
