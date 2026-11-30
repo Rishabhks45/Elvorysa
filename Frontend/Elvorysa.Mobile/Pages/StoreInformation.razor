@@ -1,0 +1,44 @@
+@page "/help"
+@page "/privacy"
+@page "/terms"
+@page "/returns-policy"
+@implements IDisposable
+@inject AccountApi Api
+@inject NavigationManager Nav
+<h1>@Heading</h1><a href="/account">← Account</a>
+@if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Load">Retry</button></p> }
+@if (Busy) { <div class="skeleton hero" role="status" aria-label="Loading store information"></div> }
+@if (Data is { } data)
+{
+    @if (Path == "help")
+    {
+        <section class="panel"><h2>@data.TradeName support</h2>
+            @if (string.IsNullOrWhiteSpace(data.SupportEmail) && string.IsNullOrWhiteSpace(data.SupportPhone)) { <p>Support contact details are not published yet.</p> }
+            @if (!string.IsNullOrWhiteSpace(data.SupportEmail)) { <p>Email: @data.SupportEmail</p> }
+            @if (!string.IsNullOrWhiteSpace(data.SupportPhone)) { <p>Phone: @data.SupportPhone</p> }
+            <div class="shop-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/returns-policy">Returns policy</a></div>
+        </section>
+    }
+    else
+    {
+        var policy = Path switch { "privacy" => data.Policies?.Privacy, "terms" => data.Policies?.Terms, _ => data.Policies?.Returns };
+        @if (string.IsNullOrWhiteSpace(policy)) { <p>This policy has not been published by the store yet.</p> }
+        else { <section class="panel policy-text">@policy</section> }
+    }
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private string Path => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0];
+    private string Heading => Path switch { "privacy" => "Privacy policy", "terms" => "Terms & conditions", "returns-policy" => "Returns policy", _ => "Help & support" };
+    private PublicStoreSettings? Data; private bool Busy; private string? Error;
+    protected override Task OnInitializedAsync() => Load();
+    private async Task Load()
+    {
+        if (Busy) return; Busy = true; Error = null;
+        try { Data = await Api.Store(lifetime.Token); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

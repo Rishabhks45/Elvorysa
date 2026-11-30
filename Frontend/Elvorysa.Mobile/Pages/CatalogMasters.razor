@@ -37,7 +37,7 @@
                     @foreach (var child in Descendants(data.Categories, root.Id))
                     {
                         <a class="master-card" href="@($"/shop?categoryId={child.Id:D}")">
-                            @if (Configuration.ImageUrl(child.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                            @if (Configuration.ImageUrl(child.ImageUrl) is { } childImage) { <img src="@childImage" alt="" loading="lazy" /> }
                             else { <div class="master-placeholder">@(child.Name.Length > 0 ? child.Name[..1] : "")</div> }
                             <strong>@child.Name</strong>
                         </a>

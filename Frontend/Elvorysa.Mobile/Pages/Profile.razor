@@ -1,0 +1,112 @@
+@page "/account/profile"
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject AccountApi Api
+@inject CustomerSession Session
+@inject IJSRuntime JS
+<h1>My profile</h1><a href="/account">← Account</a>
+@if (!Owns) { <p>Sign in to manage your profile.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading profile"></div> }
+    @if (Data is { } data)
+    {
+        <section class="panel form">
+            <div class="avatar">
+                @if (AvatarUrl is not null) { <img src="@AvatarUrl" alt="Profile photo" /> }
+                else { <span>@(data.Profile.FirstName.Length > 0 ? data.Profile.FirstName[..1] : "?")</span> }
+            </div>
+            <label>Choose profile photo<InputFile id="@InputId" accept="image/png,image/jpeg,image/webp" OnChange="Choose" disabled="@Busy" /></label>
+            @if (CropOpen)
+            {
+                <div class="crop-preview"><canvas id="@CanvasId" width="384" height="384" aria-label="Square crop preview"></canvas></div>
+                <label>Horizontal position<input type="range" min="0" max="100" value="@X" @oninput="PanX" /></label>
+                <label>Vertical position<input type="range" min="0" max="100" value="@Y" @oninput="PanY" /></label>
+                <label>Zoom<input type="range" min="100" max="300" value="@Zoom" @oninput="ChangeZoom" /></label>
+                <button class="primary" disabled="@Busy" @onclick="Upload">Save cropped photo</button>
+                <button class="subtle" disabled="@Busy" @onclick="CancelCrop">Cancel crop</button>
+            }
+            @if (data.HasAvatar) { <button class="subtle" disabled="@Busy" @onclick="Remove">Remove photo</button> }
+        </section>
+        <form class="panel form" @onsubmit="Save" @onsubmit:preventDefault>
+            <label>First name<input required maxlength="100" @bind="First" /></label>
+            <label>Last name<input required maxlength="100" @bind="Last" /></label>
+            <label>Email<input readonly value="@data.Profile.Email" /></label>
+            <small>@(data.Profile.EmailVerified ? "Email verified" : "Email not verified")</small>
+            <label>Mobile<input type="tel" maxlength="10" pattern="[0-9]{10}" @bind="Mobile" /></label>
+            <small>@(data.Profile.MobileVerified ? "Mobile verified" : "Mobile not verified")</small>
+            <button class="primary" type="submit" disabled="@Busy">Save profile</button>
+        </form>
+    }
+    <button class="subtle" disabled="@Busy" @onclick="Load">Refresh profile</button>
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly string InputId = "avatar-input-" + Guid.NewGuid().ToString("N"), CanvasId = "avatar-crop-" + Guid.NewGuid().ToString("N");
+    private SessionIdentity? owner;
+    private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private CustomerAccountDto? Data;
+    private string First = "", Last = "", Mobile = "";
+    private string? AvatarUrl, Error, Notice;
+    private bool Busy, CropOpen, PendingPreview, disposed;
+    private int X = 50, Y = 50, Zoom = 100;
+    protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += SessionChanged; return Load(); }
+    private void SessionChanged() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Data = null; AvatarUrl = null; First = Last = Mobile = ""; CropOpen = false; } StateHasChanged(); }); }
+    private void Apply(CustomerAccountDto data) { Data = data; First = data.Profile.FirstName; Last = data.Profile.LastName; Mobile = data.Profile.Mobile ?? ""; }
+    private async Task ReadAvatar(SessionIdentity who)
+    {
+        var bytes = await Api.Avatar(who, lifetime.Token);
+        if (Owns) AvatarUrl = bytes is null ? null : "data:image/png;base64," + Convert.ToBase64String(bytes);
+    }
+    private Task Load() => Run(async who => { Apply(await Api.Profile(who, lifetime.Token)); await ReadAvatar(who); });
+    private Task Save() => Run(async who =>
+    {
+        var data = await Api.Update(who, new(First, Last, string.IsNullOrWhiteSpace(Mobile) ? null : Mobile), lifetime.Token);
+        await Session.UpdateProfileAsync(who, data.Profile, lifetime.Token);
+        if (Owns) { Apply(data); Notice = "Profile saved."; }
+    });
+    private void Choose(InputFileChangeEventArgs e)
+    {
+        Error = Notice = null;
+        if (e.File.Size > 8 * 1024 * 1024) { Error = "Choose an image smaller than 8 MB."; return; }
+        X = Y = 50; Zoom = 100; CropOpen = true; PendingPreview = true;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!PendingPreview || disposed || !Owns) return;
+        PendingPreview = false;
+        try { await JS.InvokeVoidAsync("elvAvatar.load", lifetime.Token, InputId, CanvasId); }
+        catch (Exception) when (!disposed) { CropOpen = false; Error = "Unable to open image. Choose a PNG, JPEG or WebP photo."; StateHasChanged(); }
+    }
+    private Task PanX(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var n)) X = n; return Draw(); }
+    private Task PanY(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var n)) Y = n; return Draw(); }
+    private Task ChangeZoom(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var n)) Zoom = n; return Draw(); }
+    private async Task Draw()
+    {
+        try { await JS.InvokeVoidAsync("elvAvatar.draw", lifetime.Token, CanvasId, X, Y, Zoom); }
+        catch (Exception) when (!disposed) { Error = "Unable to preview crop."; }
+    }
+    private async Task CancelCrop() { CropOpen = false; PendingPreview = false; try { await JS.InvokeVoidAsync("elvAvatar.clear", CanvasId, InputId); } catch { } }
+    private Task Upload() => Run(async who =>
+    {
+        var base64 = await JS.InvokeAsync<string>("elvAvatar.png", lifetime.Token, CanvasId);
+        var bytes = Convert.FromBase64String(base64);
+        if (bytes.Length > 1024 * 1024) throw new InvalidDataException("Image too large.");
+        var data = await Api.UploadAvatar(who, bytes, lifetime.Token);
+        if (Owns) { Data = data; await ReadAvatar(who); await CancelCrop(); Notice = "Profile photo saved."; }
+    });
+    private Task Remove() => Run(async who => { var data = await Api.RemoveAvatar(who, lifetime.Token); if (Owns) { Data = data; AvatarUrl = null; Notice = "Photo removed."; } });
+    private async Task Run(Func<SessionIdentity, Task> action)
+    {
+        if (Busy || disposed || owner is not { } who || !Owns) return;
+        Busy = true; Error = Notice = null;
+        try { await action(who); }
+        catch (Exception ex) when (!disposed && Owns) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= SessionChanged; lifetime.Cancel(); lifetime.Dispose(); }
+}

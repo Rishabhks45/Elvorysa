@@ -1,0 +1,60 @@
+@page "/account/wallet"
+@page "/account/loyalty"
+@page "/account/gift-cards"
+@page "/account/transactions"
+@implements IDisposable
+@inject AccountApi Api
+@inject CustomerSession Session
+@inject NavigationManager Nav
+<h1>@Heading</h1><a href="/account">← Account</a>
+@if (!Owns) { <p>Sign in to view rewards.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Busy && Balance is null) { <div class="skeleton hero" role="status" aria-label="Loading rewards"></div> }
+    @if (Balance is { } b)
+    {
+        <div class="reward-grid">
+            @if (Kind is null or "Wallet") { <article class="panel"><small>Wallet balance</small><h2>₹@b.WalletBalance.ToString("0.00")</h2><p>@(b.WalletActive ? "Active wallet" : "No active wallet")</p></article> }
+            @if (Kind is null or "Loyalty") { <article class="panel"><small>Available points</small><h2>@b.AvailablePoints</h2><p>Lifetime earned: @b.LifetimePoints</p></article> }
+            @if (Kind is null or "Gift card") { <article class="panel"><h2>Gift cards</h2><p>View your gift card activity below. Code eligibility and remaining value are checked at checkout.</p></article> }
+        </div>
+        <p>@(b.CheckoutRedemptionEnabled ? "Eligible store credits may be used at checkout." : "Checkout redemption is currently unavailable.")</p>
+    }
+    <h2>Transaction history</h2>
+    @if (History is { } page)
+    {
+        @foreach (var row in page.Items.Where(x => Kind is null || x.Kind == Kind))
+        {
+            <article class="panel transaction" @key="row.Id">
+                <div><strong>@row.Type</strong><p>@row.Kind · @row.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</p>@if (!string.IsNullOrWhiteSpace(row.Description)) { <small>@row.Description</small> }</div>
+                <strong>@(row.Amount is decimal amount ? "₹" + amount.ToString("0.00") : row.Points is long points ? points + " pts" : "—")</strong>
+            </article>
+        }
+        @if (!page.Items.Any(x => Kind is null || x.Kind == Kind)) { <p>No matching transactions on this page.</p> }
+        <div class="shop-toolbar"><button class="subtle" disabled="@(Busy || page.Page <= 1)" @onclick="() => LoadHistory(page.Page - 1)">Previous</button><small>All activity page @page.Page</small><button class="subtle" disabled="@(Busy || (long)page.Page * page.PageSize >= page.TotalCount)" @onclick="() => LoadHistory(page.Page + 1)">Next</button></div>
+    }
+    <button class="subtle" disabled="@Busy" @onclick="Load">Refresh</button>
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner;
+    private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private string? Kind => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] switch { "account/wallet" => "Wallet", "account/loyalty" => "Loyalty", "account/gift-cards" => "Gift card", _ => null };
+    private string Heading => Kind switch { "Wallet" => "My wallet", "Loyalty" => "Loyalty points", "Gift card" => "Gift cards", _ => "Transaction history" };
+    private CustomerRewardsDto? Balance; private PageResult<RewardHistoryDto>? History;
+    private string? Error; private bool Busy, disposed;
+    protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += Changed; return Load(); }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Balance = null; History = null; } StateHasChanged(); }); }
+    private Task Load() => Run(async who => { Balance = await Api.Rewards(who, lifetime.Token); History = await Api.History(who, 1, lifetime.Token); });
+    private Task LoadHistory(int page) => Run(async who => History = await Api.History(who, page, lifetime.Token));
+    private async Task Run(Func<SessionIdentity, Task> action)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return; Busy = true; Error = null;
+        try { await action(who); }
+        catch (Exception ex) when (!disposed && Owns) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}

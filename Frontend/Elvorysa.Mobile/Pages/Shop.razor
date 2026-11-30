@@ -35,7 +35,7 @@
         @foreach (var group in Metadata?.Attributes ?? [])
         {
             <label @key="group.AttributeId">@group.Name
-                <select value="@Filters.GetValueOrDefault(group.AttributeId, "")" @onchange="e => SetFilter(group.AttributeId, e.Value?.ToString() ?? "")">
+                <select value="@(Filters.GetValueOrDefault(group.AttributeId, string.Empty))" @onchange="@(e => SetFilter(group.AttributeId, e.Value?.ToString() ?? string.Empty))">
                     <option value="">Any</option>
                     @foreach (var option in group.Options) { <option value="@option.Key">@option.Label</option> }
                 </select>

@@ -75,6 +75,18 @@ public sealed class CustomerSession(AuthApiClient auth) : ISessionIdentitySource
         finally { gate.Release(); }
     }
 
+    public async Task UpdateProfileAsync(SessionIdentity owner, UserProfileDto profile, CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (!ReferenceEquals(owner, Identity) || current is null || profile.Id != owner.UserId || profile.Role != UserRole.Customer)
+                throw new HttpRequestException("Session changed.", null, HttpStatusCode.Unauthorized);
+            Volatile.Write(ref current, current with { User = profile });
+        }
+        finally { gate.Release(); }
+    }
+
     private async Task RefreshCoreAsync(CancellationToken ct)
     {
         var token = current?.RefreshToken ?? await SecureStorage.Default.GetAsync(StorageKey);

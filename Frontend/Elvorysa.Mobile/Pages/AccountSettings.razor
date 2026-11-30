@@ -1,0 +1,41 @@
+@page "/account/settings"
+@page "/account/notifications"
+@implements IDisposable
+@inject AccountApi Api
+@inject CustomerSession Session
+<h1>Settings &amp; notifications</h1><a href="/account">← Account</a>
+@if (!Owns) { <p>Sign in to manage your preferences.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    <section class="panel form"><h2>Shopping bag reminders</h2><p>Optional email reminders about items left in your bag.</p>
+        @if (Loaded)
+        {
+            <label class="check-row"><input type="checkbox" @bind="Enabled" disabled="@Busy" /> Allow email reminders</label>
+            <button class="primary" disabled="@Busy" @onclick="Save">Save preference</button>
+        }
+        else if (Busy) { <div class="skeleton detail-lines" role="status" aria-label="Loading preferences"></div> }
+        <button class="subtle" disabled="@Busy" @onclick="Load">Reload preferences</button>
+    </section>
+    <p>Push notifications are not configured in this version.</p>
+    <div class="account-menu"><a href="/account/profile">Profile settings <span>›</span></a><a href="/account">Sign out or manage account <span>›</span></a><a href="/privacy">Privacy policy <span>›</span></a><a href="/terms">Terms &amp; conditions <span>›</span></a></div>
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private bool Enabled, Loaded, Busy, disposed; private string? Error, Notice;
+    protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += Changed; return Load(); }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Loaded = Enabled = false; } StateHasChanged(); }); }
+    private Task Load() => Run(async who => { Enabled = (await Api.Reminders(who, lifetime.Token)).Enabled; Loaded = true; });
+    private Task Save() => Run(async who => { Enabled = (await Api.SaveReminders(who, Enabled, lifetime.Token)).Enabled; Notice = "Preference saved."; });
+    private async Task Run(Func<SessionIdentity, Task> action)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return; Busy = true; Error = Notice = null;
+        try { await action(who); }
+        catch (Exception ex) when (!disposed && Owns) { Loaded = false; Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}

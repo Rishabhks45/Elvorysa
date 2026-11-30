@@ -8,6 +8,7 @@
 {
     <section class="panel">
         <h2>Hello, @user.FirstName</h2><p>@user.Email</p>
+        <AccountMenu />
         <button class="primary" disabled="@Busy" @onclick="Logout">Sign out</button>
         @if (Error is not null) { <button class="subtle" disabled="@Busy" @onclick="Forget">Sign out on this device only</button> }
     </section>
@@ -40,6 +41,7 @@ else
             <button type="button" class="subtle" disabled="@Busy" @onclick='() => Change("login")'>Back to sign in</button>
         }
     </form>
+    <div class="shop-links"><a href="/help">Help &amp; support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
 }
 @code {
     private readonly CancellationTokenSource lifetime = new();

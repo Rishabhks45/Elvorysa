@@ -1,0 +1,78 @@
+@page "/account/addresses"
+@implements IDisposable
+@inject AccountApi Api
+@inject CustomerSession Session
+<h1>Saved addresses</h1><a href="/account">← Account</a>
+@if (!Owns) { <p>Sign in to manage your addresses.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    <button class="primary" disabled="@(Busy || Rows is null || Rows.Length >= 20)" @onclick="Add">Add address</button>
+    @if (Busy && Rows is null) { <div class="skeleton hero" role="status" aria-label="Loading addresses"></div> }
+    @if (Editing)
+    {
+        <form class="panel form" @onsubmit="Save" @onsubmit:preventDefault>
+            <h2>@(EditId is null ? "New address" : "Edit address")</h2>
+            <label>Address type<select @bind="Type"><option>Shipping</option><option>Billing</option><option>Other</option></select></label>
+            <label>Full name<input required maxlength="160" @bind="Name" /></label>
+            <label>Mobile<input required type="tel" pattern="[0-9]{10}" maxlength="10" @bind="Mobile" /></label>
+            <label>Address line 1<input required maxlength="250" @bind="Line1" /></label>
+            <label>Address line 2<input maxlength="250" @bind="Line2" /></label>
+            <label>City<input required maxlength="100" @bind="City" /></label>
+            <label>State<input required maxlength="100" @bind="State" /></label>
+            <label>Indian PIN code<input required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" @bind="Pin" /></label>
+            <label class="check-row"><input type="checkbox" @bind="Default" /> Default for this address type</label>
+            <button class="primary" type="submit" disabled="@Busy">Save address</button>
+            <button class="subtle" type="button" disabled="@Busy" @onclick="Cancel">Cancel</button>
+        </form>
+    }
+    @if (Rows is { } rows)
+    {
+        @if (rows.Length == 0) { <p>No saved addresses.</p> }
+        @foreach (var row in rows)
+        {
+            <article class="panel address-card" @key="row.Id">
+                <div class="shop-toolbar"><strong>@row.Type</strong>@if (row.IsDefault) { <small class="pill">Default</small> }</div>
+                <strong>@row.FullName</strong><p>@row.AddressLine1 @row.AddressLine2<br />@row.City, @row.State — @row.PostalCode<br />@row.Mobile</p>
+                <div class="shop-links"><button class="subtle outline" disabled="@Busy" @onclick="() => Edit(row)">Edit</button>
+                @if (!row.IsDefault) { <button class="subtle outline" disabled="@Busy" @onclick="() => MakeDefault(row.Id)">Set default</button> }
+                <button class="subtle" disabled="@Busy" @onclick="() => DeleteId = row.Id">Delete</button></div>
+                @if (DeleteId == row.Id) { <p>Delete this address?</p><button class="primary" disabled="@Busy" @onclick="() => Delete(row.Id)">Confirm delete</button><button class="subtle" @onclick="() => DeleteId = null">Cancel</button> }
+            </article>
+        }
+    }
+    <button class="subtle" disabled="@Busy" @onclick="Load">Refresh addresses</button>
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner;
+    private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private AddressDto[]? Rows;
+    private bool Busy, Editing, Default, disposed;
+    private Guid? EditId, DeleteId;
+    private string Type = "Shipping", Name = "", Mobile = "", Line1 = "", Line2 = "", City = "", State = "", Pin = "";
+    private string? Error, Notice;
+    protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += Changed; return Load(); }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Rows = null; Cancel(); } StateHasChanged(); }); }
+    private Task Load() => Run(async who => Rows = await Api.Addresses(who, lifetime.Token));
+    private void Add() { Cancel(); Editing = true; }
+    private void Edit(AddressDto row)
+    {
+        EditId = row.Id; Type = row.Type; Name = row.FullName; Mobile = row.Mobile; Line1 = row.AddressLine1; Line2 = row.AddressLine2 ?? "";
+        City = row.City; State = row.State; Pin = row.PostalCode; Default = row.IsDefault; Editing = true; DeleteId = null;
+    }
+    private void Cancel() { Editing = false; EditId = DeleteId = null; Type = "Shipping"; Name = Mobile = Line1 = Line2 = City = State = Pin = ""; Default = false; }
+    private Task Save() => Run(async who => { Rows = await Api.SaveAddress(who, EditId, new(Type, Name, Mobile, Line1, Line2, City, State, Pin, Default), lifetime.Token); Cancel(); Notice = "Address saved."; });
+    private Task Delete(Guid id) => Run(async who => { Rows = await Api.DeleteAddress(who, id, lifetime.Token); Cancel(); Notice = "Address removed."; });
+    private Task MakeDefault(Guid id) => Run(async who => { Rows = await Api.DefaultAddress(who, id, lifetime.Token); Notice = "Default updated."; });
+    private async Task Run(Func<SessionIdentity, Task> action)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return; Busy = true; Error = Notice = null;
+        try { await action(who); }
+        catch (Exception ex) when (!disposed && Owns) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}
