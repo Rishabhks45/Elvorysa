@@ -25,6 +25,6 @@ public static class RazorpayWebhookEvents
 }
 public sealed record RazorpayWebhookEventDto(Guid Id, string Mode, string EventId, string EventType, string? AccountId,
     string? GatewayOrderId, string? GatewayPaymentId, string? GatewayRefundId, long? AmountMinor, string? Currency,
-    string? EntityStatus, DateTimeOffset? ProviderCreatedAt, DateTimeOffset ReceivedAt, string Status, DateTimeOffset? ProcessedAt);
+    string? EntityStatus, DateTimeOffset? ProviderCreatedAt, DateTimeOffset ReceivedAt, string Status, DateTimeOffset? ProcessedAt, int AttemptCount=0, DateTimeOffset? NextAttemptAt=null, string? LastError=null);
 public sealed record WebhookEventSearch(PaymentGatewayMode? Mode = null, string? Status = null, int Page = 1, int PageSize = 50);
 public sealed record WebhookReceipt(bool Duplicate);

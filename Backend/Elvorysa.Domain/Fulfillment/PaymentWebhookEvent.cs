@@ -20,4 +20,7 @@ public sealed class PaymentWebhookEvent
     public DateTimeOffset ReceivedAt { get; set; }
     public string Status { get; set; } = "Pending";
     public DateTimeOffset? ProcessedAt { get; set; }
+    public int AttemptCount { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
+    public string? LastError { get; set; }
 }

@@ -91,5 +91,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         Migrations.CreditNoteSchemaModel.Configure(b);
         Migrations.ReturnWindowSchemaModel.Configure(b);
         Migrations.CancellationReviewSchemaModel.Configure(b);
+        Migrations.WebhookRetrySchemaModel.Configure(b);
     }
 }

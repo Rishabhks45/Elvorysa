@@ -66,7 +66,7 @@ public sealed class RazorpayWebhookInbox(ElvorysaDbContext db, IGatewaySecretPro
         if (search.Status is not null) q = q.Where(x => x.Status == search.Status);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(x => x.ReceivedAt).ThenByDescending(x => x.Id).Skip((search.Page - 1) * search.PageSize).Take(search.PageSize)
-            .Select(x => new RazorpayWebhookEventDto(x.Id, x.Mode, x.EventId, x.EventType, x.AccountId, x.GatewayOrderId, x.GatewayPaymentId, x.GatewayRefundId, x.AmountMinor, x.Currency, x.EntityStatus, x.ProviderCreatedAt, x.ReceivedAt, x.Status, x.ProcessedAt)).ToListAsync(ct);
+            .Select(x => new RazorpayWebhookEventDto(x.Id, x.Mode, x.EventId, x.EventType, x.AccountId, x.GatewayOrderId, x.GatewayPaymentId, x.GatewayRefundId, x.AmountMinor, x.Currency, x.EntityStatus, x.ProviderCreatedAt, x.ReceivedAt, x.Status, x.ProcessedAt,x.AttemptCount,x.NextAttemptAt,x.LastError)).ToListAsync(ct);
         return new(rows, total, search.Page, search.PageSize);
     }
 }

@@ -12,7 +12,7 @@ public sealed class RazorpayReconciliationWorker(IServiceScopeFactory scopes,IOp
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if(!options.Value.ReconciliationEnabled)return;
-        var offset=0;
+
         while(!stoppingToken.IsCancellationRequested)
         {
             try
@@ -21,9 +21,8 @@ public sealed class RazorpayReconciliationWorker(IServiceScopeFactory scopes,IOp
                 await using(var scope=scopes.CreateAsyncScope())
                 {
                     var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-                    ids = await sender.Send(new PendingRazorpayWebhookIdsQuery(options.Value.Mode, offset, BatchSize), stoppingToken);
+                    ids = await sender.Send(new PendingRazorpayWebhookIdsQuery(options.Value.Mode, 0, BatchSize), stoppingToken);
                 }
-                offset = ids.Count < BatchSize ? 0 : offset + ids.Count;
                 foreach(var id in ids)
                 {
                     try
@@ -33,7 +32,7 @@ public sealed class RazorpayReconciliationWorker(IServiceScopeFactory scopes,IOp
                         await sender.Send(new ReconcileRazorpayWebhookCommand(id), stoppingToken);
                     }
                     catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){return;}
-                    catch(Exception ex){logger.LogWarning("Razorpay inbox event {EventId} remains pending; {ErrorType}.",id,ex.GetType().Name);}
+                    catch(Exception ex){logger.LogWarning("Razorpay inbox event {EventId} reconciliation attempt failed; {ErrorType}.",id,ex.GetType().Name);}
                 }
             }
             catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){return;}

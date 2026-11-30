@@ -6,6 +6,8 @@ public interface IPaymentMaintenanceReader
 {
     Task<IReadOnlyList<Guid>> PendingWebhookIds(string mode, int offset, int limit, CancellationToken ct);
     Task<string?> PendingWebhookType(Guid eventId, CancellationToken ct);
+    Task<int?> ClaimWebhook(Guid eventId,CancellationToken ct);
+    Task FinishWebhook(Guid eventId,int attempt,string reason,CancellationToken ct);
     Task<IReadOnlyList<Guid>> ExpiredUnpaidOrderIds(DateTimeOffset cutoff, int limit, CancellationToken ct);
 }
 
@@ -30,13 +32,24 @@ public sealed class ReconcileRazorpayWebhookHandler(IPaymentMaintenanceReader re
 {
     public async Task Handle(ReconcileRazorpayWebhookCommand request, CancellationToken ct)
     {
-        var eventType = await reader.PendingWebhookType(request.EventId, ct);
-        if (eventType is null) return;
-
-        if (eventType.StartsWith("refund.", StringComparison.Ordinal))
-            await refunds.ReconcileEvent(request.EventId, ct);
-        else
-            await payments.ReconcilePaymentEvent(request.EventId, ct);
+        var attempt=await reader.ClaimWebhook(request.EventId,ct);
+        if(attempt is null)return;
+        var reason="Not yet reconciled";
+        try
+        {
+            var eventType=await reader.PendingWebhookType(request.EventId,ct);
+            if(eventType is null)return;
+            if(eventType.StartsWith("refund.",StringComparison.Ordinal))
+                await refunds.ReconcileEvent(request.EventId,ct);
+            else
+                await payments.ReconcilePaymentEvent(request.EventId,ct);
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception ex){reason=ex.GetType().Name;throw;}
+        finally
+        {
+            if(!ct.IsCancellationRequested)await reader.FinishWebhook(request.EventId,attempt.Value,reason,ct);
+        }
     }
 }
 
