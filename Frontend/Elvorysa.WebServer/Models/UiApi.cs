@@ -14,7 +14,7 @@ public sealed class UiApi(IJSRuntime js)
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public event Action? ShoppingChanged;
     public void NotifyShoppingChanged() => ShoppingChanged?.Invoke();
-    public async Task<T> Send<T>(string method, string path, object? body = null)
+    public async Task<T> Send<T>(string method, string path, object? body = null, bool notifyShopping = true)
     {
         var response = await js.InvokeAsync<UiResponse>("elvorysaApi", method, path, body is null ? null : JsonSerializer.Serialize(body, Json));
         if (response.Status is < 200 or >= 300)
@@ -40,7 +40,7 @@ public sealed class UiApi(IJSRuntime js)
         if (typeof(T) == typeof(bool) && string.IsNullOrWhiteSpace(response.Body)) return (T)(object)true;
         var envelope = JsonSerializer.Deserialize<ApiResponse<T>>(response.Body, Json);
         if (envelope is null || !envelope.Success || envelope.Data is null) throw new UiApiException(502, "Invalid API response.");
-        if (!string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) &&
+        if (notifyShopping && !string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) &&
             (path.StartsWith("backend/shopping/", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("backend/checkout/orders", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("backend/orders/", StringComparison.OrdinalIgnoreCase)))

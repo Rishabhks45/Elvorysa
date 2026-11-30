@@ -3,6 +3,7 @@
 @attribute [StreamRendering]
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Elvorysa.WebServer.Services.Shopping.IShoppingService ShoppingService
 @inject Microsoft.JSInterop.IJSRuntime GuestJs
 @using Elvorysa.WebServer.Services.Catalog
 @inject IPublicCatalogService PublicStore
@@ -241,7 +242,7 @@
         ShoppingMessage = "";
         try
         {
-            await Session.LoadAsync();
+            await Session.EnsureAsync();
             if (Session.User is null)
             {
                 await GuestBag.Set(GuestJs, Variant.Id, Slug, 1, Variant.AvailableQuantity, true);
@@ -249,9 +250,7 @@
                 ShoppingMessage = "Added to bag.";
                 return;
             }
-            var cart = await Api.Get<CustomerCartDto>("shopping/cart");
-            var qty = (cart.Items.FirstOrDefault(x => x.VariantId == Variant.Id)?.Quantity ?? 0) + 1;
-            await Api.Save<CustomerCartDto>("PUT", "shopping/cart/items/" + Variant.Id, new SetCartItemRequest(qty));
+            await ShoppingService.AddCartItemAsync(Variant.Id);
             ShoppingMessage = "Added to bag.";
         }
         catch (UiApiException e)when (e.Status == 401)
@@ -280,13 +279,13 @@
         ShoppingMessage = "";
         try
         {
-            await Session.LoadAsync();
+            await Session.EnsureAsync();
             if (Session.User is null)
             {
                 Nav.NavigateTo(LoginUrl());
                 return;
             }
-            await Api.Save<WishlistItemDto[]>("PUT", "shopping/wishlist/" + Product.Id, new { });
+            await ShoppingService.SetWishlistAsync(Product.Id,true);
             ShoppingMessage = "Saved to wishlist.";
         }
         catch (UiApiException e)when (e.Status == 401)

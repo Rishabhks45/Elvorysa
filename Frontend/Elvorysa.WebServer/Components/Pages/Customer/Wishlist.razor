@@ -2,6 +2,7 @@
 @layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
+@inject Elvorysa.WebServer.Services.Shopping.IShoppingService ShoppingService
 @inject UiSession Session
 <PageTitle>Wishlist | ELVORYSA</PageTitle>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
@@ -210,7 +211,7 @@
                 }
                 if (Session.Staff)
                     return;
-                var items = Api.Get<WishlistItemDto[]>("shopping/wishlist");
+                var items = ShoppingService.GetWishlistAsync();
                 var cats = Api.Get<CategoryDto[]>("categories");
                 await Task.WhenAll(items, cats);
                 Items = await items;
@@ -245,7 +246,7 @@
         Error = "";
         try
         {
-            Items = await Api.Send<WishlistItemDto[]>("DELETE", "backend/shopping/wishlist/" + id);
+            Items = await ShoppingService.SetWishlistAsync(id,false);
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -274,9 +275,7 @@
         try
         {
             var v = p.Variants[0];
-            var cart = await Api.Get<CustomerCartDto>("shopping/cart");
-            var qty = (cart.Items.FirstOrDefault(x => x.VariantId == v.Id)?.Quantity ?? 0) + 1;
-            await Api.Save<CustomerCartDto>("PUT", "shopping/cart/items/" + v.Id, new SetCartItemRequest(qty));
+            await ShoppingService.AddCartItemAsync(v.Id);
             Message = "Added to bag.";
         }
         catch (UiApiException e)when (e.Status == 401)
