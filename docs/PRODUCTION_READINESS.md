@@ -23,7 +23,7 @@ dotnet restore Elvorysa.Core.slnx
 dotnet build Elvorysa.Core.slnx --no-restore
 dotnet test Elvorysa.Core.slnx --no-build
 dotnet publish Backend/Elvorysa.Api/Elvorysa.Api.csproj -c Release
-dotnet publish Frontend/Elvorysa.Web/Elvorysa.Web.csproj -c Release
+dotnet publish Frontend/Elvorysa.WebServer/Elvorysa.WebServer.csproj -c Release
 ```
 Apply migrations from a controlled deployment process after backup and a verified restore. Use API readiness `/api/v1/health/ready` to check DB connectivity. Readiness does not certify migrations or all dependencies.
 

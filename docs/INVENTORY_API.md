@@ -59,4 +59,4 @@ Concurrency: shared PostgreSQL transaction advisory lock (721948563, same as cat
 
 Added tests for stock arithmetic, insufficient stock, reserve/dispatch/release/return deltas, invalid quantity/reason/date range, and endpoint authorization. Auth endpoint tests use an auth double. Test source is not executed. Run dotnet build Elvorysa.Core.slnx and dotnet test Elvorysa.Core.slnx after restoring packages. On a disposable migrated PostgreSQL database additionally test simultaneous adjustments, duplicate request IDs, order-line reservation isolation, partial dispatch/cancellation, invalid return and duplicate restock, lock rollback and archived history. Verify reporting SQL translation and role boundaries. No runtime, DB or browser testing was performed in authoring environment.
 
-Shared InventoryAdminApiClient registered in Web server, WASM and MAUI. Existing UI remains demo data; integrate Inventory, LowStock, StockTransactions and reports screens later.
+Shared InventoryAdminApiClient registered in WebServer and MAUI.

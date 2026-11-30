@@ -1,0 +1,49 @@
+@page "/api-status"
+@using Elvorysa.ApiClient
+@using Elvorysa.Contracts
+@using Elvorysa.UI
+@inject ElvorysaClient Client
+<PageTitle>ELVORYSA | API status</PageTitle>
+<main class="shell inner-page">
+    <h1>API connectivity</h1>
+    <p>Current render mode: Server</p>
+    <ApiStatusBadge Status="@(Health?.Status??"Unavailable")" />
+    @if(Error is not null)
+    {
+        <p role="alert">@Error</p>
+    }
+    <button type="button" class="outline-btn" @onclick="Load">Check API</button>
+    <a href="/">Return home</a>
+</main>
+
+@code
+{
+    [PersistentState]
+    public ApiHealth? Health { get; set; }
+    [PersistentState]
+    public string? Error { get; set; }
+    protected override async Task OnInitializedAsync()
+    {
+        if (Health is null && Error is null)
+            await Load();
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            Health = await Client.GetHealthAsync();
+            Error = null;
+        }
+        catch (HttpRequestException)
+        {
+            Health = null;
+            Error = "API is unavailable. Start Elvorysa.Api on port 5081.";
+        }
+        catch (TaskCanceledException)
+        {
+            Health = null;
+            Error = "API request timed out.";
+        }
+    }
+}

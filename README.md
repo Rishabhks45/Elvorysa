@@ -1,6 +1,6 @@
 # ELVORYSA — architecture foundation
 
-.NET 10 modular monolith, separate ASP.NET Core API, PostgreSQL, Blazor Web App (Interactive Auto with default prerendering), MAUI Blazor Hybrid foundation. Admin and Customer remain in one web application. Existing 69 routed Razor page files and assets are migrated as a demo; their internal GlowBeauty namespace and many GLOW UI labels remain for compatibility. Backend JWT authentication source is implemented; the migrated UI still uses demo authentication/data and no production checkout.
+.NET 10 modular monolith, separate ASP.NET Core API, PostgreSQL, Blazor Server Web App (`InteractiveServer` with default prerendering), MAUI Blazor Hybrid foundation. Admin and Customer remain in one web application (`Frontend/Elvorysa.WebServer`).
 
 ## Run on Windows (without MAUI workloads)
 ```powershell
@@ -13,11 +13,11 @@ Set the JWT signing key before starting the API; see [authentication setup](docs
 In two terminals:
 ```powershell
 dotnet run --project Backend/Elvorysa.Api
-dotnet run --project Frontend/Elvorysa.Web
+dotnet run --project Frontend/Elvorysa.WebServer
 ```
 API: http://localhost:5081/api/v1/health  
-Web: http://localhost:5080  
-Prerendered API check: http://localhost:5080/api-status  
+Web: http://localhost:5082  
+Prerendered API check: http://localhost:5082/api-status  
 Development OpenAPI: http://localhost:5081/openapi/v1.json
 
 ## Database
@@ -35,9 +35,9 @@ dotnet ef database update --project Backend/Elvorysa.Persistence --startup-proje
 The API health endpoint does not check database connectivity. Catalog endpoints require migrated tables and data.
 
 ## Frontend
-Both Web hosts register the same demo services and API client. Interactive Auto chooses server or WebAssembly for a rendering session; it does not live-migrate state. API status uses PersistentState for public response data only. Existing catalogue, cart, admin records and demo identity are still scoped to the current runtime. Do not put secrets or production authorization in Web.Client. Backend JWT policies exist; browser/mobile secure token storage, UI authentication and DTO-based data integration are pending.
-Demo staff: admin@glowbeauty.com / Admin@123; backoffice@glowbeauty.com / Backoffice@123. Fictional demo details only.
-Tailwind: run npm install and npm run css:watch from Frontend/Elvorysa.Web. Update API base URL in both Web/appsettings.json and Web.Client/wwwroot/appsettings.json when deploying; configure CORS for actual origin.
+## Frontend
+`Frontend/Elvorysa.WebServer` runs pure Blazor Server (`InteractiveServer` with SignalR and default prerendering) backed by the BFF session proxy (`UiApiController`). No WebAssembly host or browser token storage is used; API status uses `PersistentState` for public response data only.
+Tailwind: run `npm install` and `npm run css:watch` from `Frontend/Elvorysa.WebServer`. Configure `Api:BaseUrl` and `Api:BffSecret` in `Frontend/Elvorysa.WebServer` configuration when deploying.
 
 ## Mobile
 The full Elvorysa.slnx includes MAUI. Install .NET 10 MAUI workloads and Android SDK; iOS requires macOS/Xcode. Mobile has a placeholder home and shared API client, not a port of customer shopping flows. Configure the actual HTTPS API URL before connecting. Use Core solution for builds without mobile workloads.

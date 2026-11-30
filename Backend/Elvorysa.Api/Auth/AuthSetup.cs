@@ -24,6 +24,11 @@ public static class AuthSetup
                 && x.AccessTokenMinutes is >= 5 and <= 30 && x.RefreshTokenDays is >= 1 and <= 30, "Invalid JWT lifetime, issuer or audience.")
             .ValidateOnStart();
         services.Configure<SmtpResetOptions>(config.GetSection("SmtpReset"));
+        services.PostConfigure<SmtpResetOptions>(o =>
+        {
+            if (string.IsNullOrWhiteSpace(o.BaseUrl))
+                o.BaseUrl = config["Web:BaseUrl"] ?? config["BaseUrl"] ?? "";
+        });
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddSingleton<IAuthTokenIssuer, JwtTokenIssuer>();

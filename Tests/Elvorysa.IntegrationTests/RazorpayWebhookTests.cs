@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Elvorysa.Application.Payments;
 using Elvorysa.Contracts;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -115,5 +116,62 @@ public sealed class RazorpayWebhookTests(AuthTestFactory factory) : IClassFixtur
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/api/v1/admin/payment-gateways/razorpay/webhook-events");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+    [Fact]
+    public async Task ProductionRejectsPlainHttpWebhookWithoutTrustedBffSecret()
+    {
+        const string secret = "bff-test-secret-0123456789abcdef0123456789abcdef";
+        var inbox = new RecordingInbox();
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.UseSetting("TrustedBff:AllowHttp", "true");
+            b.UseSetting("TrustedBff:Secret", secret);
+            b.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IRazorpayWebhookInbox>();
+                services.AddSingleton<IRazorpayWebhookInbox>(inbox);
+            });
+        });
+        using var client = app.CreateClient();
+        var payload = Encoding.UTF8.GetBytes("""{"entity":"event"}""");
+        using var message = new HttpRequestMessage(HttpMethod.Post, "/api/v1/webhooks/razorpay/test");
+        message.Content = new ByteArrayContent(payload);
+        message.Headers.Add("X-Razorpay-Signature", Sign(payload));
+        message.Headers.Add("x-razorpay-event-id", "evt_untrusted");
+        message.Headers.Add("X-Elvorysa-Forwarded-Proto", "https");
+
+        using var response = await client.SendAsync(message);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+    [Fact]
+    public async Task ProductionAcceptsTrustedBffForwardedHttpsWebhook()
+    {
+        const string secret = "bff-test-secret-0123456789abcdef0123456789abcdef";
+        var inbox = new RecordingInbox();
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.UseSetting("TrustedBff:AllowHttp", "true");
+            b.UseSetting("TrustedBff:Secret", secret);
+            b.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IRazorpayWebhookInbox>();
+                services.AddSingleton<IRazorpayWebhookInbox>(inbox);
+            });
+        });
+        using var client = app.CreateClient();
+        var payload = Encoding.UTF8.GetBytes("""{"entity":"event"}""");
+        using var message = new HttpRequestMessage(HttpMethod.Post, "/api/v1/webhooks/razorpay/test");
+        message.Content = new ByteArrayContent(payload);
+        message.Headers.Add("X-Razorpay-Signature", Sign(payload));
+        message.Headers.Add("x-razorpay-event-id", "evt_trusted");
+        message.Headers.Add("X-Elvorysa-Forwarded-Proto", "https");
+        message.Headers.Add("X-Elvorysa-Bff-Secret", secret);
+
+        using var response = await client.SendAsync(message);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("evt_trusted", inbox.EventId);
+        Assert.Equal(payload, inbox.Body);
     }
 }

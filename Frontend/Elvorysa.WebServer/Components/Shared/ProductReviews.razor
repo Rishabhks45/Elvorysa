@@ -1,0 +1,168 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+@inject NavigationManager Nav
+<section class="section panel-box form-grid" aria-label="Customer reviews">
+    <div class="section-head">
+        <div>
+            <h2>Customer reviews</h2>
+            <p class="muted">Reviews from verified purchases.</p>
+        </div>
+        <button type="button" class="outline-btn" disabled="@Busy" @onclick="OpenForm">Write a review</button>
+    </div>
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(Message!="")
+    {
+        <p class="notice" role="status">@Message</p>
+    }
+    @if(FormOpen)
+    {
+        <form class="form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
+            <label>
+                Rating<select @bind="Rating"><option value="5">5 — Excellent</option>
+                <option value="4">4 — Good</option>
+                <option value="3">3 — Average</option>
+                <option value="2">2 — Fair</option>
+                <option value="1">1 — Poor</option>
+                </select>
+            </label>
+            <label>Title (optional)<input maxlength="200" @bind="Title"/></label>
+            <label>Your review<textarea maxlength="4000" rows="4" @bind="Comment"/></label>
+            <p class="muted">Only delivered, paid purchases are eligible. Reviews are published after moderation.</p>
+            <div class="action-row">
+                <button class="outline-btn" type="button" disabled="@Busy" @onclick="()=>FormOpen=false">Cancel</button>
+                <button class="black-btn" type="submit" disabled="@Busy">Submit review</button>
+            </div>
+        </form>
+    }
+    @if(Busy)
+    {
+        <p role="status">Loading…</p>
+    }
+    @foreach(var review in Data.Items)
+    {
+        <article @key="review.Id" style="border-top:1px solid #e9e2dd;padding:14px 0;overflow-wrap:anywhere">
+            <div class="action-row">
+                <span style="color:#9a681d" aria-label="@($"{review.Rating} out of 5 stars")">@(new string('★',review.Rating)+new string('☆',5-review.Rating))</span>
+                <small class="muted">Verified purchase · @review.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</small>
+            </div>
+            @if(!string.IsNullOrWhiteSpace(review.Title))
+            {
+                <strong>@review.Title</strong>
+            }
+            @if(!string.IsNullOrWhiteSpace(review.Comment))
+            {
+                <p style="white-space:pre-wrap">@review.Comment</p>
+            }
+        </article>
+    }
+    @if(!Busy&&Data.TotalCount==0&&Error=="")
+    {
+        <p class="muted">No published reviews yet.</p>
+    }
+    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Load" ItemLabel="reviews"/>
+</section>
+
+@code
+{
+    [Parameter, EditorRequired]
+    public Guid ProductId { get; set; }
+    private PageResult<ReviewDto> Data = new([], 0, 1, 12);
+    private bool Busy, FormOpen;
+    private int Rating = 5;
+    private string Title = "", Comment = "", Error = "", Message = "";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load(1);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task Load(int page)
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            Data = await Api.Get<PageResult<ReviewDto>>("reviews/" + ProductId + UiApi.Query(("page", page.ToString()), ("pageSize", "12")));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load reviews.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task OpenForm()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = Message = "";
+        try
+        {
+            await Session.LoadAsync();
+            if (Session.User is null)
+            {
+                Nav.NavigateTo("/login");
+                return;
+            }
+            if (Session.Staff)
+            {
+                Error = "A customer account is required.";
+                return;
+            }
+            FormOpen = true;
+        }
+        catch
+        {
+            Error = "Unable to check your account.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Submit()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = Message = "";
+        try
+        {
+            await Api.Save<ReviewDto>("POST", "reviews/" + ProductId, new ReviewInput(Rating, Title, Comment));
+            FormOpen = false;
+            Title = Comment = "";
+            Rating = 5;
+            Message = "Review submitted for moderation.";
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to submit review. Check before retrying.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

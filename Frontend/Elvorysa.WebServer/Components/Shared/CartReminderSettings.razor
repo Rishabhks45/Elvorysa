@@ -1,0 +1,78 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+@if(Ready)
+{
+    <section class="panel-box form-grid">
+        <h3>Shopping bag reminders</h3>
+        <p class="muted">Optional email reminders about items left in your bag. At most one reminder per bag, and no more than one in seven days. You can turn these off at any time.</p>
+        @if(Error!="")
+        {
+            <p class="catalog-error" role="alert">@Error</p>
+        }
+        @if(Message!="")
+        {
+            <p class="notice" role="status">@Message</p>
+        }
+        <label class="catalog-checkbox"><input type="checkbox" @bind="Enabled" disabled="@Busy"/> Allow shopping bag reminders by email</label>
+        <button class="outline-btn" type="button" disabled="@Busy" @onclick="Save">Save preference</button>
+    </section>
+}
+
+@code
+{
+    private bool Ready, Enabled, Busy;
+    private string Error = "", Message = "";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        try
+        {
+            Enabled = (await Api.Get<CartReminderPreference>("customer/cart-reminders")).Enabled;
+            Ready = true;
+        }
+        catch (UiApiException e)when (e.Status == 401 || e.Status == 403)
+        {
+        }
+        catch
+        {
+            Ready = true;
+            Error = "Unable to load preferences. Reload before saving.";
+            Busy = true;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Save()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = Message = "";
+        try
+        {
+            Enabled = (await Api.Save<CartReminderPreference>("PUT", "customer/cart-reminders", new CartReminderPreference(Enabled))).Enabled;
+            Message = "Preference saved.";
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+            try
+            {
+                Enabled = (await Api.Get<CartReminderPreference>("customer/cart-reminders")).Enabled;
+            }
+            catch
+            {
+                Error += " Reload to verify your saved preference.";
+            }
+        }
+        catch
+        {
+            Error = "Save outcome unknown. Reload to verify your preference.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

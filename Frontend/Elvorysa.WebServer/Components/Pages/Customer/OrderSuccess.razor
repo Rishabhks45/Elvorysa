@@ -1,0 +1,112 @@
+@page "/order-success/{OrderId}"
+@layout CheckoutLayout
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+<PageTitle>Order status | ELVORYSA</PageTitle>
+<main class="shell inner-page">
+    <div class="breadcrumb">
+        <a href="/">Home</a>
+        / Order status
+    </div>
+    @if(!Ready)
+    {
+        <div class="empty-state">
+            <p>Checking order status…</p>
+        </div>
+    }
+    else if(AuthRequired||Session.User is null||Session.Staff)
+    {
+        <CustomerSignInPrompt Title="Sign in to view your order status" Description="Please sign in with your ELVORYSA account to confirm your order and payment status." IconName="bag" StaffRestricted="@Session.Staff"/>
+    }
+    else if(Order is {} o)
+    {
+        <div class="empty-state">
+            @if(o.PaymentStatus=="Paid")
+            {
+                <div class="success-circle">
+                    <Icon Name="check" Size="36"/>
+                </div>
+                <h1>Thank you for your order!</h1>
+            }
+            else
+            {
+                <h1>Your order status</h1>
+            }
+            <p>#@o.OrderNumber · @o.OrderStatus</p>
+            <p>Payment: @o.PaymentStatus</p>
+            <div class="action-row">
+                <a class="black-btn" href="@("/account/orders/"+o.OrderId)">View order</a>
+                @if(o.OrderStatus=="Confirmed"&&o.PaymentStatus is ("Pending" or "Authorized"))
+                {
+                    <a class="outline-btn" href="@("/checkout?orderId="+o.OrderId)">Payment status / pay</a>
+                }
+            </div>
+            <a class="outline-btn" href="/shop">Continue shopping</a>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <h2>Unable to display order</h2>
+            <p>@Error</p>
+            <a class="outline-btn" href="/shop">Continue shopping</a>
+        </div>
+    }
+</main>
+
+@code
+{
+    [Parameter]
+    public string? OrderId { get; set; }
+    private CheckoutOrderDto? Order;
+    private string Error = "";
+    private bool Ready, NeedsLoad = true, AuthRequired;
+    protected override void OnParametersSet()
+    {
+        NeedsLoad = true;
+        Ready = false;
+        Order = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!NeedsLoad)
+            return;
+        NeedsLoad = false;
+        AuthRequired = false;
+        try
+        {
+            if (!Session.Ready)
+                await Session.LoadAsync();
+            if (Session.User is null)
+            {
+                AuthRequired = true;
+                return;
+            }
+            if (Session.Staff)
+                return;
+            if (Guid.TryParse(OrderId, out var id))
+                Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + id);
+            else
+                Error = "Invalid order reference.";
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            AuthRequired = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Could not verify order status.";
+        }
+        finally
+        {
+            Ready = true;
+            StateHasChanged();
+        }
+    }
+}

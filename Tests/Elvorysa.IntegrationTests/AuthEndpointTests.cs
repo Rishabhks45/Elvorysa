@@ -4,8 +4,12 @@ using System.Net.Http.Json;
 using Elvorysa.Application.Auth;
 using Elvorysa.Contracts;
 using Elvorysa.Domain.Identity;
+using Elvorysa.Infrastructure.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 using Role = Elvorysa.Domain.Identity.UserRole;
 
@@ -142,5 +146,40 @@ public sealed class AuthEndpointTests(AuthTestFactory factory) : IClassFixture<A
         trustedReq.Headers.Add("X-Elvorysa-Bff-Secret", secret);
         using var trustedResp = await client.SendAsync(trustedReq);
         Assert.Equal(HttpStatusCode.Unauthorized, trustedResp.StatusCode);
+    }
+
+    [Fact]
+    public void SmtpResetAllowsLoopbackHttpOnlyInDevelopment()
+    {
+        static SmtpPasswordResetSender Sender(string envName, string resetUrl, string baseUrl = "") => new(
+            Options.Create(new SmtpResetOptions
+            {
+                Enabled = true,
+                BaseUrl = baseUrl,
+                Host = "in-v3.mailjet.com",
+                Port = 587,
+                Username = "user",
+                Password = "secret",
+                From = "sender@example.com",
+                ResetPageUrl = resetUrl
+            }),
+            new StubHostEnvironment(envName));
+
+        Assert.True(Sender(Environments.Development, "http://localhost:5082/reset-password").IsConfigured);
+        Assert.True(Sender(Environments.Development, "/reset-password", "http://localhost:5082").IsConfigured);
+        Assert.False(Sender(Environments.Development, "/reset-password", "http://example.com").IsConfigured);
+        Assert.False(Sender(Environments.Development, "http://example.com/reset-password").IsConfigured);
+        Assert.False(Sender(Environments.Production, "http://localhost:5082/reset-password").IsConfigured);
+        Assert.False(Sender(Environments.Production, "/reset-password", "http://localhost:5082").IsConfigured);
+        Assert.True(Sender(Environments.Production, "https://elvorysa.com/reset-password").IsConfigured);
+        Assert.True(Sender(Environments.Production, "/reset-password", "https://elvorysa.com").IsConfigured);
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "Elvorysa.Api";
+        public string ContentRootPath { get; set; } = "";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

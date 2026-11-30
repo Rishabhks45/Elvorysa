@@ -3,13 +3,15 @@ using FluentValidation;
 using MediatR;
 
 namespace Elvorysa.Application.Content;
+public sealed record SavedCmsImage(string Extension, string ContentType, long SizeBytes);
 public interface ICmsImageStore
 {
-    Task<long> SaveAsync(Guid id, byte[] bytes, CancellationToken ct);
+    Task<SavedCmsImage> SaveAsync(Guid id, byte[] bytes, CancellationToken ct);
 }
 public interface ICmsService
 {
     Task<PageResult<CmsMediaDto>> Media(CmsSearch search, CancellationToken ct);
+    Task<PageResult<CmsMediaDto>> ProductGallery(CmsSearch search, CancellationToken ct);
     Task<CmsMediaDto> Upload(CmsMediaUpload input, Guid actor, CancellationToken ct);
     Task<PageResult<CmsBannerDto>> Banners(CmsSearch search, CancellationToken ct);
     Task<CmsBannerDto> SaveBanner(Guid? id, CmsBannerInput input, Guid actor, CancellationToken ct);
@@ -24,6 +26,7 @@ public interface ICmsService
     Task<CmsPublicCollection> PublicCollection(string slug, CancellationToken ct);
 }
 public sealed record CmsMediaQuery(CmsSearch Search) : IRequest<PageResult<CmsMediaDto>>;
+public sealed record CmsProductGalleryQuery(CmsSearch Search) : IRequest<PageResult<CmsMediaDto>>;
 public sealed record CmsUploadCommand(CmsMediaUpload Input, Guid Actor) : IRequest<CmsMediaDto>;
 public sealed record CmsBannersQuery(CmsSearch Search) : IRequest<PageResult<CmsBannerDto>>;
 public sealed record CmsSaveBannerCommand(Guid? Id, CmsBannerInput Input, Guid Actor) : IRequest<CmsBannerDto>;
@@ -38,7 +41,7 @@ public sealed record CmsPublicCollectionsQuery(CmsSearch Search) : IRequest<Page
 public sealed record CmsPublicCollectionQuery(string Slug) : IRequest<CmsPublicCollection>;
 
 public sealed class CmsHandlers(ICmsService service) :
-    IRequestHandler<CmsMediaQuery,PageResult<CmsMediaDto>>, IRequestHandler<CmsUploadCommand,CmsMediaDto>,
+    IRequestHandler<CmsMediaQuery,PageResult<CmsMediaDto>>, IRequestHandler<CmsProductGalleryQuery,PageResult<CmsMediaDto>>, IRequestHandler<CmsUploadCommand,CmsMediaDto>,
     IRequestHandler<CmsBannersQuery,PageResult<CmsBannerDto>>, IRequestHandler<CmsSaveBannerCommand,CmsBannerDto>,
     IRequestHandler<CmsCollectionsQuery,PageResult<CmsCollectionDto>>, IRequestHandler<CmsSaveCollectionCommand,CmsCollectionDto>,
     IRequestHandler<CmsSectionsQuery,PageResult<CmsSectionDto>>, IRequestHandler<CmsSaveSectionCommand,CmsSectionDto>,
@@ -47,6 +50,7 @@ public sealed class CmsHandlers(ICmsService service) :
     IRequestHandler<CmsPublicCollectionQuery,CmsPublicCollection>
 {
     public Task<PageResult<CmsMediaDto>> Handle(CmsMediaQuery x,CancellationToken ct)=>service.Media(x.Search,ct);
+    public Task<PageResult<CmsMediaDto>> Handle(CmsProductGalleryQuery x,CancellationToken ct)=>service.ProductGallery(x.Search,ct);
     public Task<CmsMediaDto> Handle(CmsUploadCommand x,CancellationToken ct)=>service.Upload(x.Input,x.Actor,ct);
     public Task<PageResult<CmsBannerDto>> Handle(CmsBannersQuery x,CancellationToken ct)=>service.Banners(x.Search,ct);
     public Task<CmsBannerDto> Handle(CmsSaveBannerCommand x,CancellationToken ct)=>service.SaveBanner(x.Id,x.Input,x.Actor,ct);

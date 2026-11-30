@@ -1,0 +1,235 @@
+@page "/admin/payments"
+@layout AdminLayout
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Payments | ELVORYSA</PageTitle>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">PAYMENTS</p>
+        <h1>Razorpay payments</h1>
+        <p>Persisted payment attempts and provider-verified settlement status.</p>
+    </div>
+    <a class="outline-btn" href="/admin/payment-settings">Gateway settings &amp; webhooks</a>
+</div>
+@if(Error!="")
+{
+    <p class="catalog-error" role="alert">@Error</p>
+}
+@if(Message!="")
+{
+    <p class="notice" role="status">@Message</p>
+}
+<section class="panel-box">
+    <div class="portal-toolbar">
+        <button class="outline-btn" disabled="@Busy" @onclick="Load">Refresh</button>
+        <span>@Data.TotalCount records</span>
+    </div>
+    @if(Busy)
+    {
+        <p>Loading…</p>
+    }
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Order</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Gateway order</th>
+                    <th>Gateway payment</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach(var row in Data.Items)
+                {
+                    <tr @key="row.PaymentId">
+                        <td>@row.OrderNumber <p class="muted">@row.CreatedAt.ToLocalTime().ToString("g")</p>
+                        </td>
+                        <td>@row.Currency @row.Amount.ToString("N2")</td>
+                        <td>
+                            @row.Status
+                            @if(row.CancellationRequestedAt.HasValue)
+                            {
+                                <p class="notice">Cancellation review requested — preserve stock and credits.</p>
+                            }
+                        </td>
+                        <td>@(row.GatewayOrderId??"Recovery required")</td>
+                        <td>@(row.GatewayPaymentId??"—")</td>
+                        <td>
+                            @if(row.GatewayOrderId is null)
+                            {
+                                <button class="outline-btn" disabled="@Busy" @onclick="()=>Open(row,true)">Recover order</button>
+                            }
+                            else
+                            {
+                                <button class="outline-btn" disabled="@Busy" @onclick="()=>Open(row,false)">Reconcile</button>
+                                <button class="outline-btn" disabled="@Busy" @onclick="()=>Review(row)">Review all attempts</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if(!Busy&&Error==""&&Data.Items.Count==0)
+    {
+        <div class="empty-state">
+            No Razorpay payments yet.
+        </div>
+    }
+    <div class="action-row">
+        <button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button>
+        <span>Page @Page</span>
+        <button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button>
+    </div>
+</section>
+@if(Selected is {} payment)
+{
+    <div class="overlay" @onclick="Close">
+    </div>
+    <aside class="drawer portal-drawer">
+        <div class="drawer-header">
+            <h2>@(Recovery?"Recover gateway order":"Reconcile payment")</h2>
+            <button class="icon-btn" @onclick="Close"><Icon Name="close"/></button>
+        </div>
+        <form class="drawer-body form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
+            <p>Order: @payment.OrderNumber · @payment.Currency @payment.Amount.ToString("N2")</p>
+            <p>Use the actual identifier from Razorpay Dashboard or verified webhook inbox. This operation fetches provider data; it does not charge or refund a customer.</p>
+            @if(Recovery)
+            {
+                <p>Search the provider dashboard for receipt <code>@payment.PaymentId.ToString("N")</code>
+                .</p>
+            }
+            <label>
+                @(Recovery?"Gateway order ID":"Gateway payment ID")<input required maxlength="100" @bind="Reference" autocomplete="off"/>
+            </label>
+            @if(Error!="")
+            {
+                <p class="catalog-error">@Error</p>
+            }
+            <button class="black-btn" type="submit" disabled="@Busy">@(Recovery?"Recover":"Verify provider state")</button>
+        </form>
+    </aside>
+}
+
+@code
+{
+    private const string Path = "admin/payments/razorpay";
+    private PageResult<RazorpayPaymentSummary> Data = new([], 0, 1, 24);
+    private RazorpayPaymentSummary? Selected;
+    private bool Busy, Recovery;
+    private string Reference = "", Error = "", Message = "";
+    private int Page = 1;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load();
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load()
+    {
+        Busy = true;
+        Error = "";
+        try
+        {
+            Data = await Api.Get<PageResult<RazorpayPaymentSummary>>(Path + UiApi.Query(("page", Page.ToString())));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Could not load payments.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Move(int by)
+    {
+        Page += by;
+        await Load();
+    }
+
+    private void Open(RazorpayPaymentSummary row, bool recover)
+    {
+        Selected = row;
+        Recovery = recover;
+        Reference = recover ? "" : row.GatewayPaymentId ?? "";
+        Error = Message = "";
+    }
+
+    private void Close()
+    {
+        if (!Busy)
+            Selected = null;
+    }
+
+    private async Task Review(RazorpayPaymentSummary row)
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Message = Error = "";
+        try
+        {
+            var review = await Api.Save<RazorpayOrderReview>("POST", Path + "/" + row.PaymentId + "/review-order", new { });
+            Message = $"{review.GatewayOrderStatus}: {review.Attempts} visible attempts, {review.FailedAttempts} failed. {review.Outcome}";
+            await Load();
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Provider review unavailable.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Submit()
+    {
+        if (Busy || Selected is null)
+            return;
+        Busy = true;
+        Error = Message = "";
+        try
+        {
+            if (Recovery)
+            {
+                await Api.Save<RazorpayCheckoutSession>("POST", Path + "/" + Selected.PaymentId + "/recover-order", new { gatewayOrderId = Reference });
+                Message = "Gateway order recovered.";
+            }
+            else
+            {
+                var result = await Api.Save<RazorpayPaymentStatus>("POST", Path + "/" + Selected.PaymentId + "/reconcile", new ReconcileRazorpayPaymentRequest(Reference));
+                Message = "Verified payment status: " + result.Status;
+            }
+            Selected = null;
+            await Load();
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to verify provider state. Check Razorpay Dashboard.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

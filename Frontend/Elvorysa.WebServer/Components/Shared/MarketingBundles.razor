@@ -1,0 +1,327 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Product bundles | ELVORYSA</PageTitle>
+<div class="page-heading">
+    <div>
+        <h1>Product bundles</h1>
+        <p>Configure component SKUs, quantities and pre-tax bundle pricing.</p>
+    </div>
+    <button class="black-btn" disabled="@Busy" @onclick="Create">Add bundle</button>
+</div>
+<p class="notice">Bundles are purchased separately from the shopping bag. Actual component SKUs are reserved and returned individually. Enable bundle checkout only after testing.</p>
+@if(Error!=""&&!Open)
+{
+    <p class="catalog-error" role="alert">@Error</p>
+}
+@if(Message!="")
+{
+    <p class="notice">@Message</p>
+}
+<section class="panel-box">
+    <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>
+        <input placeholder="Search bundles" maxlength="200" @bind="Query"/>
+        <button type="submit" class="outline-btn" disabled="@Busy">Search</button>
+    </form>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Bundle name</th>
+                    <th>Parent product</th>
+                    <th>Components</th>
+                    <th>Component subtotal</th>
+                    <th>Bundle price (before tax)</th>
+                    <th>Available sets</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach(var row in Data.Items)
+                {
+                    <tr @key="row.Id">
+                        <td>@row.Name</td>
+                        <td>@row.ProductName</td>
+                        <td>@row.Items.Length SKUs</td>
+                        <td>@(row.ComponentSubtotal?.ToString("N2")??"Unavailable")</td>
+                        <td>@(row.BundlePrice?.ToString("N2")??"Not set")</td>
+                        <td>@row.Capacity</td>
+                        <td>@(row.IsActive?"Active":"Draft")</td>
+                        <td>
+                            <div class="action-row">
+                                <button class="outline-btn" disabled="@Busy" @onclick="()=>Edit(row)">Edit</button>
+                                @if(!row.IsActive)
+                                {
+                                    <button class="outline-btn" disabled="@Busy" @onclick="()=>Archive(row)">Archive</button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if(!Busy&&Data.TotalCount==0&&Error=="")
+    {
+        <div class="empty-state">
+            No bundle drafts found.
+        </div>
+    }
+    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Go"/>
+</section>
+@if(Open)
+{
+    <div class="overlay" @onclick="Close">
+    </div>
+    <aside class="drawer portal-drawer cms-admin-drawer" role="dialog" aria-modal="true" aria-labelledby="bundle-title">
+        <div class="drawer-header">
+            <h2 id="bundle-title">@(Archiving?"Archive bundle":Id.HasValue?"Edit bundle":"New bundle")</h2>
+            <button class="icon-btn" type="button" aria-label="Close" @onclick="Close" disabled="@Busy"><Icon Name="close"/></button>
+        </div>
+        <form class="cms-editor-form" @onsubmit="Save" @onsubmit:preventDefault>
+            <div class="drawer-body form-grid cms-editor-body">
+                @if(Error!="")
+                {
+                    <p class="catalog-error" role="alert">@Error</p>
+                }
+                @if(Archiving)
+                {
+                    <p>Archive <strong>@Name</strong>
+                    ?</p>
+                }
+                else
+                {
+                    <label>Bundle name<input required maxlength="200" @bind="Name"/></label>
+                    @if(Id.HasValue)
+                    {
+                        <p>Parent: @ParentName</p>
+                    }
+                    else
+                    {
+                        <p class="muted">Choose one non-active parent product. The bundle will appear on Offers, not as an ordinary SKU.</p>
+                        <CmsItemPicker Kind="products" Value="@ParentIds" ValueChanged="SetParent" Limit="1"/>
+                    }
+                    <label>Bundle price before tax (₹)<input type="number" min="0.01" step="0.01" max="1000000000" @bind="BundlePrice"/></label>
+                    <label class="catalog-checkbox"><input type="checkbox" @bind="IsActive"/> Active bundle</label>
+                    <p class="muted">Price cannot exceed the current component subtotal. Tax is calculated per component.</p>
+                    <h3>Component SKUs</h3>
+                    @foreach(var item in Items)
+                    {
+                        <div class="cms-selected-item" @key="item.VariantId">
+                            <span>@Names.GetValueOrDefault(item.VariantId,item.VariantId.ToString())</span>
+                            <label>Qty<input type="number" min="1" max="100" @bind="item.Quantity"/></label>
+                            <button type="button" class="outline-btn" @onclick="()=>Items.Remove(item)">Remove</button>
+                        </div>
+                    }
+                    <div class="action-row">
+                        <input placeholder="Search product or SKU" @bind="VariantQuery"/>
+                        <button type="button" class="outline-btn" disabled="@OptionsBusy" @onclick="SearchVariants">Search SKUs</button>
+                    </div>
+                    @foreach(var option in Options.Items)
+                    {
+                        <div class="cms-selected-item" @key="option.Id">
+                            <span>@option.Name</span>
+                            <button type="button" class="outline-btn" disabled="@(Items.Count>=50||Items.Any(x=>x.VariantId==option.Id))" @onclick="()=>Add(option)">Add</button>
+                        </div>
+                    }
+                    <GlowPagination Page="@Options.Page" PageSize="@Options.PageSize" TotalCount="@Options.TotalCount" Disabled="@OptionsBusy" PageChanged="LoadOptions" ShowSummary="false"/>
+                }
+            </div>
+            <div class="cms-editor-footer">
+                <button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button>
+                <button type="submit" class="black-btn" disabled="@(Busy||(!Archiving&&(ParentIds.Length!=1||Items.Count==0)))">@(Archiving?"Confirm archive":"Save bundle")</button>
+            </div>
+        </form>
+    </aside>
+}
+
+@code
+{
+    private const string Endpoint = "admin/marketing/bundles";
+    private PageResult<BundleDto> Data = new([], 0, 1, 24);
+    private PageResult<BundleOption> Options = new([], 0, 1, 12);
+    private string Query = "", Error = "", Message = "", Name = "", ParentName = "", VariantQuery = "";
+    private Guid? Id;
+    private Guid[] ParentIds = [];
+    private int Page = 1;
+    private bool Busy, Open, Archiving, OptionsBusy, IsActive;
+    private decimal? BundlePrice;
+    private sealed class Item
+    {
+        public Guid VariantId { get; set; }
+        public int Quantity { get; set; } = 1;
+    }
+
+    private List<Item> Items = [];
+    private readonly Dictionary<Guid, string> Names = new();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task Load()
+    {
+        Busy = true;
+        Error = "";
+        try
+        {
+            Data = await Api.Get<PageResult<BundleDto>>(Endpoint + UiApi.Query(("q", Query), ("page", Page.ToString())));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+            Data = new([], 0, Page, 24);
+        }
+        catch
+        {
+            Error = "Unable to load bundles.";
+            Data = new([], 0, Page, 24);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Search()
+    {
+        if (Busy)
+            return;
+        Page = 1;
+        await Load();
+    }
+
+    private async Task Go(int page)
+    {
+        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
+            return;
+        Page = page;
+        await Load();
+    }
+
+    private void Create()
+    {
+        if (Busy)
+            return;
+        Id = null;
+        ParentIds = [];
+        Name = ParentName = VariantQuery = Error = Message = "";
+        Items = [];
+        Names.Clear();
+        Options = new([], 0, 1, 12);
+        Open = true;
+        Archiving = false;
+        IsActive = false;
+        BundlePrice = null;
+    }
+
+    private void Edit(BundleDto row)
+    {
+        Create();
+        Id = row.Id;
+        ParentIds = [row.ProductId];
+        ParentName = row.ProductName;
+        Name = row.Name;
+        IsActive = row.IsActive;
+        BundlePrice = row.BundlePrice;
+        Items = row.Items.Select(i => new Item { VariantId = i.VariantId, Quantity = i.Quantity }).ToList();
+    }
+
+    private void Archive(BundleDto row)
+    {
+        Edit(row);
+        Archiving = true;
+    }
+
+    private void Close()
+    {
+        if (!Busy)
+        {
+            Open = false;
+            Error = "";
+        }
+    }
+
+    private void SetParent(Guid[] ids) => ParentIds = ids;
+
+    private Task SearchVariants() => LoadOptions(1);
+
+    private async Task LoadOptions(int page)
+    {
+        if (OptionsBusy)
+            return;
+        OptionsBusy = true;
+        try
+        {
+            Options = await Api.Get<PageResult<BundleOption>>("admin/marketing/variants" + UiApi.Query(("q", VariantQuery), ("page", page.ToString()), ("pageSize", "12")));
+            foreach (var option in Options.Items)
+                Names[option.Id] = option.Name;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load SKUs.";
+        }
+        finally
+        {
+            OptionsBusy = false;
+        }
+    }
+
+    private void Add(BundleOption option)
+    {
+        if (Items.Count < 50 && !Items.Any(i => i.VariantId == option.Id))
+        {
+            Items.Add(new() { VariantId = option.Id });
+            Names[option.Id] = option.Name;
+        }
+    }
+
+    private async Task Save()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            if (Archiving && Id.HasValue)
+            {
+                await Api.Delete(Endpoint + "/" + Id);
+                Message = "Bundle draft archived.";
+            }
+            else
+            {
+                if (ParentIds.Length != 1 || Items.Count == 0)
+                {
+                    Error = "Choose a parent and components.";
+                    return;
+                }
+                await Api.Save<BundleDto>(Id.HasValue ? "PUT" : "POST", Endpoint + (Id.HasValue ? "/" + Id : ""), new BundleInput { ProductId = ParentIds[0], Name = Name, BundlePrice = BundlePrice, IsActive = IsActive, Items = Items.Select(i => new BundleItemInput(i.VariantId, i.Quantity)).ToArray() });
+                Message = "Bundle saved.";
+            }
+            Open = false;
+            Page = 1;
+            await Load();
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Request outcome unknown. Refresh the list before retrying.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

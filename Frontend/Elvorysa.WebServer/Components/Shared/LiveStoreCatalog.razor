@@ -1,0 +1,285 @@
+@using Elvorysa.Contracts
+@inject IPublicStoreReader Api
+@inject NavigationManager Nav
+<PublicPageSeo Title="@Heading" Description="@($"Explore {Heading.ToLowerInvariant()} at ELVORYSA. Discover beauty and cosmetics.")" NoIndex="@(Error!=""||new Uri(Nav.Uri).AbsolutePath=="/search"||(!string.IsNullOrWhiteSpace(CategoryName)&&SelectedCategory is null))"/>
+<StoreHeader/>
+<main class="shell inner-page">
+    <PageHeader Title="@Heading" Description="@($"{Data.TotalCount} products to discover")"><Actions><a class="outline-btn" href="/compare"><Icon Name="layers" Size="17"/> Compare</a>
+    </Actions>
+    </PageHeader>
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    <div class="catalog-layout">
+        <aside class="filter-panel">
+            <h3>Filters</h3>
+            <label>Search<input placeholder="Search products" @bind="Query"/></label>
+            <GlowSelect TItem="CategoryDto" TValue="Guid?" Items="@Categories" TextSelector="CategoryPath" ValueSelector="@(x=>(Guid?)x.Id)" Value="@SelectedCategory" ValueChanged="ChangeCategory" Label="Category" Placeholder="All categories" Disabled="@Busy"/>
+            <GlowSelect TItem="BrandDto" TValue="Guid?" Items="@Brands" TextSelector="@(x=>x.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="SelectedBrand" Label="Brand" Placeholder="All brands" Disabled="@Busy"/>
+            <label>Minimum price<input type="number" min="0" step="0.01" @bind="MinPrice"/></label>
+            <label>
+                Maximum price ₹@(MaxPrice?.ToString("N0")??"Any")<input type="range" min="0" max="@PriceCeiling.ToString(CultureInfo.InvariantCulture)" step="1" value="@((MaxPrice??PriceCeiling).ToString(CultureInfo.InvariantCulture))" @oninput="ChangePrice" disabled="@Busy"/>
+            </label>
+            @foreach(var group in Metadata.Attributes)
+            {
+                <GlowSelect @key="group.AttributeId" TItem="CatalogFilterOption" TValue="string" Items="@group.Options" TextSelector="@(x=>x.Label)" ValueSelector="@(x=>x.Key)" Value="@FilterValue(group.AttributeId)" ValueChanged="@(v=>SetFilter(group.AttributeId,v))" EmptyValue="@string.Empty" Label="@group.Name" Placeholder="Any" Disabled="@Busy"/>
+            }
+            <button class="black-btn" disabled="@Busy" @onclick="Search">Apply filters</button>
+            <button class="outline-btn" disabled="@Busy" @onclick="Reset">Clear filters</button>
+        </aside>
+        <div>
+            <div class="catalog-toolbar">
+                <span>@Data.TotalCount results</span>
+                <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/>
+            </div>
+            @if(Busy)
+            {
+                <p role="status">Loading products…</p>
+            }
+            else if(Data.Items.Count==0&&Error=="")
+            {
+                <div class="empty-state">
+                    <Icon Name="search" Size="48"/>
+                    <h2>No products found</h2>
+                    <button class="black-btn" @onclick="Reset">Clear filters</button>
+                </div>
+            }
+            <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+                @foreach(var p in Data.Items)
+                {
+                    <LiveProductCard @key="p.Id" Item="@p"/>
+                }
+            </div>
+            <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" />
+        </div>
+    </div>
+</main>
+<StoreFooter/>
+
+@code
+{
+    [Parameter]
+    public string? InitialQuery { get; set; }
+    [Parameter]
+    public Guid? CategoryId { get; set; }
+    [Parameter]
+    public Guid? BrandId { get; set; }
+    [Parameter]
+    public string? CategoryName { get; set; }
+    [Parameter]
+    public decimal? InitialMaxPrice { get; set; }
+    private CategoryDto[] Categories = [];
+    private BrandDto[] Brands = [];
+    private PageResult<ProductDto> Data = new([], 0, 1, 24);
+    private CatalogFilterMetadata Metadata = new(0, []);
+    private Dictionary<Guid, string> Filters = new();
+    private string Query = "", Error = "", Sort = "name";
+    private Guid? SelectedCategory, SelectedBrand;
+    private decimal? MinPrice, MaxPrice;
+    private int Page = 1;
+    private bool Busy = true, MasterLoaded;
+    private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Math.Max(Metadata.MaxPrice, MaxPrice ?? 0)));
+    private string Heading => !string.IsNullOrWhiteSpace(InitialQuery) ? "Search results" : Categories.FirstOrDefault(x => x.Id == SelectedCategory)?.Name ?? "Products";
+    private static string SortLabel(string s) => s switch
+    {
+        "low" => "Price: low to high",
+        "high" => "Price: high to low",
+        "newest" => "Newest arrivals",
+        _ => "Name: A to Z"
+    };
+
+    private string CategoryPath(CategoryDto c)
+    {
+        var names = new List<string>
+        {
+            c.Name
+        };
+        var visited = new HashSet<Guid>
+        {
+            c.Id
+        };
+        var parent = c.ParentId;
+        while (parent.HasValue && visited.Add(parent.Value) && Categories.FirstOrDefault(x => x.Id == parent.Value)is { } p)
+        {
+            names.Insert(0, p.Name);
+            parent = p.ParentId;
+        }
+        return string.Join(" / ", names);
+    }
+
+    private string FilterValue(Guid id) => Filters.GetValueOrDefault(id, "");
+
+    private void SetFilter(Guid id, string value)
+    {
+        if (value == "")
+            Filters.Remove(id);
+        else if (Filters.ContainsKey(id) || Filters.Count < 12)
+            Filters[id] = value;
+        else
+            Error = "Select at most 12 attributes.";
+    }
+
+    private void ChangePrice(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+            MaxPrice = value >= PriceCeiling ? null : value;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Query = InitialQuery ?? "";
+        SelectedCategory = CategoryId;
+        SelectedBrand = BrandId;
+        MinPrice = null;
+        MaxPrice = InitialMaxPrice;
+        Sort = "name";
+        Filters.Clear();
+        Page = 1;
+        await LoadInitial();
+    }
+
+    private void NormalizeSelection()
+    {
+        if (SelectedCategory.HasValue)
+            SelectedCategory = Categories.FirstOrDefault(x => x.Id == SelectedCategory || x.AliasIds?.Contains(SelectedCategory.Value) == true)?.Id ?? SelectedCategory;
+        if (SelectedBrand.HasValue)
+            SelectedBrand = Brands.FirstOrDefault(x => x.Id == SelectedBrand || x.AliasIds?.Contains(SelectedBrand.Value) == true)?.Id ?? SelectedBrand;
+    }
+
+    private async Task LoadMasters()
+    {
+        if (MasterLoaded)
+        {
+            NormalizeSelection();
+            return;
+        }
+        var c = Api.Get<CategoryDto[]>("categories");
+        var b = Api.Get<BrandDto[]>("brands");
+        await Task.WhenAll(c, b);
+        Categories = await c;
+        Brands = await b;
+        MasterLoaded = true;
+        NormalizeSelection();
+    }
+
+    private async Task LoadMetadata()
+    {
+        Metadata = await Api.Get<CatalogFilterMetadata>("catalog-filters" + UiApi.Query(("categoryId", SelectedCategory?.ToString())));
+    }
+
+    private async Task LoadInitial()
+    {
+        Busy = true;
+        try
+        {
+            if (!string.IsNullOrEmpty(CategoryName) && SelectedCategory is null)
+            {
+                await LoadMasters();
+                SelectedCategory = Categories.FirstOrDefault(x => x.Name.Equals(CategoryName, StringComparison.OrdinalIgnoreCase) || x.Slug.Equals(CategoryName, StringComparison.OrdinalIgnoreCase))?.Id;
+            }
+            await LoadMasters();
+            await Task.WhenAll(LoadMetadata(), Load());
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Could not load filters.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task ChangeCategory(Guid? id)
+    {
+        if (Busy)
+            return;
+        SelectedCategory = id;
+        Filters.Clear();
+        MaxPrice = null;
+        Page = 1;
+        Busy = true;
+        Error = "";
+        try
+        {
+            await Task.WhenAll(LoadMetadata(), Load());
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Could not load filters.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task ChangeSort(string value)
+    {
+        Sort = value;
+        await Search();
+    }
+
+    private async Task Search()
+    {
+        if (Busy)
+            return;
+        Page = 1;
+        await Load();
+    }
+
+    private async Task Reset()
+    {
+        if (Busy)
+            return;
+        Query = "";
+        SelectedBrand = null;
+        MinPrice = MaxPrice = null;
+        Sort = "name";
+        await ChangeCategory(null);
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (Busy || page < 1 || Data.PageSize <= 0 || (long)(page - 1) * Data.PageSize >= Data.TotalCount || page == Page)
+            return;
+        Page = page;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        Busy = true;
+        Error = "";
+        try
+        {
+            var path = "products" + UiApi.Query(("q", Query), ("categoryId", SelectedCategory?.ToString()), ("brandId", SelectedBrand?.ToString()), ("minPrice", MinPrice?.ToString(CultureInfo.InvariantCulture)), ("maxPrice", MaxPrice?.ToString(CultureInfo.InvariantCulture)), ("sort", Sort), ("page", Page.ToString()));
+            foreach (var filter in Filters.Values)
+                path += "&filters=" + Uri.EscapeDataString(filter);
+            Data = await Api.Get<PageResult<ProductDto>>(path);
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+            Data = new([], 0, Page, 24);
+        }
+        catch
+        {
+            Error = "Unable to load products.";
+            Data = new([], 0, Page, 24);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

@@ -34,18 +34,7 @@ dotnet run --project Backend/Elvorysa.Api
 
 JWT startup validation fails closed without a valid key. Defaults: 15-minute access token, 7-day absolute refresh session, HS256 with issuer/audience validation. Production should use a secret manager, planned key rotation and TLS. Local HTTP is development-only; enforce TLS at ingress before accepting credentials. The API also refuses non-HTTPS auth requests outside Development. If deployed behind a proxy, configure trusted forwarded-header handling at the hosting layer before enabling HTTPS enforcement. Do not blindly trust forwarded IP or scheme headers.
 
-## Bootstrap initial administrator
-
-No default password or hardcoded administrator is seeded. After applying migrations, explicitly set bootstrap credentials locally (do not paste real passwords into shared scripts or logs). PowerShell:
-
-```powershell
-$env:BootstrapAdmin__Email = Read-Host "Administrator email"
-$env:BootstrapAdmin__Password = Read-Host "Administrator password (12+ characters)" -MaskInput
-dotnet run --project Backend/Elvorysa.Api -- --bootstrap-admin
-Remove-Item Env:BootstrapAdmin__Email,Env:BootstrapAdmin__Password
-```
-
-Run with PowerShell 7.2+ for MaskInput. This is a CLI operation, not a public setup endpoint; it creates at most one initial Admin, uses an advisory transaction lock, and refuses if any administrator already exists. Provisioning backoffice staff and admin recovery are future features.
+No default password or hardcoded administrator is seeded; provision initial administrator accounts via SQL script.
 
 ## Token and account security
 

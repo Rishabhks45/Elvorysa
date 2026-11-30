@@ -1,0 +1,240 @@
+@page "/account/orders/{OrderId:guid}"
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+<PageTitle>Order details | ELVORYSA</PageTitle>
+<StoreHeader/>
+<main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
+    <PageHeader Title="Order details" Description="Review items, payment summary, GST invoice, and delivery status." ParentLabel="My orders" ParentHref="/account/orders" BreadcrumbLabel="Details">
+        <Actions>
+            <a class="outline-btn" href="/account/orders"><Icon Name="arrow-left" Size="16"/> Back to orders</a>
+        </Actions>
+    </PageHeader>
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(!Ready)
+    {
+        <div class="panel-box"><p role="status">Loading order…</p></div>
+    }
+    else if(AuthRequired||Session.User is null||Session.Staff)
+    {
+        <CustomerSignInPrompt Title="Sign in to view order details" Description="Sign in or create an account to review items, invoice, and delivery status for this order." IconName="package" StaffRestricted="@Session.Staff"/>
+    }
+    else
+    {
+        <div class="account-grid">
+            <CustomerAccountMenu/>
+            <div class="account-content-stack">
+                @if(Order is {} o)
+                {
+                    <section class="panel-box order-hero-card">
+                        <div class="order-hero-head">
+                            <div class="order-hero-meta">
+                                <p class="eyebrow">ORDER RECEIPT</p>
+                                <h2 class="order-hero-number">#@o.OrderNumber</h2>
+                                <p class="muted">
+                                    Placed @(o.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") ?? "—") · @o.Items.Sum(x=>x.Quantity) item(s)
+                                </p>
+                            </div>
+                            <div class="order-hero-badges">
+                                <span class="status-pill">@o.OrderStatus</span>
+                                <span class="status-pill @PaymentTone(o.PaymentStatus)">Payment: @o.PaymentStatus</span>
+                            </div>
+                        </div>
+                        @if(o.CancellationRequestedAt.HasValue)
+                        {
+                            <div class="notice order-cancel-notice">
+                                <span>Cancellation review requested. Reserved credits and stock remain held until resolved.</span>
+                                <button type="button" class="outline-btn" disabled="@Busy" @onclick="Withdraw">Withdraw request</button>
+                            </div>
+                        }
+                    </section>
+
+                    <section class="panel-box order-items-card">
+                        <div class="order-section-head">
+                            <h3>Items ordered</h3>
+                            <span class="muted">@o.Items.Count product(s) · @o.Items.Sum(x=>x.Quantity) unit(s)</span>
+                        </div>
+                        @if(o.Bundle is {} bundle)
+                        {
+                            <p class="order-bundle-tag"><Icon Name="gift" Size="15"/> Bundle: <strong>@bundle.Name</strong> × @bundle.Quantity</p>
+                        }
+                        <div class="order-items-list">
+                            @foreach(var line in o.Items)
+                            {
+                                <div class="order-item-row" @key="line.VariantId">
+                                    <div class="order-item-badge" aria-hidden="true">
+                                        <Icon Name="package" Size="20"/>
+                                    </div>
+                                    <div class="order-item-meta">
+                                        <strong>@line.ProductName</strong>
+                                        <p>
+                                            <span class="order-sku-chip">@line.Sku</span>
+                                            <span>Qty @line.Quantity × ₹@line.UnitPrice.ToString("N2")</span>
+                                            @if(line.TaxAmount>0)
+                                            {
+                                                <span>· Tax @line.TaxRate.ToString("0.##")% (₹@line.TaxAmount.ToString("N2"))</span>
+                                            }
+                                            @if(line.Discount>0)
+                                            {
+                                                <span class="order-save-chip">Saved ₹@line.Discount.ToString("N2")</span>
+                                            }
+                                        </p>
+                                    </div>
+                                    <div class="order-item-price">
+                                        <strong>₹@line.Total.ToString("N2")</strong>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="order-summary-panel" aria-label="Order price breakdown">
+                            <div class="summary-line">
+                                <span>Subtotal</span>
+                                <span>₹@o.Subtotal.ToString("N2")</span>
+                            </div>
+                            @if(o.Discount>0)
+                            {
+                                <div class="summary-line order-summary-discount">
+                                    <span>Discount@(string.IsNullOrWhiteSpace(o.CouponCode)?"":" ("+o.CouponCode+")")</span>
+                                    <span>−₹@o.Discount.ToString("N2")</span>
+                                </div>
+                            }
+                            <div class="summary-line">
+                                <span>Tax (GST)</span>
+                                <span>₹@o.Tax.ToString("N2")</span>
+                            </div>
+                            <div class="summary-line">
+                                <span>Shipping</span>
+                                <span>@(o.Shipping==0?"Free":"₹"+o.Shipping.ToString("N2"))</span>
+                            </div>
+                            @if(o.WalletAmount>0)
+                            {
+                                <div class="summary-line"><span>Wallet credit applied</span><span>−₹@o.WalletAmount.ToString("N2")</span></div>
+                            }
+                            @if(o.GiftCardAmount>0)
+                            {
+                                <div class="summary-line"><span>Gift card applied</span><span>−₹@o.GiftCardAmount.ToString("N2")</span></div>
+                            }
+                            @if(o.LoyaltyAmount>0)
+                            {
+                                <div class="summary-line"><span>Loyalty points redeemed (@o.LoyaltyPoints pts)</span><span>−₹@o.LoyaltyAmount.ToString("N2")</span></div>
+                            }
+                            <div class="summary-line summary-total">
+                                <strong>Total</strong>
+                                <strong>₹@o.Total.ToString("N2")</strong>
+                            </div>
+                        </div>
+
+                        <div class="order-actions-bar">
+                            @if(o.OrderStatus=="Confirmed"&&o.PaymentStatus is ("Pending" or "Authorized"))
+                            {
+                                <a class="black-btn" href="@("/checkout?orderId="+o.OrderId)"><Icon Name="card" Size="16"/> Payment status / pay</a>
+                            }
+                            <a class="outline-btn" href="@("/track-order?orderId="+o.OrderId)"><Icon Name="truck" Size="16"/> Track order</a>
+                            @if(o.OrderStatus is "Delivered" or "PartiallyReturned")
+                            {
+                                <a class="outline-btn" href="@("/returns?orderId="+o.OrderId)"><Icon Name="return" Size="16"/> Request return</a>
+                            }
+                            <a class="outline-btn" href="/account/orders"><Icon Name="arrow-left" Size="16"/> Back to orders</a>
+                        </div>
+                    </section>
+
+                    @if(o.PaymentStatus is "Paid" or "PartiallyRefunded" or "Refunded")
+                    {
+                        <GstInvoiceActions @key="o.OrderId" OrderId="@o.OrderId"/>
+                    }
+                }
+            </div>
+        </div>
+    }
+</main>
+<StoreFooter/>
+
+@code
+{
+    private static string PaymentTone(string? status) => status switch
+    {
+        "Paid" => "is-paid",
+        "Pending" or "Authorized" => "is-pending",
+        "Failed" or "Expired" or "Cancelled" => "is-failed",
+        _ => ""
+    };
+
+    private async Task Withdraw()
+    {
+        if (Busy || Order is null)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            await Api.Save<bool>("POST", "checkout/orders/" + Order.OrderId + "/withdraw-cancellation", new { });
+            Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + OrderId);
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Cancellation update unavailable.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    [Parameter]
+    public Guid OrderId { get; set; }
+    private CheckoutOrderDto? Order;
+    private bool Ready, NeedsLoad = true, AuthRequired, Busy;
+    private string Error = "";
+    protected override void OnParametersSet()
+    {
+        NeedsLoad = true;
+        Ready = false;
+        Order = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!NeedsLoad)
+            return;
+        NeedsLoad = false;
+        Error = "";
+        AuthRequired = false;
+        try
+        {
+            if (!Session.Ready)
+                await Session.LoadAsync();
+            if (Session.User is null)
+            {
+                AuthRequired = true;
+                return;
+            }
+            if (!Session.Staff)
+                Order = await Api.Get<CheckoutOrderDto>("checkout/orders/" + OrderId);
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            AuthRequired = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Could not load order.";
+        }
+        finally
+        {
+            Ready = true;
+            StateHasChanged();
+        }
+    }
+}

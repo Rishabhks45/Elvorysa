@@ -1,0 +1,296 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>@(LowOnly?"Low stock":"Inventory") | ELVORYSA</PageTitle>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">INVENTORY</p>
+        <h1>@(LowOnly?"Low stock":"Inventory")</h1>
+        <p>SKU-wise database stock and adjustments.</p>
+    </div>
+    <a class="outline-btn" href="/admin/stock-transactions">Transaction history</a>
+</div>
+@if(Error!="")
+{
+    <p class="catalog-error">@Error</p>
+}
+@if(Message!="")
+{
+    <p class="notice">@Message</p>
+}
+<section class="panel-box">
+    <div class="portal-toolbar">
+        <input placeholder="Search SKU, product or brand" @bind="Query"/>
+        <button class="outline-btn" @onclick="Search" disabled="@Busy">Search</button>
+    </div>
+    @if(Busy)
+    {
+        <p>Loading…</p>
+    }
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>SKU / Product</th>
+                    <th>Total</th>
+                    <th>Reserved</th>
+                    <th>Available</th>
+                    <th>Threshold</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach(var r in Data.Items)
+                {
+                    <tr>
+                        <td><strong>@r.Sku</strong>
+                        <p>@r.ProductName · @r.BrandName</p>
+                        </td>
+                        <td>@r.Quantity</td>
+                        <td>@r.ReservedQuantity</td>
+                        <td>@r.AvailableQuantity</td>
+                        <td>@r.LowStockThreshold</td>
+                        <td>@(!r.IsActive?"Inactive":r.IsOutOfStock?"Out of stock":r.IsLowStock?"Low stock":"In stock")</td>
+                        <td>
+                            <button class="outline-btn" @onclick="()=>Open(r,false)">Adjust</button>
+                            <button class="outline-btn" @onclick="()=>Open(r,true)">Threshold</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="action-row">
+        <button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button>
+        <span>@Data.TotalCount SKUs · Page @Page</span>
+        <button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button>
+    </div>
+</section>
+@if(Selected is {} item)
+{
+    <div class="overlay" @onclick="Close">
+    </div>
+    <aside class="drawer portal-drawer inventory-drawer" role="dialog" aria-modal="true" aria-labelledby="inventory-drawer-title">
+        <div class="drawer-header">
+            <div>
+                <h2 id="inventory-drawer-title">@(Threshold ? "Edit stock threshold" : "Adjust stock")</h2>
+                <small>SKU: @item.Sku</small>
+            </div>
+            <button type="button" class="icon-btn" aria-label="Close inventory drawer" disabled="@Busy" @onclick="Close"><Icon Name="close"/></button>
+        </div>
+        <form class="inventory-drawer-form" @onsubmit="Save" @onsubmit:preventDefault>
+            <div class="drawer-body inventory-drawer-body form-grid">
+                @if(Error!="")
+                {
+                    <p class="catalog-error" role="alert">@Error</p>
+                }
+                <div class="inventory-drawer-product">
+                    <strong>@item.ProductName</strong>
+                    <small>@item.BrandName</small>
+                </div>
+                <div class="inventory-stock-summary">
+                    <div>
+                        <small>Total stock</small>
+                        <strong>@item.Quantity</strong>
+                    </div>
+                    <div>
+                        <small>Reserved</small>
+                        <strong>@item.ReservedQuantity</strong>
+                    </div>
+                    <div>
+                        <small>Available</small>
+                        <strong>@item.AvailableQuantity</strong>
+                    </div>
+                </div>
+                @if(Threshold)
+                {
+                    <label>Low stock threshold<input type="number" min="0" max="1000000" required @bind="Amount" disabled="@Busy"/></label>
+                    <p class="muted">Stock is marked low when available quantity reaches or falls below this threshold.</p>
+                }
+                else
+                {
+                    <fieldset class="form-grid" style="border:0;padding:0;margin:0;min-width:0">
+                        <legend>Operation</legend>
+                        <div class="inventory-operation-grid">
+                            @foreach(var op in Enum.GetValues<ManualStockOperation>())
+                            {
+                                <label class="@(Operation==op ? "is-selected" : "")">
+                                    <input type="radio" name="stock-operation" value="@op" checked="@(Operation==op)" disabled="@Busy" @onchange="()=>SetOperation(op)"/>
+                                    @OperationLabel(op)
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                    <div class="form-grid">
+                        <label for="inventory-adjustment-quantity">@(Operation==ManualStockOperation.Adjustment ? "Quantity delta" : "Quantity")</label>
+                        <div class="inventory-quantity">
+                            <button type="button" aria-label="Decrease quantity" disabled="@(Busy||Amount<=MinimumAmount)" @onclick="()=>StepAmount(-1)"><Icon Name="minus" Size="18"/></button>
+                            <input id="inventory-adjustment-quantity" type="number" min="@MinimumAmount" max="1000000" required @bind="Amount" disabled="@Busy"/>
+                            <button type="button" aria-label="Increase quantity" disabled="@(Busy||Amount>=1000000)" @onclick="()=>StepAmount(1)"><Icon Name="plus" Size="18"/></button>
+                        </div>
+                        @if(Operation==ManualStockOperation.Adjustment)
+                        {
+                            <small class="muted">Use a positive or negative quantity; zero is not allowed.</small>
+                        }
+                    </div>
+                    <label>
+                        Reason *<textarea required maxlength="1000" rows="3" placeholder="Enter reason for stock adjustment" @bind="Remarks" disabled="@Busy"/>
+                    </label>
+                    <div class="inventory-stock-preview" aria-live="polite">
+                        <small>Estimated available stock after adjustment</small>
+                        <div>
+                            <span>@item.AvailableQuantity</span>
+                            <Icon Name="arrow-right" Size="18"/>
+                            <span class="@(ValidAdjustment ? "stock-valid" : "stock-invalid")">@AvailableAfter</span>
+                        </div>
+                        @if(!ValidAdjustment)
+                        {
+                            <p class="catalog-error">Enter a valid quantity without exceeding available stock or the inventory limit.</p>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="inventory-drawer-footer">
+                <button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button>
+                <button class="black-btn" type="submit" disabled="@(Busy || (Threshold ? Amount<0 || Amount>1000000 : !ValidAdjustment))">@(Busy ? "Saving…" : Threshold ? "Save threshold" : "Save adjustment")</button>
+            </div>
+        </form>
+    </aside>
+}
+
+@code
+{
+    [Parameter]
+    public bool LowOnly { get; set; }
+    private PageResult<InventoryItemDto> Data = new([], 0, 1, 24);
+    private int Page = 1, Amount = 1;
+    private string Query = "", Error = "", Message = "", Remarks = "";
+    private bool Busy, Threshold;
+    private InventoryItemDto? Selected;
+    private Guid RequestId;
+    private StockAdjustmentRequest? LastAttempt;
+    private ManualStockOperation Operation = ManualStockOperation.StockIn;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load();
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load()
+    {
+        Busy = true;
+        Error = "";
+        try
+        {
+            Data = await Api.Get<PageResult<InventoryItemDto>>("admin/inventory" + (LowOnly ? "/low-stock" : "") + UiApi.Query(("q", Query), ("page", Page.ToString())));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load inventory.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Search()
+    {
+        Page = 1;
+        await Load();
+    }
+
+    private async Task Move(int by)
+    {
+        Page += by;
+        await Load();
+    }
+
+    private void Open(InventoryItemDto item, bool threshold)
+    {
+        Selected = item;
+        Threshold = threshold;
+        Amount = threshold ? item.LowStockThreshold : 1;
+        Remarks = Error = "";
+        Operation = ManualStockOperation.StockIn;
+        RequestId = Guid.NewGuid();
+        LastAttempt = null;
+    }
+
+    private void Close()
+    {
+        if (!Busy)
+            Selected = null;
+    }
+
+    private int MinimumAmount => Operation == ManualStockOperation.Adjustment ? -1_000_000 : 1;
+    private long QuantityDelta => Operation is ManualStockOperation.StockOut or ManualStockOperation.Damage ? -(long)Amount : Amount;
+    private long AvailableAfter => (Selected?.AvailableQuantity ?? 0) + QuantityDelta;
+    private bool ValidAdjustment => Selected is { } item && Amount != 0 && Amount >= MinimumAmount && Amount <= 1_000_000 && AvailableAfter >= 0 && (long)item.Quantity + QuantityDelta <= int.MaxValue;
+    private static string OperationLabel(ManualStockOperation op) => op switch
+    {
+        ManualStockOperation.StockIn => "Stock in",
+        ManualStockOperation.StockOut => "Stock out",
+        ManualStockOperation.Adjustment => "Adjustment",
+        ManualStockOperation.Damage => "Damage",
+        _ => op.ToString()};
+
+    private void SetOperation(ManualStockOperation op)
+    {
+        Operation = op;
+        if (Amount < MinimumAmount)
+            Amount = MinimumAmount;
+    }
+
+    private void StepAmount(int by)
+    {
+        Amount = (int)Math.Clamp((long)Amount + by, MinimumAmount, 1_000_000);
+    }
+
+    private async Task Save()
+    {
+        if (Busy || Selected is null)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            if (Threshold)
+                await Api.Save<bool>("PUT", $"admin/inventory/{Selected.VariantId}/threshold", new StockThresholdRequest(Amount));
+            else
+            {
+                if (LastAttempt is { } last && (last.Operation != Operation || last.Quantity != Amount || last.Remarks != Remarks))
+                {
+                    Error = "Retry the original adjustment unchanged, or close and check transaction history before starting a new adjustment.";
+                    return;
+                }
+                LastAttempt = new(RequestId, Operation, Amount, Remarks);
+                await Api.Save<StockMovementDto>("POST", $"admin/inventory/{Selected.VariantId}/adjustments", LastAttempt);
+            }
+            Selected = null;
+            Message = "Inventory updated.";
+            await Load();
+        }
+        catch (UiApiException ex)
+        {
+            Error = ex.Message;
+            if (ex.Status is 400 or 409)
+                LastAttempt = null;
+        }
+        catch
+        {
+            Error = "Request outcome unknown. Retry unchanged or check history before starting a new request.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

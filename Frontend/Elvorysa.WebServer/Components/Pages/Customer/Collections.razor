@@ -1,0 +1,145 @@
+@page "/collections"
+@page "/collections/{Slug}"
+@using Elvorysa.Contracts
+@inject IPublicStoreReader Api
+<PublicPageSeo Title="@(Collection?.Name ?? "Collections")" Description="@(Collection?.Description ?? "Explore curated beauty collections at ELVORYSA.")" NoIndex="@(Error!=string.Empty||(!string.IsNullOrWhiteSpace(Slug)&&Collection is null))"/>
+<StoreHeader/>
+<main class="shell inner-page">
+    @if(string.IsNullOrWhiteSpace(Slug))
+    {
+        <PageHeader Title="Collections" Description="Explore our curated beauty collections."/>
+        @if(Error!="")
+        {
+            <p class="catalog-error" role="alert">@Error</p>
+        }
+        @if(Busy)
+        {
+            <p role="status">Loading collections…</p>
+        }
+        <div class="elv-brand-grid">
+            @foreach(var item in Data.Items)
+            {
+                <a class="elv-brand-card cms-store-link" href="@("/collections/"+Uri.EscapeDataString(item.Slug??""))" @key="item.Id">
+                    @if(!string.IsNullOrWhiteSpace(item.ImageUrl))
+                    {
+                        <img src="@item.ImageUrl" alt="" loading="lazy"/>
+                    }
+                    else
+                    {
+                        <Icon Name="layers" Size="32"/>
+                    }
+                    <strong>@item.Name</strong>
+                    <span class="elv-brand-shop">Explore collection <Icon Name="arrow-right" Size="14"/></span>
+                </a>
+            }
+        </div>
+        @if(!Busy&&Error==""&&Data.TotalCount==0)
+        {
+            <div class="empty-state">
+                <h2>No collections available yet</h2>
+                <a href="/shop" class="outline-btn">Shop beauty</a>
+            </div>
+        }
+        <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="collections" PageChanged="GoToPage"/>
+    }
+    else
+    {
+        <PageHeader Title="@(Collection?.Name??"Collection")" ParentLabel="Collections" ParentHref="/collections" Description="@Collection?.Description"/>
+        @if(Error!="")
+        {
+            <p class="catalog-error" role="alert">@Error</p>
+        }
+        @if(Busy)
+        {
+            <p role="status">Loading collection…</p>
+        }
+        @if(Collection is {} c)
+        {
+            @if(!string.IsNullOrWhiteSpace(c.ImageUrl))
+            {
+                <img class="cms-collection-cover" src="@c.ImageUrl" alt="@c.Name"/>
+            }
+            <div class="product-grid elv-product-grid">
+                @foreach(var product in c.Products)
+                {
+                    <LiveProductCard Item="@product" @key="product.Id"/>
+                }
+            </div>
+            @if(c.Products.Length==0)
+            {
+                <div class="empty-state">
+                    No products available in this collection yet.
+                </div>
+            }
+        }
+    }
+</main>
+<StoreFooter/>
+
+@code
+{
+    [Parameter]
+    public string? Slug { get; set; }
+    private PageResult<CmsOption> Data = new([], 0, 1, 24);
+    private CmsPublicCollection? Collection;
+    private string Error = "";
+    private bool Busy = true;
+    private int Page = 1, Version;
+    protected override async Task OnParametersSetAsync()
+    {
+        Version++;
+        Page = 1;
+        Collection = null;
+        Data = new([], 0, 1, 24);
+        Error = "";
+        Busy = true;
+        await Load();
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
+            return;
+        Page = page;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        var version = Version;
+        var slug = Slug;
+        var page = Page;
+        Busy = true;
+        Error = "";
+        try
+        {
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                var rows = await Api.Get<PageResult<CmsOption>>("cms/collections" + UiApi.Query(("page", page.ToString())));
+                if (version == Version)
+                    Data = rows;
+            }
+            else
+            {
+                var row = await Api.Get<CmsPublicCollection>("cms/collections/" + Uri.EscapeDataString(slug));
+                if (version == Version)
+                    Collection = row;
+            }
+        }
+        catch (UiApiException e)
+        {
+            if (version == Version)
+                Error = e.Message;
+        }
+        catch
+        {
+            if (version == Version)
+                Error = "Unable to load collections.";
+        }
+        finally
+        {
+            if (version == Version)
+                Busy = false;
+        }
+    }
+}

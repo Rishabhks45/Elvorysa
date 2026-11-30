@@ -24,6 +24,7 @@ public sealed class CmsAuthorizationTests(AuthTestFactory factory) : IClassFixtu
 
     [Theory]
     [InlineData("media")]
+    [InlineData("product-gallery")]
     [InlineData("banners")]
     [InlineData("collections")]
     [InlineData("sections")]
@@ -41,7 +42,7 @@ public sealed class CmsAuthorizationTests(AuthTestFactory factory) : IClassFixtu
     public async Task NonAdminCannotManageCms(Role role)
     {
         using var client=Client(role);
-        foreach(var path in new[]{"media","banners","collections","sections","options/products"})
+        foreach(var path in new[]{"media","product-gallery","banners","collections","sections","options/products"})
         {
             using var response=await client.GetAsync("/api/v1/admin/cms/"+path);
             Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
@@ -56,7 +57,7 @@ public sealed class CmsAuthorizationTests(AuthTestFactory factory) : IClassFixtu
     public async Task AdminInvalidInputIsRejected()
     {
         using var client=Client(Role.Admin);
-        foreach(var path in new[]{"media","banners","collections","sections","options/products"})
+        foreach(var path in new[]{"media","product-gallery","banners","collections","sections","options/products"})
         {
             using var response=await client.GetAsync("/api/v1/admin/cms/"+path+"?page=0");
             Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);

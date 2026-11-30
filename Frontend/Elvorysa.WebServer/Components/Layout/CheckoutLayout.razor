@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+<header class="checkout-header elv-secure-header">
+    <div class="shell secure-header-inner">
+        <a class="elv-brand-link" href="/" aria-label="ELVORYSA home"><BrandLogo CssClass="elv-checkout-logo"/></a>
+        <div class="secure-header-center">
+            <Icon Name="check" Size="18"/>
+            <span>Secure checkout</span>
+        </div>
+        <a class="text-link" href="/cart"><Icon Name="bag" Size="18"/> Back to bag</a>
+    </div>
+</header>
+@Body
+<footer class="secure-footer shell">
+    <span>© @DateTime.Now.Year ELVORYSA</span>
+    <a href="/help">Need help?</a>
+    <a href="/privacy">Privacy</a>
+</footer>

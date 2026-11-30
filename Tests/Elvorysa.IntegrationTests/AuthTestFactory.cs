@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Elvorysa.Api;
 using Elvorysa.Application.Auth;
 using Elvorysa.Contracts;
 using Microsoft.AspNetCore.Hosting;

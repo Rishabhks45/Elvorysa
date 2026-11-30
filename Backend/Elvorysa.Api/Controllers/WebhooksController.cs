@@ -7,7 +7,7 @@ namespace Elvorysa.Api.Controllers;
 
 [Route("api/v1/webhooks/razorpay")]
 [AllowAnonymous]
-public sealed class WebhooksController(ISender sender, IWebHostEnvironment environment) : ControllerBase
+public sealed class WebhooksController(ISender sender, IWebHostEnvironment environment, IConfiguration configuration) : ControllerBase
 {
     private const int MaxBody = 262144;
 
@@ -22,7 +22,7 @@ public sealed class WebhooksController(ISender sender, IWebHostEnvironment envir
     public async Task<IActionResult> Receive(string mode, CancellationToken ct)
     {
         var request = Request;
-        if (!environment.IsDevelopment() && !request.IsHttps) return StatusCode(400);
+        if (!environment.IsDevelopment() && !request.IsHttps && !Elvorysa.Api.Auth.TrustedBffProxy.IsAuthorized(request, configuration)) return StatusCode(400);
         if (!Enum.TryParse<PaymentGatewayMode>(mode, true, out var parsed) || !Enum.IsDefined(parsed) || !string.Equals(mode, parsed.ToString(), StringComparison.OrdinalIgnoreCase))
             return NotFound();
         if (!request.Headers.TryGetValue("X-Razorpay-Signature", out var signatures) || signatures.Count != 1 || signatures[0] is not { Length: 64 } signature)

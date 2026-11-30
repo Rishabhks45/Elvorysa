@@ -1,0 +1,374 @@
+@using Elvorysa.Contracts
+@using System.Text.Json
+@inject UiApi Api
+<PageTitle>@Title | ELVORYSA</PageTitle>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">CATALOG</p>
+        <h1>@Title</h1>
+        <p>Manage database-backed catalog master data.</p>
+    </div>
+    <button class="black-btn" @onclick="New" disabled="@Busy"><Icon Name="plus" Size="18"/> Add @Singular</button>
+</div>
+@if(Error!="")
+{
+    <p class="catalog-error" role="alert">@Error</p>
+}
+@if(Message!="")
+{
+    <p class="notice">@Message</p>
+}
+<section class="panel-box">
+    <div class="portal-toolbar">
+        <div class="search-bar flex items-center gap-3">
+            <Icon Name="search" Size="18"/>
+            <input aria-label="Search records" placeholder="Search..." @bind="Search" @bind:event="oninput"/>
+        </div>
+        <span class="muted">@Visible.Count() records</span>
+    </div>
+    @if(Busy)
+    {
+        <p>Loading…</p>
+    }
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    @foreach(var c in Columns)
+                    {
+                        <th>@c</th>
+                    }
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach(var row in Visible)
+                {
+                    <tr @key="row.Id">
+                        @foreach(var cell in Cells(row))
+                        {
+                            <td>@cell</td>
+                        }
+                        <td>
+                            <div class="catalog-row-actions">
+                                <button class="icon-btn" aria-label="Edit" @onclick="()=>Edit(row)"><Icon Name="edit" Size="17"/></button>
+                                <button class="icon-btn catalog-delete" aria-label="Archive" @onclick="()=>ArchiveId=row.Id"><Icon Name="trash" Size="17"/></button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if(!Visible.Any()&&!Busy)
+        {
+            <p class="empty-state">No matching records.</p>
+        }
+    </div>
+</section>
+@if(Editing)
+{
+    <div class="overlay" @onclick="Close">
+    </div>
+    <aside class="drawer portal-drawer" role="dialog" aria-modal="true">
+        <div class="drawer-header">
+            <h2>@(Id.HasValue?"Edit":"Add") @Singular</h2>
+            <button class="icon-btn" @onclick="Close" aria-label="Close"><Icon Name="close"/></button>
+        </div>
+        <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
+            @if(Error!="")
+            {
+                <p class="catalog-error">@Error</p>
+            }
+            @if(Kind is "categories" or "brands" or "attributes")
+            {
+                <label>Name<input required @bind="Name"/></label>
+            }
+            @if(Kind is "categories" or "brands")
+            {
+                <label>Slug<input required @bind="Slug"/></label>
+                <label>Description<textarea @bind="Description"/></label>
+                <label>Image / logo HTTPS URL<input @bind="Url"/></label>
+            }
+            @if(Kind=="categories")
+            {
+                <GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories.Where(x=>x.Id!=Id)" TextSelector="@(x=>CategoryPath(x.Id))" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Parent category" Placeholder="Root"/>
+            }
+            @if(Kind=="brands")
+            {
+                <label><input type="checkbox" @bind="Featured"/> Featured</label>
+            }
+            @if(Kind=="attributes")
+            {
+                <label>Code<input required @bind="Code"/></label>
+                <GlowSelect TItem="CatalogAttributeType" TValue="CatalogAttributeType" Items="@(Enum.GetValues<CatalogAttributeType>())" TextSelector="@(x=>x.ToString())" ValueSelector="@(x=>x)" @bind-Value="Type" EmptyValue="@((CatalogAttributeType)(-1))" Label="Input type" Clearable="false"/>
+                <label>Unit<input @bind="Unit"/></label>
+            }
+            @if(Kind is "attribute-values" or "category-attributes")
+            {
+                <GlowSelect TItem="AttributeAdminDto" TValue="Guid?" Items="@Attributes" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Attribute" Label="Attribute" Required="true" ShowValidation="true"/>
+            }
+            @if(Kind=="attribute-values")
+            {
+                <label>Value<input required @bind="Name"/></label>
+                <label>Color hex (Color attribute only)<input @bind="Color"/></label>
+            }
+            @if(Kind=="category-attributes")
+            {
+                <GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Category" Required="true" ShowValidation="true"/>
+                <label><input type="checkbox" @bind="Required"/> Required</label>
+                <label><input type="checkbox" @bind="Filterable"/> Filterable</label>
+                <label><input type="checkbox" @bind="Axis"/> Variant axis</label>
+            }
+            @if(Kind is "categories" or "attribute-values" or "category-attributes")
+            {
+                <label>Display order<input type="number" min="0" @bind="Order"/></label>
+            }
+            @if(Kind!="category-attributes")
+            {
+                <label><input type="checkbox" @bind="Active"/> Active</label>
+            }
+            <button class="black-btn" type="submit" disabled="@Busy"><Icon Name="save" Size="17"/> Save @Singular</button>
+            <button type="button" class="outline-btn" disabled="@Busy" @onclick="Close">Cancel</button>
+        </form>
+    </aside>
+}
+@if(ArchiveId.HasValue)
+{
+    <div class="overlay">
+    </div>
+    <section class="catalog-confirm panel-box">
+        <h2>Archive record?</h2>
+        <p>Referenced records cannot be archived.</p>
+        <div class="action-row">
+            <button class="outline-btn" @onclick="()=>ArchiveId=null">Cancel</button>
+            <button class="black-btn" disabled="@Busy" @onclick="Archive">Archive</button>
+        </div>
+    </section>
+}
+
+@code
+{
+    [Parameter]
+    public string Kind { get; set; } = "";
+    private string Singular => Kind switch
+    {
+        "categories" => "category",
+        "brands" => "brand",
+        "attributes" => "attribute",
+        "attribute-values" => "value",
+        _ => "mapping"
+    };
+    private string Path => "admin/catalog/" + Kind;
+    private string Title => Kind switch
+    {
+        "attribute-values" => "Attribute values",
+        "category-attributes" => "Category attribute mapping",
+        _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Kind)};
+    private sealed record MasterRow(Guid Id, JsonElement Data);
+
+    private MasterRow[] Rows = [];
+    private string Search = "";
+    private string[] Columns => Kind switch
+    {
+        "categories" => ["Category path", "Parent", "Status"],
+        "brands" => ["Brand", "Slug", "Status"],
+        "attributes" => ["Name", "Code", "Input type", "Status"],
+        "attribute-values" => ["Attribute", "Value", "Order"],
+        _ => ["Category", "Attribute", "Required", "Variant", "Filterable", "Order"]
+    };
+    private IEnumerable<MasterRow> Visible => Rows.Where(row => Cells(row).Any(c => c.Contains(Search, StringComparison.OrdinalIgnoreCase)));
+    private string CategoryPath(Guid? id)
+    {
+        if (id is null)
+            return "Root";
+        var names = new List<string>();
+        var visited = new HashSet<Guid>();
+        while (id.HasValue && visited.Add(id.Value) && Categories.FirstOrDefault(x => x.Id == id.Value)is { } c)
+        {
+            names.Insert(0, c.Data.Name);
+            id = c.Data.ParentId;
+        }
+        return names.Count == 0 ? "—" : string.Join(" / ", names);
+    }
+
+    private static string YesNo(bool value) => value ? "Yes" : "No";
+
+    private string[] Cells(MasterRow row)
+    {
+        var d = row.Data;
+        var status = ReadBool(d, "isActive", true) ? "Active" : "Inactive";
+        return Kind switch
+        {
+            "categories" => [CategoryPath(row.Id), CategoryPath(ReadGuid(d, "parentId")), status],
+            "brands" => [Label(row), Read(d, "slug"), status],
+            "attributes" => [Label(row), Read(d, "code"), Enum.TryParse<CatalogAttributeType>(Read(d, "inputType"), out var type) ? type.ToString() : Read(d, "inputType"), status],
+            "attribute-values" => [Detail(row), Label(row), Read(d, "displayOrder")],
+            _ => [CategoryPath(ReadGuid(d, "categoryId")), Detail(row), YesNo(ReadBool(d, "isRequired")), YesNo(ReadBool(d, "isVariantAxis")), YesNo(ReadBool(d, "isFilterable")), Read(d, "displayOrder")]
+        };
+    }
+
+    private CategoryAdminDto[] Categories = [];
+    private AttributeAdminDto[] Attributes = [];
+    private Guid? Id, ArchiveId, Category, Attribute;
+    private string Name = "", Slug = "", Description = "", Url = "", Code = "", Unit = "", Color = "", Error = "", Message = "";
+    private CatalogAttributeType Type = CatalogAttributeType.Text;
+    private bool Active = true, Featured, Required, Filterable, Axis, Editing, Busy;
+    private int Order;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load();
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load()
+    {
+        Busy = true;
+        Error = "";
+        try
+        {
+            if (Kind == "categories")
+            {
+                Categories = await Api.Get<CategoryAdminDto[]>(Path);
+                Rows = Categories.Select(x => new MasterRow(x.Id, JsonSerializer.SerializeToElement(x.Data, UiApi.Json))).ToArray();
+            }
+            else
+            {
+                Rows = await Api.Get<MasterRow[]>(Path);
+                if (Kind == "category-attributes")
+                    Categories = await Api.Get<CategoryAdminDto[]>("admin/catalog/categories");
+                if (Kind is "attribute-values" or "category-attributes")
+                    Attributes = await Api.Get<AttributeAdminDto[]>("admin/catalog/attributes");
+            }
+        }
+        catch (UiApiException ex)
+        {
+            Error = ex.Message;
+        }
+        catch
+        {
+            Error = "Unable to load master data.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private static string Read(JsonElement d, string k) => d.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null ? v.ToString() : "";
+
+    private static bool ReadBool(JsonElement d, string k, bool fallback = false) => bool.TryParse(Read(d, k), out var x) ? x : fallback;
+
+    private static Guid? ReadGuid(JsonElement d, string k) => Guid.TryParse(Read(d, k), out var x) ? x : null;
+
+    private string Label(MasterRow row) => Kind == "category-attributes" ? Categories.FirstOrDefault(x => x.Id == ReadGuid(row.Data, "categoryId"))?.Data.Name ?? "Category" : Kind == "attribute-values" ? Read(row.Data, "value") : Read(row.Data, "name");
+
+    private string Detail(MasterRow row) => Kind is "attribute-values" or "category-attributes" ? Attributes.FirstOrDefault(x => x.Id == ReadGuid(row.Data, "attributeId"))?.Data.Name ?? "Attribute" : Kind == "attributes" ? Read(row.Data, "code") : Read(row.Data, "slug");
+
+    private void New()
+    {
+        Id = null;
+        Name = Slug = Description = Url = Code = Unit = Color = Error = "";
+        Category = Attribute = null;
+        Order = 0;
+        Type = CatalogAttributeType.Text;
+        Active = true;
+        Featured = Required = Filterable = Axis = false;
+        Editing = true;
+    }
+
+    private void Edit(MasterRow row)
+    {
+        New();
+        Id = row.Id;
+        var d = row.Data;
+        Name = Read(d, Kind == "attribute-values" ? "value" : "name");
+        Slug = Read(d, "slug");
+        Description = Read(d, "description");
+        Url = Read(d, Kind == "brands" ? "logoUrl" : "imageUrl");
+        Code = Read(d, "code");
+        Unit = Read(d, "unit");
+        Color = Read(d, "colorCode");
+        Category = ReadGuid(d, Kind == "categories" ? "parentId" : "categoryId");
+        Attribute = ReadGuid(d, "attributeId");
+        Active = ReadBool(d, "isActive", true);
+        Featured = ReadBool(d, "isFeatured");
+        Required = ReadBool(d, "isRequired");
+        Filterable = ReadBool(d, "isFilterable");
+        Axis = ReadBool(d, "isVariantAxis");
+        int.TryParse(Read(d, "displayOrder"), out Order);
+        if (Enum.TryParse<CatalogAttributeType>(Read(d, "inputType"), out var t))
+            Type = t;
+    }
+
+    private void Close()
+    {
+        if (!Busy)
+            Editing = false;
+    }
+
+    private async Task Save()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            object input = Kind switch
+            {
+                "categories" => new CategoryInput(Name, Slug, Category, Description, Url, Order, Active),
+                "brands" => new BrandInput(Name, Slug, Description, Url, Featured, Active),
+                "attributes" => new AttributeInput(Name, Code, Type, Unit, Active),
+                "attribute-values" => new AttributeValueInput(Attribute ?? Guid.Empty, Name, Color, Order, Active),
+                _ => new CategoryAttributeInput(Category ?? Guid.Empty, Attribute ?? Guid.Empty, Required, Filterable, Axis, Order)};
+            await Api.Save<CatalogSaved>(Id.HasValue ? "PUT" : "POST", Path + (Id.HasValue ? "/" + Id.Value : ""), input);
+            Editing = false;
+            Message = "Saved.";
+            await Load();
+        }
+        catch (UiApiException ex)
+        {
+            Error = ex.Message;
+        }
+        catch
+        {
+            Error = "Save failed.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Archive()
+    {
+        if (!ArchiveId.HasValue || Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            await Api.Delete(Path + "/" + ArchiveId.Value);
+            Message = "Archived.";
+            ArchiveId = null;
+            await Load();
+        }
+        catch (UiApiException ex)
+        {
+            Error = ex.Message;
+            ArchiveId = null;
+        }
+        catch
+        {
+            Error = "Archive failed.";
+            ArchiveId = null;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

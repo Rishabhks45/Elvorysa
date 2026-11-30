@@ -1,0 +1,63 @@
+@using Elvorysa.Contracts
+@inject IPublicStoreReader Store
+<PublicPageSeo Title="@Title" Description="@($"Read the published ELVORYSA {Title.ToLowerInvariant()}.")" NoIndex="@(Error||string.IsNullOrWhiteSpace(Body))"/>
+<StoreHeader/>
+<main class="shell inner-page">
+    <div class="breadcrumb">
+        <a href="/">Home</a>
+        / @Title
+    </div>
+    <div class="panel-box prose-page">
+        <p class="eyebrow">ABOUT ELVORYSA</p>
+        <h1>@Title</h1>
+        @if(Error)
+        {
+            <p role="alert">Policy unavailable. Contact customer care.</p>
+        }
+        else if(string.IsNullOrWhiteSpace(Body))
+        {
+            <p>The business has not published this policy yet.</p>
+        }
+        else
+        {
+            <div style="white-space:pre-wrap;overflow-wrap:anywhere">
+                @Body
+            </div>
+        }
+        <a class="outline-btn" href="/help">Customer care</a>
+    </div>
+</main>
+<StoreFooter/>
+
+@code
+{
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "";
+    private string Title => Kind switch
+    {
+        "privacy" => "Privacy policy",
+        "returns" => "Return and refund policy",
+        _ => "Terms and conditions"
+    };
+    private string? Body;
+    private bool Error;
+    protected override async Task OnParametersSetAsync()
+    {
+        Body = null;
+        Error = false;
+        try
+        {
+            var policy = (await Store.Get<PublicStoreSettings>("store-settings")).Policies;
+            Body = Kind switch
+            {
+                "privacy" => policy?.Privacy,
+                "returns" => policy?.Returns,
+                _ => policy?.Terms
+            };
+        }
+        catch
+        {
+            Error = true;
+        }
+    }
+}

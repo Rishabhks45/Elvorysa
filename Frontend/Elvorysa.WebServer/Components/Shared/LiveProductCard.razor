@@ -1,0 +1,178 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+<article class="product-card elv-product-card group min-w-0">
+    <div class="product-photo relative">
+        <a class="image-button" aria-label="@("View "+Item.Name)" href="@Link">
+            @if(!string.IsNullOrWhiteSpace(Item.ImageUrl))
+            {
+                <img src="@Item.ImageUrl" alt="@Item.Name" loading="lazy" decoding="async"/>
+            }
+            else
+            {
+                <div class="catalog-placeholder">
+                    <Icon Name="image" Size="48"/>
+                </div>
+            }
+        </a>
+        @if(Price is {} offer&&offer.Mrp>offer.SellingPrice)
+        {
+            <span class="elv-offer-badge">@Discount(offer)% OFF</span>
+        }
+        <button type="button" class="wish-button @(Saved?"wished":"")" aria-label="@("Save "+Item.Name+" to wishlist")" disabled="@Busy" @onclick="Wish"><Icon Name="heart" Size="20"/></button>
+        <button class="elv-quick-view" type="button" @onclick="OpenPreview">Quick view</button>
+    </div>
+    <div class="elv-product-body">
+        <p class="elv-product-brand">@Item.Brand</p>
+        <a class="product-name text-left" href="@Link">@Item.Name</a>
+        @if(Price is {} v)
+        {
+            <div class="elv-price-line">
+                @if(Item.Variants.Count>1)
+                {
+                    <small>From</small>
+                }
+                <strong>₹@v.SellingPrice.ToString("N2")</strong>
+                @if(v.Mrp>v.SellingPrice)
+                {
+                    <del>₹@v.Mrp.ToString("N2")</del>
+                }
+            </div>
+        }
+        <p class="elv-stock-line @(Item.Variants.Any(x=>x.AvailableQuantity>0)?"available":"unavailable")"><span></span>
+        @(Item.Variants.Any(x=>x.AvailableQuantity>0)?"In stock":"Out of stock")</p>
+        @if(Item.Variants.Count==1&&Item.Variants[0].AvailableQuantity>0)
+        {
+            <button class="outline-btn elv-card-action" disabled="@Busy" @onclick="Add"><Icon Name="bag" Size="17"/> @(Busy?"Please wait…":"Add to Bag")</button>
+        }
+        else
+        {
+            <a class="outline-btn elv-card-action" href="@Link">@(Item.Variants.Count>1?"Choose options":"View product") <Icon Name="arrow-right" Size="16"/></a>
+        }
+        @if(Message!="")
+        {
+            <small class="elv-card-message" role="status">@Message</small>
+        }
+    </div>
+    <dialog class="elv-product-preview" @ref="Preview" aria-label="@("Quick view: "+Item.Name)">
+        <div class="elv-preview-head">
+            <p class="eyebrow">QUICK VIEW</p>
+            <button type="button" class="icon-btn" aria-label="Close preview" @onclick="ClosePreview"><Icon Name="close" Size="22"/></button>
+        </div>
+        <div class="elv-preview-grid">
+            @if(!string.IsNullOrWhiteSpace(Item.ImageUrl))
+            {
+                <img src="@Item.ImageUrl" alt="@Item.Name" loading="lazy"/>
+            }
+            <div>
+                <p class="elv-product-brand">@Item.Brand</p>
+                <h2>@Item.Name</h2>
+                @if(Price is {} pv)
+                {
+                    <p class="elv-price-line"><strong>₹@pv.SellingPrice.ToString("N2")</strong>
+                    @if(pv.Mrp>pv.SellingPrice)
+                    {
+                        <del>₹@pv.Mrp.ToString("N2")</del>
+                    }
+                    </p>
+                }
+                <p>@(Item.Variants.Count>1?"Multiple options available. Choose your preferred variant on the product page.":Item.Variants.Any(x=>x.AvailableQuantity>0)?"In stock":"Out of stock")</p>
+                <a class="black-btn elv-card-action" href="@Link">View product <Icon Name="arrow-right" Size="16"/></a>
+            </div>
+        </div>
+    </dialog>
+</article>
+
+@code
+{
+    [Parameter, EditorRequired]
+    public ProductDto Item { get; set; } = default !;
+    private ProductVariantDto? Price => Item.Variants.OrderBy(x => x.SellingPrice).FirstOrDefault();
+    private string Link => "/product/" + Uri.EscapeDataString(Item.Slug);
+    private ElementReference Preview;
+    private async Task OpenPreview() => await JS.InvokeVoidAsync("elvorysaProductPreview", Preview, true);
+
+    private async Task ClosePreview() => await JS.InvokeVoidAsync("elvorysaProductPreview", Preview, false);
+
+    private bool Busy, Saved;
+    private string Message = "";
+    private static int Discount(ProductVariantDto v) => v.Mrp > 0 ? (int)Math.Floor(100m * (v.Mrp - v.SellingPrice) / v.Mrp) : 0;
+
+    private string LoginUrl() => "/login?returnUrl=" + Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/'));
+
+    private async Task Wish()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Message = "";
+        try
+        {
+            await Api.Save<WishlistItemDto[]>("PUT", "shopping/wishlist/" + Item.Id, new { });
+            Saved = true;
+            Message = "Saved to wishlist.";
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            Nav.NavigateTo(LoginUrl());
+        }
+        catch (UiApiException e)
+        {
+            Message = e.Message;
+        }
+        catch
+        {
+            Message = "Unable to save product.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Add()
+    {
+        if (Busy || Item.Variants.Count != 1)
+            return;
+        Busy = true;
+        Message = "";
+        try
+        {
+            var v = Item.Variants[0];
+            var cart = await Api.Get<CustomerCartDto>("shopping/cart");
+            var qty = (cart.Items.FirstOrDefault(x => x.VariantId == v.Id)?.Quantity ?? 0) + 1;
+            await Api.Save<CustomerCartDto>("PUT", "shopping/cart/items/" + v.Id, new SetCartItemRequest(qty));
+            Message = "Added to bag.";
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            try
+            {
+                var v = Item.Variants[0];
+                await GuestBag.Set(JS, v.Id, Item.Slug, 1, v.AvailableQuantity, true);
+                Message = "Added to bag.";
+            }
+            catch (UiApiException ex)
+            {
+                Message = ex.Message;
+            }
+            catch
+            {
+                Message = "Guest bag unavailable.";
+            }
+        }
+        catch (UiApiException e)
+        {
+            Message = e.Message;
+        }
+        catch
+        {
+            Message = "Unable to add product.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

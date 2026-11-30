@@ -28,24 +28,66 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
         return new(await query.Skip((search.Page-1)*search.PageSize).Take(search.PageSize).ToListAsync(ct),count,search.Page,search.PageSize);
     }
     private static CmsBannerDto BannerDto(Banner b)=>new(b.Id,b.Title,b.Subtitle,b.DesktopImageUrl,b.MobileImageUrl,b.RedirectUrl,b.StartsAt,b.ExpiresAt,b.IsActive);
-    private async Task EnsureImage(string? url,CancellationToken ct)
+    private async Task EnsureImage(string? url, CancellationToken ct)
     {
-        if(!string.IsNullOrWhiteSpace(url)&&!await db.MediaFiles.AnyAsync(x=>x.Url==url,ct))throw new CatalogException("Choose an image from the media library.");
+        if (string.IsNullOrWhiteSpace(url))
+            return;
+        var allowed = await db.MediaFiles.AnyAsync(x => x.Url == url, ct)
+            || await db.ProductImages.AnyAsync(x => x.ImageUrl == url, ct);
+        if (!allowed)
+            throw new CatalogException("Choose an image from the media library or product gallery.");
     }
-    public Task<PageResult<CmsMediaDto>> Media(CmsSearch s,CancellationToken ct)
+    public Task<PageResult<CmsMediaDto>> Media(CmsSearch s, CancellationToken ct)
     {
-        var q=db.MediaFiles.AsNoTracking();
-        if(!string.IsNullOrWhiteSpace(s.Query)){var term=s.Query.Trim().ToUpperInvariant();q=q.Where(x=>x.Name.ToUpper().Contains(term));}
-        return Page(q.OrderByDescending(x=>x.CreatedAt).ThenBy(x=>x.Id).Select(x=>new CmsMediaDto(x.Id,x.Name,x.Url,x.SizeBytes,x.CreatedAt)),s,ct);
+        var q = db.MediaFiles.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(s.Query))
+        {
+            var term = s.Query.Trim().ToUpperInvariant();
+            q = q.Where(x => x.Name.ToUpper().Contains(term));
+        }
+        return Page(q.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => new CmsMediaDto(x.Id, x.Name, x.Url, x.SizeBytes, x.CreatedAt)), s, ct);
     }
-    public async Task<CmsMediaDto> Upload(CmsMediaUpload input,Guid actor,CancellationToken ct)
+    public Task<PageResult<CmsMediaDto>> ProductGallery(CmsSearch s, CancellationToken ct)
     {
-        var row=new MediaFile{Name=input.Name.Trim(),ContentType="image/png",UploadedBy=actor,CreatedAt=Now};
-        row.Url="/uploads/cms/"+row.Id.ToString("N")+".png";
-        row.SizeBytes=await images.SaveAsync(row.Id,input.Content,ct);
-        db.MediaFiles.Add(row);Audit(actor,row.Id,"MediaFile","MediaUploaded");
+        var q = from i in db.ProductImages.AsNoTracking()
+                join p in db.Products.AsNoTracking() on i.ProductId equals p.Id
+                select new { i.Id, p.Name, i.AltText, i.ImageUrl, i.IsPrimary, i.DisplayOrder, i.CreatedAt };
+        if (!string.IsNullOrWhiteSpace(s.Query))
+        {
+            var term = s.Query.Trim().ToUpperInvariant();
+            q = q.Where(x => x.Name.ToUpper().Contains(term) || (x.AltText != null && x.AltText.ToUpper().Contains(term)));
+        }
+        var ordered = q
+            .OrderByDescending(x => x.IsPrimary)
+            .ThenBy(x => x.Name)
+            .ThenBy(x => x.DisplayOrder)
+            .ThenBy(x => x.Id)
+            .Select(x => new CmsMediaDto(
+                x.Id,
+                string.IsNullOrWhiteSpace(x.AltText) || x.AltText == x.Name ? x.Name : x.Name + " — " + x.AltText,
+                x.ImageUrl,
+                0,
+                x.CreatedAt));
+        return Page(ordered, s, ct);
+    }
+    public async Task<CmsMediaDto> Upload(CmsMediaUpload input, Guid actor, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        var saved = await images.SaveAsync(id, input.Content, ct);
+        var row = new MediaFile
+        {
+            Id = id,
+            Name = input.Name.Trim(),
+            ContentType = saved.ContentType,
+            Url = "/uploads/cms/" + id.ToString("N") + saved.Extension,
+            SizeBytes = saved.SizeBytes,
+            UploadedBy = actor,
+            CreatedAt = Now
+        };
+        db.MediaFiles.Add(row);
+        Audit(actor, row.Id, "MediaFile", "MediaUploaded");
         await db.SaveChangesAsync(ct);
-        return new(row.Id,row.Name,row.Url,row.SizeBytes,row.CreatedAt);
+        return new(row.Id, row.Name, row.Url, row.SizeBytes, row.CreatedAt);
     }
     private IQueryable<Banner> VisibleBanners(DateTimeOffset now)=>db.Banners.AsNoTracking().Where(x=>x.IsActive&&(!x.StartsAt.HasValue||x.StartsAt<=now)&&(!x.ExpiresAt.HasValue||x.ExpiresAt>now));
     public Task<PageResult<CmsBannerDto>> Banners(CmsSearch s,CancellationToken ct)
@@ -186,9 +228,14 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
         var result=new List<CmsPublicSection>();var now=Now;
         foreach(var s in sections)
         {
+            var kind=s.Type.Trim().ToLowerInvariant() switch
+            {
+                "collection"=>"collections",
+                var value=>value
+            };
             var ids=await db.HomepageSectionItems.AsNoTracking().Where(x=>x.HomepageSectionId==s.Id).OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).Select(x=>(x.ProductId??x.CategoryId??x.BrandId??x.CollectionId??x.BannerId)!.Value).Take(24).ToArrayAsync(ct);
             ProductDto[] products=[];CmsOption[] links=[];CmsBannerDto[] banners=[];
-            switch(s.Type)
+            switch(kind)
             {
                 case "products":products=await Products(ids,ct);break;
                 case "categories":links=(await catalog.CategoriesAsync(ct)).Where(x=>ids.Contains(x.Id)||x.AliasIds?.Any(ids.Contains)==true).Select(x=>new CmsOption(x.Id,x.Name,x.ImageUrl,x.Slug)).ToArray();break;
@@ -198,8 +245,8 @@ public sealed class CmsService(ElvorysaDbContext db, ICmsImageStore images, Time
                 default:continue;
             }
             links=links.OrderBy(x=>{var i=Array.IndexOf(ids,x.Id);return i<0?int.MaxValue:i;}).ToArray();
-            if(products.Length+links.Length+banners.Length>0)result.Add(new(s.Type,s.Title,s.Subtitle,products,links,banners));
+            if(products.Length+links.Length+banners.Length>0)result.Add(new(kind,s.Title,s.Subtitle,products,links,banners));
         }
-        return new(sections.Count>0,result.ToArray());
+        return new(result.Count>0,result.ToArray());
     }
 }

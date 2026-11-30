@@ -7,8 +7,7 @@
     <Project Path="Backend/Elvorysa.Persistence/Elvorysa.Persistence.csproj" />
   </Folder>
   <Folder Name="/Frontend/">
-    <Project Path="Frontend/Elvorysa.Web/Elvorysa.Web.csproj" />
-    <Project Path="Frontend/Elvorysa.Web.Client/Elvorysa.Web.Client.csproj" />
+    <Project Path="Frontend/Elvorysa.WebServer/Elvorysa.WebServer.csproj" />
   </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Elvorysa.Contracts/Elvorysa.Contracts.csproj" />

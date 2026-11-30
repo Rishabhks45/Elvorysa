@@ -1,0 +1,152 @@
+@page "/admin/settings"
+@layout AdminLayout
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>General settings | ELVORYSA</PageTitle>
+<div class="page-heading">
+    <div>
+        <h1>General settings</h1>
+        <p>Business identity, customer support and invoice configuration.</p>
+    </div>
+</div>
+@if(Error!="")
+{
+    <p class="catalog-error" role="alert">@Error</p>
+}
+@if(Message!="")
+{
+    <p class="notice" role="status">@Message</p>
+}
+@if(!Ready)
+{
+    <section class="panel-box">
+        <p>@(Busy?"Loading business settings…":"Settings unavailable.")</p>
+        <button class="outline-btn" disabled="@Busy" @onclick="Load">Retry</button>
+    </section>
+}
+else
+{
+    <form class="form-grid store-settings-form" @onsubmit="Save" @onsubmit:preventDefault>
+        <section class="panel-box form-grid">
+            <h2>Business identity</h2>
+            <div class="store-settings-grid">
+                <label>Registered legal name *<input required maxlength="200" @bind="Input.LegalName"/></label>
+                <label>Trade name *<input required maxlength="160" @bind="Input.TradeName"/></label>
+                <label>Registered business address *<textarea required maxlength="500" rows="3" @bind="Input.Address"/></label>
+                <label>City *<input required maxlength="100" @bind="Input.City"/></label>
+                <label>GST state code *<input required maxlength="2" pattern="[0-9]{2}" @bind="Input.StateCode" placeholder="07"/></label>
+                <label>PIN code *<input required maxlength="6" pattern="[1-9][0-9]{5}" @bind="Input.PostalCode"/></label>
+                <label>GSTIN (if registered)<input maxlength="15" @bind="Input.Gstin" placeholder="15-character GSTIN"/></label>
+                <label>Country / currency<input readonly value="India / INR"/></label>
+            </div>
+            <p class="muted">GSTIN is checked for format, checksum and state match, not government registration status. Legal name and address remain private in this configuration API.</p>
+        </section>
+        <section class="panel-box form-grid">
+            <h2>Customer support</h2>
+            <div class="store-settings-grid">
+                <label>Public support email<input type="email" maxlength="254" @bind="Input.SupportEmail"/></label>
+                <label>Public support phone<input type="tel" maxlength="20" @bind="Input.SupportPhone"/></label>
+            </div>
+            <p class="muted">These contact details appear in the storefront footer. Only publish business contact information.</p>
+        </section>
+        <section class="panel-box form-grid">
+            <h2>Invoice configuration</h2>
+            <label class="catalog-checkbox">
+                <input type="checkbox" @bind="Input.ShippingGstInclusiveApproved"/>
+                Accountant-approved tax-inclusive delivery charge (single HSN and rate)
+            </label>
+            <p class="muted">Only enable after confirming shipping is incidental to the merchandise supply and the configured charge includes GST. Mixed-HSN orders require manual review.</p>
+            <label>Invoice prefix *<input required maxlength="5" pattern="[A-Z0-9]{1,5}" @bind="Input.InvoicePrefix"/></label>
+            <p class="muted">Reserved configuration for the future financial-year invoice sequence. No statutory invoice is issued by saving this form.</p>
+            <a href="/admin/invoices" class="text-link">Open invoice register →</a>
+        </section>
+        <section class="panel-box form-grid">
+            <h2>Published store policies</h2>
+            <label>
+                Return eligibility (days after delivery)<input type="number" min="1" max="365" @bind="Input.ReturnWindowDays" @bind:after="Unapprove"/>
+            </label>
+            <p class="muted">Blank preserves no automatic deadline. New orders save the configured window; existing return requests are unaffected.</p>
+            <p class="muted">Paste the business-approved plain-text policies. Editing a document clears approval. Only approved policies are published to customers.</p>
+            <label>Privacy policy<textarea rows="8" maxlength="32000" @bind="Input.PrivacyPolicy" @bind:after="Unapprove"/></label>
+            <label>Terms and conditions<textarea rows="8" maxlength="32000" @bind="Input.TermsPolicy" @bind:after="Unapprove"/></label>
+            <label>Return and refund policy<textarea rows="8" maxlength="32000" @bind="Input.ReturnPolicy" @bind:after="Unapprove"/></label>
+            <label class="catalog-checkbox">
+                <input type="checkbox" @bind="Input.PoliciesApproved"/>
+                Confirm all three policies have been approved by the business and may be published.
+            </label>
+        </section>
+        <div class="action-row">
+            <button class="black-btn" type="submit" disabled="@Busy">@(Busy?"Saving…":"Save settings")</button>
+            <button class="outline-btn" type="button" disabled="@Busy" @onclick="Load">Reload saved settings</button>
+        </div>
+    </form>
+}
+
+@code
+{
+    private void Unapprove() => Input.PoliciesApproved = false;
+
+    private const string Endpoint = "admin/store-settings/business";
+    private BusinessSettingsInput Input = new();
+    private bool Ready, Busy;
+    private string Error = "", Message = "";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task Load()
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Ready = false;
+        Error = Message = "";
+        try
+        {
+            Input = await Api.Get<BusinessSettingsInput>(Endpoint);
+            Ready = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load business settings.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Save()
+    {
+        if (Busy || !Ready)
+            return;
+        Busy = true;
+        Error = Message = "";
+        try
+        {
+            Input = await Api.Save<BusinessSettingsInput>("PUT", Endpoint, Input);
+            Message = "Business settings saved.";
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Save outcome unknown. Reload before retrying.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

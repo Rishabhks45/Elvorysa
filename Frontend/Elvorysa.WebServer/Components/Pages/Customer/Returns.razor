@@ -1,0 +1,160 @@
+@page "/returns"
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+<PageTitle>My returns | ELVORYSA</PageTitle>
+<StoreHeader/>
+<main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
+    <PageHeader Title="My returns" Description="Manage return requests for your ELVORYSA orders." />
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(Busy&& !AuthChecked)
+    {
+        <p role="status">Loading returns…</p>
+    }
+    else if(AuthRequired||Session.User is null||Session.Staff)
+    {
+        <CustomerSignInPrompt Title="Sign in to manage your returns" Description="Sign in to view return requests or submit a return for a delivered order." IconName="return" StaffRestricted="@Session.Staff"/>
+    }
+    else
+    {
+        @if(OrderId.HasValue)
+        {
+            <form class="panel-box form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
+                <h2>Request return</h2>
+                <GlowSelect TItem="ReturnableItemDto" TValue="Guid?" Items="@Returnable" TextSelector="@(x=>x.ProductName+" · "+x.Sku+" ("+x.ReturnableQuantity+" available)")" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="ItemId" Label="Order item" Required="true" ShowValidation="true"/>
+                <label>
+                    Quantity<input required type="number" min="1" max="@(Returnable.FirstOrDefault(x=>x.Id==ItemId)?.ReturnableQuantity??1)" @bind="Quantity"/>
+                </label>
+                <label>Reason<textarea required maxlength="200" @bind="Reason"/></label>
+                <button class="black-btn" type="submit" disabled="@(Busy||Returnable.Length==0||ItemId is null)">Request return</button>
+            </form>
+        }
+        @foreach(var row in Data.Items)
+        {
+            <article class="panel-box">
+                <h3>@row.ReturnNumber</h3>
+                <p>@row.ProductName × @row.Quantity</p>
+                <p>@row.Status · @row.Reason</p>
+            </article>
+        }
+        @if(!Busy&&Error==""&&Data.Items.Count==0)
+        {
+            <p>No return requests yet.</p>
+        }
+        <div class="action-row">
+            <button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button>
+            <span>Page @Page</span>
+            <button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button>
+        </div>
+        <a href="/account/orders">My orders</a>
+    }
+</main>
+<StoreFooter/>
+
+@code
+{
+    [SupplyParameterFromQuery(Name = "orderId")]
+    public Guid? OrderId { get; set; }
+    private Guid? ItemId;
+    private Guid RequestId = Guid.NewGuid();
+    private int Quantity = 1, Page = 1;
+    private string Error = "", Reason = "";
+    private bool Busy = true, AuthChecked, AuthRequired, NeedsLoad = true;
+    private ReturnableItemDto[] Returnable = [];
+    private PageResult<ReturnRecordDto> Data = new([], 0, 1, 24);
+    protected override void OnParametersSet()
+    {
+        NeedsLoad = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (NeedsLoad)
+        {
+            NeedsLoad = false;
+            await Load();
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load()
+    {
+        Busy = true;
+        Error = "";
+        AuthRequired = false;
+        try
+        {
+            if (!Session.Ready)
+                await Session.LoadAsync();
+            if (Session.User is null)
+            {
+                AuthRequired = true;
+                return;
+            }
+            if (Session.Staff)
+                return;
+            Data = await Api.Get<PageResult<ReturnRecordDto>>("customer/returns?page=" + Page);
+            if (OrderId.HasValue)
+                Returnable = await Api.Get<ReturnableItemDto[]>("customer/returns/orders/" + OrderId.Value);
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            AuthRequired = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load returns.";
+        }
+        finally
+        {
+            AuthChecked = true;
+            Busy = false;
+        }
+    }
+
+    private async Task Move(int by)
+    {
+        Page += by;
+        await Load();
+    }
+
+    private async Task Submit()
+    {
+        if (Busy || !OrderId.HasValue || !ItemId.HasValue)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            await Api.Save<ReturnRecordDto>("POST", "customer/returns", new RequestReturnInput(RequestId, OrderId.Value, ItemId.Value, Quantity, Reason));
+            RequestId = Guid.NewGuid();
+            ItemId = null;
+            Quantity = 1;
+            Reason = "";
+            await Load();
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            AuthRequired = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Return request outcome uncertain; retry the same request.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

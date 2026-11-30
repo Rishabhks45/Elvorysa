@@ -1,0 +1,153 @@
+@using Elvorysa.Contracts
+@using Microsoft.AspNetCore.Components.Forms
+@inject UiApi Api
+<div class="form-grid">
+    <label>@Label</label>
+    @if(!string.IsNullOrWhiteSpace(Value))
+    {
+        <div class="cms-selected-image">
+            <img src="@Value" alt="Selected media"/>
+            <button class="outline-btn" type="button" disabled="@Uploading" @onclick="Clear">Remove selection</button>
+        </div>
+    }
+    <div class="cms-picker-actions">
+        <label class="outline-btn cms-upload-btn @(Uploading ? "disabled" : "")">
+            @(Uploading ? "Uploading…" : "Upload from device")
+            <InputFile OnChange="UploadFromDevice" accept="image/png,image/jpeg,image/webp" disabled="@Uploading"/>
+        </label>
+        <button type="button" class="outline-btn" disabled="@Uploading" @onclick="Toggle">@(Open ? "Close gallery" : "Choose from gallery")</button>
+    </div>
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(Open)
+    {
+        <div class="cms-picker">
+            <div class="cms-gallery-tabs" role="tablist" aria-label="Image gallery sources">
+                <button type="button" role="tab" aria-selected="@(Source=="media")" class="cms-gallery-tab @(Source=="media"?"active":"")" disabled="@Busy" @onclick='()=>SwitchSource("media")'>Media library</button>
+                <button type="button" role="tab" aria-selected="@(Source=="products")" class="cms-gallery-tab @(Source=="products"?"active":"")" disabled="@Busy" @onclick='()=>SwitchSource("products")'>Product gallery</button>
+            </div>
+            <div class="action-row">
+                <input placeholder="@(Source=="products"?"Search product images":"Search uploaded media")" aria-label="Search gallery" @bind="Query"/>
+                <button type="button" class="outline-btn" disabled="@Busy" @onclick="Search">Search</button>
+            </div>
+            <div class="cms-media-grid">
+                @foreach(var image in Data.Items)
+                {
+                    <button type="button" class="cms-media-choice @(Value==image.Url?"selected":"")" @key="@($"{Source}-{image.Id}")" @onclick="()=>Choose(image.Url)">
+                        <img src="@image.Url" alt="" loading="lazy"/>
+                        <span>@image.Name</span>
+                    </button>
+                }
+            </div>
+            <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Load" ShowSummary="false"/>
+            @if(!Busy&&Data.TotalCount==0)
+            {
+                <p class="muted">@(Source=="products"?"No product images matched your search.":"No media found. Use Upload from device above or open Media library.")</p>
+            }
+        </div>
+    }
+</div>
+
+@code
+{
+    [Parameter]
+    public string Label { get; set; } = "Image";
+    [Parameter]
+    public string? Value { get; set; }
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+    private PageResult<CmsMediaDto> Data = new([], 0, 1, 12);
+    private string Query = "", Error = "", Source = "media";
+    private bool Open, Busy, Uploading;
+
+    private async Task Toggle()
+    {
+        Open = !Open;
+        if (Open)
+            await Load(1);
+    }
+
+    private async Task SwitchSource(string source)
+    {
+        if (Source == source || Busy || Uploading)
+            return;
+        Source = source;
+        Query = "";
+        await Load(1);
+    }
+
+    private async Task Search() => await Load(1);
+
+    private async Task Load(int page)
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            var endpoint = Source == "products" ? "admin/cms/product-gallery" : "admin/cms/media";
+            Data = await Api.Get<PageResult<CmsMediaDto>>(endpoint + UiApi.Query(("q", Query), ("page", page.ToString()), ("pageSize", "12")));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load gallery images.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task UploadFromDevice(InputFileChangeEventArgs e)
+    {
+        if (Uploading || Busy)
+            return;
+        Uploading = true;
+        Error = "";
+        try
+        {
+            const int maxBytes = 2 * 1024 * 1024;
+            var file = e.File;
+            if (file.Size > maxBytes)
+                throw new InvalidOperationException("Image exceeds 2 MB.");
+            await using var stream = file.OpenReadStream(maxBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            var uploaded = await Api.Save<CmsMediaDto>("POST", "admin/cms/media", new CmsMediaUpload
+            {
+                Name = file.Name,
+                Content = buffer.ToArray()
+            });
+            await ValueChanged.InvokeAsync(uploaded.Url);
+            if (Open && Source == "media")
+                await Load(1);
+        }
+        catch (UiApiException ex)
+        {
+            Error = ex.Message;
+        }
+        catch
+        {
+            Error = "Choose a PNG, JPG, or WebP image no larger than 2 MB.";
+        }
+        finally
+        {
+            Uploading = false;
+        }
+    }
+
+    private async Task Choose(string url)
+    {
+        await ValueChanged.InvokeAsync(url);
+        Open = false;
+    }
+
+    private async Task Clear() => await ValueChanged.InvokeAsync(null);
+}

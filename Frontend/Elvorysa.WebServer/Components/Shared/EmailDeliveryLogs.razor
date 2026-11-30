@@ -1,0 +1,114 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+<section class="panel-box form-grid">
+    <div class="page-heading compact">
+        <div>
+            <h2>Email delivery queue</h2>
+            <p>SMTP configuration and delivery outcomes.</p>
+        </div>
+        <button type="button" class="outline-btn" disabled="@Busy" @onclick="Refresh">Refresh</button>
+    </div>
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(Busy)
+    {
+        <p role="status">Loading delivery logs…</p>
+    }
+    @if(Data is {} data)
+    {
+        <div class="finance-metrics">
+            <div class="finance-metric">
+                <small>Email worker</small>
+                <strong>@(data.Enabled?"Enabled":"Disabled")</strong>
+            </div>
+            <div class="finance-metric">
+                <small>SMTP settings</small>
+                <strong>@(data.Configured?"Configured":"Incomplete")</strong>
+            </div>
+            <div class="finance-metric">
+                <small>Cart recovery</small>
+                <strong>@(data.RecoveryEnabled?"Enabled":"Disabled")</strong>
+            </div>
+        </div>
+        <p class="muted">SMTP credentials are managed using server secrets. Accepted means the SMTP server accepted the message, not confirmed inbox delivery. Unknown outcomes require investigation; they are not automatically resent.</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Event</th>
+                        <th>Created (IST)</th>
+                        <th>Status</th>
+                        <th>Attempts</th>
+                        <th>Next attempt / completed</th>
+                        <th>Last result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach(var row in data.Logs.Items)
+                    {
+                        <tr @key="row.Id">
+                            <td><strong>@row.Code</strong>
+                            <p class="muted">@row.Id</p>
+                            </td>
+                            <td>@Date(row.CreatedAt)</td>
+                            <td>@row.Status</td>
+                            <td>@row.Attempts</td>
+                            <td>@Date(row.CompletedAt??row.NextAttemptAt)</td>
+                            <td>@row.LastResult</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if(!Busy&&data.Logs.TotalCount==0)
+        {
+            <p class="empty-state">No email events recorded yet.</p>
+        }
+        <GlowPagination Page="@data.Logs.Page" PageSize="@data.Logs.PageSize" TotalCount="@data.Logs.TotalCount" Disabled="@Busy" PageChanged="Load"/>
+    }
+</section>
+
+@code
+{
+    private EmailDeliveryOverview? Data;
+    private bool Busy;
+    private string Error = "";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load(1);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string Date(DateTimeOffset value) => value.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy HH:mm");
+
+    private Task Refresh() => Load(Data?.Logs.Page ?? 1);
+
+    private async Task Load(int page)
+    {
+        if (Busy || page is < 1 or > 10000)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            Data = await Api.Get<EmailDeliveryOverview>("admin/email-notifications/logs" + UiApi.Query(("page", page.ToString())));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to load delivery logs.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

@@ -1,0 +1,54 @@
+@page "/account/addresses"
+@inject UiSession Session
+<PageTitle>Saved addresses | ELVORYSA</PageTitle>
+<StoreHeader/>
+<main class="shell inner-page account-profile-page">
+    <PageHeader Title="Saved addresses" Description="Manage your delivery and billing details." />
+    @if(Error!="")
+    {
+        <p class="catalog-error">@Error</p>
+    }
+    @if(!Ready)
+    {
+        <p>Loading account…</p>
+    }
+    else if(Session.User is null||Session.Staff)
+    {
+        <CustomerSignInPrompt Title="Sign in to manage saved addresses" Description="Save your delivery and billing addresses for faster ELVORYSA checkout." IconName="home" StaffRestricted="@Session.Staff"/>
+    }
+    else
+    {
+        <div class="account-grid">
+            <CustomerAccountMenu/>
+            <div class="account-content-stack">
+                <AddressBook Profile="@Session.User"/>
+            </div>
+        </div>
+    }
+</main>
+<StoreFooter/>
+
+@code
+{
+    private bool Ready;
+    private string Error = "";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                await Session.LoadAsync();
+            }
+            catch
+            {
+                Error = "Could not load account.";
+            }
+            finally
+            {
+                Ready = true;
+                StateHasChanged();
+            }
+        }
+    }
+}

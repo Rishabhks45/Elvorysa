@@ -1,0 +1,72 @@
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+@inject NavigationManager Nav
+<aside class="panel-box account-menu">
+    @if(Session.User is {} u)
+    {
+        <div class="account-menu-identity">
+            <div class="avatar account-menu-avatar">
+                @if(HasAvatar??LoadedAvatar)
+                {
+                    <img src="@("/account-avatar?v="+AvatarVersion)" alt=""/>
+                }
+                else
+                {
+                    @u.FirstName.FirstOrDefault()
+                }
+            </div>
+            <div>
+                <strong>@u.FirstName @u.LastName</strong>
+                <p>@u.Email</p>
+            </div>
+        </div>
+    }
+    <NavLink href="/account" Match="NavLinkMatch.All">Personal information</NavLink>
+    <NavLink href="/account/orders" Match="NavLinkMatch.Prefix">My orders</NavLink>
+    <NavLink href="/account/addresses">Saved addresses</NavLink>
+    <NavLink href="/wishlist">Wishlist</NavLink>
+    <NavLink href="/returns">My returns</NavLink>
+    <button type="button" class="account-menu-signout" @onclick="Logout"><Icon Name="logout" Size="16"/> Sign out</button>
+    @if(Error!="")
+    {
+        <p role="alert">@Error</p>
+    }
+</aside>
+
+@code
+{
+    [Parameter]
+    public bool? HasAvatar { get; set; }
+    private bool LoadedAvatar;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && HasAvatar is null && Session.User is not null && !Session.Staff)
+        {
+            try
+            {
+                LoadedAvatar = (await Api.Get<CustomerAccountDto>("customer/account")).HasAvatar;
+                StateHasChanged();
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    [Parameter]
+    public long AvatarVersion { get; set; }
+    private string Error = "";
+    private async Task Logout()
+    {
+        try
+        {
+            await Session.SignOutAsync();
+            Nav.NavigateTo("/login");
+        }
+        catch
+        {
+            Error = "Sign out failed.";
+        }
+    }
+}

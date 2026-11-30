@@ -1,0 +1,197 @@
+@page "/cart"
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+@inject Microsoft.JSInterop.IJSRuntime GuestJs
+<PageTitle>Shopping bag | ELVORYSA</PageTitle>
+<StoreHeader/>
+<main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
+    <PageHeader Title="Shopping bag" Description="@(Session.Staff?"Manage items in your ELVORYSA shopping bag.":$"{Data.Items.Sum(x=>x.Quantity)} items")" />
+    @if(MergeSkipped>0)
+    {
+        <p class="notice" role="status">@MergeSkipped guest item(s) could not be merged because stock or cart capacity changed.</p>
+    }
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(Busy&& !AuthChecked)
+    {
+        <p role="status">Loading…</p>
+    }
+    else if(Session.Staff)
+    {
+        <CustomerSignInPrompt Title="Sign in to view your shopping bag" Description="Sign in or create an account to save items in your bag and proceed to checkout." IconName="bag" StaffRestricted="@Session.Staff"/>
+    }
+    else if(Data.Items.Count==0&&Error=="")
+    {
+        <div class="empty-state">
+            <Icon Name="bag" Size="48"/>
+            <h2>Your bag is empty</h2>
+            <a class="black-btn" href="/shop">Shop beauty</a>
+        </div>
+    }
+    else if(Data.Items.Count>0)
+    {
+        <div class="checkout-grid">
+            <section class="panel-box">
+                @foreach(var line in Data.Items)
+                {
+                    <article class="bag-item" @key="line.VariantId">
+                        @if(!string.IsNullOrWhiteSpace(line.ImageUrl))
+                        {
+                            <img src="@line.ImageUrl" alt="@line.Name"/>
+                        }
+                        else
+                        {
+                            <div class="bag-image-placeholder">
+                                <Icon Name="image" Size="32"/>
+                            </div>
+                        }
+                        <div>
+                            <p class="eyebrow">@line.Brand</p>
+                            @if(line.Slug!="")
+                            {
+                                <a href="@("/product/"+Uri.EscapeDataString(line.Slug))"><strong>@line.Name</strong>
+                                </a>
+                            }
+                            else
+                            {
+                                <strong>@line.Name</strong>
+                            }
+                            <p>@line.Sku</p>
+                            @if(line.UnitPrice.HasValue)
+                            {
+                                <p>₹@line.UnitPrice.Value.ToString("N2")</p>
+                            }
+                            @if(!line.IsAvailable)
+                            {
+                                <p class="catalog-error">Unavailable or insufficient stock.</p>
+                            }
+                            <div class="quantity">
+                                <button type="button" aria-label="Decrease" disabled="@(Busy||line.Quantity<=1)" @onclick="()=>Set(line,line.Quantity-1)"><Icon Name="minus" Size="16"/></button>
+                                <span>@line.Quantity</span>
+                                <button type="button" aria-label="Increase" disabled="@(Busy||line.Quantity>=20||line.Quantity>=line.AvailableQuantity)" @onclick="()=>Set(line,line.Quantity+1)"><Icon Name="plus" Size="16"/></button>
+                            </div>
+                        </div>
+                        <div>
+                            @if(line.UnitPrice.HasValue)
+                            {
+                                <strong>₹@((line.UnitPrice.Value*line.Quantity).ToString("N2"))</strong>
+                            }
+                            <button class="text-link block" disabled="@Busy" @onclick="()=>Set(line,0)">Remove</button>
+                        </div>
+                    </article>
+                }
+            </section>
+            <aside class="panel-box checkout-summary">
+                <h2>Order summary</h2>
+                <div class="summary-line">
+                    <span>Subtotal</span>
+                    <strong>₹@Data.Subtotal.ToString("N2")</strong>
+                </div>
+                <p class="muted">Tax and delivery calculated at checkout.</p>
+                @if(Data.Items.All(x=>x.IsAvailable))
+                {
+                    <a class="black-btn" href="@(AuthRequired?"/login?returnUrl=%2Fcheckout%3FfromCart%3Dtrue":"/checkout?fromCart=true")">@(AuthRequired?"Sign in to checkout":"Proceed to checkout")</a>
+                }
+                else
+                {
+                    <p class="catalog-error">Adjust unavailable items before checkout.</p>
+                }
+                <a class="text-link" href="/shop">Continue shopping</a>
+            </aside>
+        </div>
+    }
+    @if(AuthChecked&&!AuthRequired&&!Session.Staff)
+    {
+        <CartReminderSettings/>
+    }
+</main>
+<StoreFooter/>
+
+@code
+{
+    [SupplyParameterFromQuery(Name = "mergeSkipped")]
+    public int MergeSkipped { get; set; }
+    private CustomerCartDto Data = new(null, [], 0);
+    private bool Busy = true, AuthChecked, AuthRequired;
+    private string Error = "";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                if (!Session.Ready)
+                    await Session.LoadAsync();
+                if (Session.User is null)
+                {
+                    AuthRequired = true;
+                    Data = await GuestBag.Preview(GuestJs, Api);
+                    return;
+                }
+                if (Session.Staff)
+                    return;
+                MergeSkipped += await GuestBag.Merge(GuestJs, Api);
+                Data = await Api.Get<CustomerCartDto>("shopping/cart");
+            }
+            catch (UiApiException e)when (e.Status == 401)
+            {
+                AuthRequired = true;
+                try
+                {
+                    Data = await GuestBag.Preview(GuestJs, Api);
+                }
+                catch
+                {
+                    Error = "Unable to load guest bag.";
+                }
+            }
+            catch (UiApiException e)
+            {
+                Error = e.Message;
+            }
+            catch
+            {
+                Error = "Unable to load bag.";
+            }
+            finally
+            {
+                AuthChecked = true;
+                Busy = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task Set(CartLineDto row, int quantity)
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            if (AuthRequired)
+            {
+                await GuestBag.Set(GuestJs, row.VariantId, row.Slug, quantity, row.AvailableQuantity);
+                Data = await GuestBag.Preview(GuestJs, Api);
+            }
+            else
+                Data = await Api.Save<CustomerCartDto>("PUT", "shopping/cart/items/" + row.VariantId, new SetCartItemRequest(quantity));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Could not update bag.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

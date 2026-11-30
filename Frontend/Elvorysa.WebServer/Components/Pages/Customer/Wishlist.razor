@@ -1,0 +1,300 @@
+@page "/wishlist"
+@using Elvorysa.Contracts
+@inject UiApi Api
+@inject UiSession Session
+<PageTitle>Wishlist | ELVORYSA</PageTitle>
+<StoreHeader/>
+<main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
+    <PageHeader Title="Wishlist" Description="@(AuthRequired||Session.Staff?"Save and organize your favourite beauty essentials.":$"{Items.Length} saved products")">
+        <Actions><a class="outline-btn" href="/shop">Explore beauty</a>
+        </Actions>
+    </PageHeader>
+    @if(Error!="")
+    {
+        <p class="catalog-error" role="alert">@Error</p>
+    }
+    @if(Message!="")
+    {
+        <GlowBagAlert Message="@Message" OnDismiss="()=>Message=string.Empty"/>
+    }
+    @if(Busy&& !AuthChecked)
+    {
+        <p role="status">Loading wishlist…</p>
+    }
+    else if(AuthRequired||Session.Staff)
+    {
+        <CustomerSignInPrompt Title="Sign in to view your wishlist" Description="Save your favourite ELVORYSA beauty essentials and revisit them anytime." IconName="heart" StaffRestricted="@Session.Staff"/>
+    }
+    else
+    {
+        <div class="catalog-layout">
+            <aside class="filter-panel">
+                <h3>Filters</h3>
+                <GlowSelect TItem="CategoryDto" TValue="Guid?" Items="@Categories" TextSelector="CategoryPath" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Category" Placeholder="All categories"/>
+                <GlowSelect TItem="string" TValue="string" Items="@Items.Select(x=>x.Brand).Where(x=>x.Length>0).Distinct().Order()" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Brand" EmptyValue="@string.Empty" Label="Brand" Placeholder="All brands"/>
+                <label>
+                    Maximum price ₹@(MaxPrice?.ToString("N0")??"Any")<input type="range" min="0" max="@PriceCeiling.ToString(CultureInfo.InvariantCulture)" step="1" value="@((MaxPrice??PriceCeiling).ToString(CultureInfo.InvariantCulture))" @oninput="ChangePrice"/>
+                </label>
+                <button class="outline-btn" @onclick="Reset">Clear filters</button>
+            </aside>
+            <div>
+                <div class="catalog-toolbar">
+                    <span>@Visible.Count() results</span>
+                    <GlowSelect TItem="string" TValue="string" Items="@(new[]{"featured","low","high"})" TextSelector="@(x=>x=="low"?"Price: low to high":x=="high"?"Price: high to low":"Recently saved")" ValueSelector="@(x=>x)" @bind-Value="Sort" Searchable="false" Clearable="false" Label="Sort by"/>
+                </div>
+                @if(Busy&&Items.Length==0)
+                {
+                    <p>Loading wishlist…</p>
+                }
+                else if(!Visible.Any()&&Error=="")
+                {
+                    <div class="empty-state">
+                        <Icon Name="heart" Size="48"/>
+                        <h2>@(Items.Length==0?"Your wishlist is empty":"No matching products")</h2>
+                        @if(Items.Length==0)
+                        {
+                            <a class="black-btn" href="/shop">Shop beauty</a>
+                        }
+                        else
+                        {
+                            <button class="black-btn" @onclick="Reset">Clear filters</button>
+                        }
+                    </div>
+                }
+                <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4">
+                    @foreach(var p in Visible)
+                    {
+                        <article class="product-card wishlist-card" @key="p.ProductId">
+                            <div class="wishlist-image-wrap">
+                                @if(!string.IsNullOrEmpty(p.ImageUrl))
+                                {
+                                    <a href="@ProductLink(p)"><img class="product-img" src="@p.ImageUrl" alt="@p.Name" loading="lazy"/></a>
+                                }
+                                else
+                                {
+                                    <div class="catalog-placeholder">
+                                        <Icon Name="image" Size="48"/>
+                                    </div>
+                                }
+                                <button class="wishlist-remove icon-btn" type="button" title="Remove from wishlist" aria-label="Remove from wishlist" disabled="@Busy" @onclick="()=>Remove(p.ProductId)"><Icon Name="heart" Size="20"/></button>
+                            </div>
+                            <div class="product-info">
+                                <p class="eyebrow">@p.Brand</p>
+                                <h3><a href="@ProductLink(p)">@p.Name</a>
+                                </h3>
+                                @if(p.Variants is {Count:>0})
+                                {
+                                    var v=p.Variants.OrderBy(x=>x.SellingPrice).First();
+                                    <div>
+                                        <strong>₹@v.SellingPrice.ToString("N2")</strong>
+                                        @if(v.Mrp>v.SellingPrice)
+                                        {
+                                            <del>₹@v.Mrp.ToString("N2")</del>
+                                        }
+                                    </div>
+                                }
+                                <p class="muted">@(p.IsAvailable?"In stock":"Unavailable")</p>
+                            </div>
+                            @if(p.IsAvailable&&p.Variants?.Count==1)
+                            {
+                                <button class="black-btn" disabled="@Busy" @onclick="()=>Add(p)"><Icon Name="bag" Size="17"/> Add to Bag</button>
+                            }
+                            else if(p.Slug!="")
+                            {
+                                <a class="outline-btn" href="@ProductLink(p)">View product</a>
+                            }
+                            <button class="text-link" disabled="@Busy" @onclick="()=>Remove(p.ProductId)">Remove</button>
+                        </article>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</main>
+<StoreFooter/>
+
+@code
+{
+    private WishlistItemDto[] Items = [];
+    private CategoryDto[] Categories = [];
+    private bool Busy = true, AuthChecked, AuthRequired;
+    private string Error = "", Message = "", Brand = "", Sort = "featured";
+    private Guid? Category;
+    private decimal? MaxPrice;
+    private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Items.Where(x => x.Variants is { Count: > 0 }).Select(x => Price(x)).DefaultIfEmpty(0).Max()));
+    private void ChangePrice(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var v))
+            MaxPrice = v >= PriceCeiling ? null : v;
+    }
+
+    private string CategoryPath(CategoryDto c)
+    {
+        var names = new List<string>
+        {
+            c.Name
+        };
+        var visited = new HashSet<Guid>
+        {
+            c.Id
+        };
+        var parent = c.ParentId;
+        while (parent.HasValue && visited.Add(parent.Value) && Categories.FirstOrDefault(x => x.Id == parent.Value)is { } p)
+        {
+            names.Insert(0, p.Name);
+            parent = p.ParentId;
+        }
+        return string.Join(" / ", names);
+    }
+
+    private static decimal Price(WishlistItemDto p) => p.Variants is { Count: > 0 } ? p.Variants.Min(x => x.SellingPrice) : decimal.MaxValue;
+
+    private bool MatchesCategory(WishlistItemDto p)
+    {
+        if (Category is null)
+            return true;
+        var ids = new HashSet<Guid>
+        {
+            Category.Value
+        };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(Category.Value);
+        while (queue.TryDequeue(out var id))
+        {
+            foreach (var c in Categories.Where(x => x.ParentId == id))
+            {
+                if (ids.Add(c.Id))
+                    queue.Enqueue(c.Id);
+            }
+        }
+        foreach (var c in Categories.Where(x => ids.Contains(x.Id)))
+            foreach (var alias in c.AliasIds ?? [])
+                ids.Add(alias);
+        return p.CategoryIds?.Any(ids.Contains) == true;
+    }
+
+    private IEnumerable<WishlistItemDto> Visible
+    {
+        get
+        {
+            var q = Items.Where(x => MatchesCategory(x) && (Brand == "" || x.Brand == Brand) && (!MaxPrice.HasValue || Price(x) <= MaxPrice));
+            return Sort switch
+            {
+                "low" => q.OrderBy(Price),
+                "high" => q.OrderByDescending(Price),
+                _ => q
+            };
+        }
+    }
+    private static string ProductLink(WishlistItemDto p) => p.Slug == "" ? "/shop" : "/product/" + Uri.EscapeDataString(p.Slug);
+
+    private void Reset()
+    {
+        Category = null;
+        Brand = "";
+        MaxPrice = null;
+        Sort = "featured";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                if (!Session.Ready)
+                    await Session.LoadAsync();
+                if (Session.User is null)
+                {
+                    AuthRequired = true;
+                    return;
+                }
+                if (Session.Staff)
+                    return;
+                var items = Api.Get<WishlistItemDto[]>("shopping/wishlist");
+                var cats = Api.Get<CategoryDto[]>("categories");
+                await Task.WhenAll(items, cats);
+                Items = await items;
+                Categories = await cats;
+            }
+            catch (UiApiException e)when (e.Status == 401)
+            {
+                AuthRequired = true;
+            }
+            catch (UiApiException e)
+            {
+                Error = e.Message;
+            }
+            catch
+            {
+                Error = "Unable to load wishlist.";
+            }
+            finally
+            {
+                AuthChecked = true;
+                Busy = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task Remove(Guid id)
+    {
+        if (Busy)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            Items = await Api.Send<WishlistItemDto[]>("DELETE", "backend/shopping/wishlist/" + id);
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            AuthRequired = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to remove product.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Add(WishlistItemDto p)
+    {
+        if (Busy || p.Variants?.Count != 1 || !p.IsAvailable)
+            return;
+        Busy = true;
+        Error = "";
+        try
+        {
+            var v = p.Variants[0];
+            var cart = await Api.Get<CustomerCartDto>("shopping/cart");
+            var qty = (cart.Items.FirstOrDefault(x => x.VariantId == v.Id)?.Quantity ?? 0) + 1;
+            await Api.Save<CustomerCartDto>("PUT", "shopping/cart/items/" + v.Id, new SetCartItemRequest(qty));
+            Message = "Added to bag.";
+        }
+        catch (UiApiException e)when (e.Status == 401)
+        {
+            AuthRequired = true;
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+        }
+        catch
+        {
+            Error = "Unable to add product.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+}

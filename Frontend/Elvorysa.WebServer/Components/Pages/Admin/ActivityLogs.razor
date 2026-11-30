@@ -1,0 +1,128 @@
+@page "/admin/activity-logs"
+@layout AdminLayout
+@using Elvorysa.Contracts
+@inject UiApi Api
+<PageTitle>Activity logs | ELVORYSA</PageTitle>
+<div class="page-heading">
+    <div>
+        <h1>Activity logs</h1>
+        <p>Read-only history of recorded account and business activities.</p>
+    </div>
+    <button class="outline-btn" disabled="@Busy" @onclick="Load">Refresh</button>
+</div>
+@if(Error!="")
+{
+    <p class="catalog-error" role="alert">@Error</p>
+}
+<section class="panel-box">
+    <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>
+        <input aria-label="Search activity" placeholder="Search action or entity" maxlength="200" @bind="Query"/>
+        <input aria-label="Actor ID" placeholder="Actor ID (optional)" @bind="ActorFilter"/>
+        <button type="submit" class="outline-btn" disabled="@Busy">Search</button>
+    </form>
+    @if(Busy)
+    {
+        <p role="status">Loading activity…</p>
+    }
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Recorded at</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Entity ID</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach(var log in Data.Items)
+                {
+                    <tr @key="log.Id">
+                        <td>@log.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss")</td>
+                        <td>@(log.ActorName ?? "Unknown / system")<p class="muted">@(log.UserId?.ToString() ?? "—")</p>
+                        </td>
+                        <td>@log.Action</td>
+                        <td>@log.EntityName</td>
+                        <td>@(log.EntityId?.ToString() ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if(!Busy && Error=="" && Data.TotalCount==0)
+    {
+        <div class="empty-state">
+            <p>No matching activity records.</p>
+        </div>
+    }
+    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="records" PageChanged="GoToPage"/>
+</section>
+
+@code
+{
+    private PageResult<AdminActivityLogDto> Data = new([], 0, 1, 24);
+    private string Query = "", ActorFilter = "", Error = "";
+    private int Page = 1;
+    private bool Busy;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Load();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task Load()
+    {
+        if (Busy)
+            return;
+        Error = "";
+        Guid? userId = null;
+        if (!string.IsNullOrWhiteSpace(ActorFilter))
+        {
+            if (!Guid.TryParse(ActorFilter, out var parsed))
+            {
+                Error = "Enter a valid actor ID.";
+                return;
+            }
+            userId = parsed;
+        }
+        Busy = true;
+        try
+        {
+            Data = await Api.Get<PageResult<AdminActivityLogDto>>("admin/activity-logs" + UiApi.Query(("q", Query), ("userId", userId?.ToString()), ("page", Page.ToString())));
+        }
+        catch (UiApiException e)
+        {
+            Error = e.Message;
+            Data = new([], 0, Page, 24);
+        }
+        catch
+        {
+            Error = "Unable to load activity logs.";
+            Data = new([], 0, Page, 24);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task Search()
+    {
+        if (Busy)
+            return;
+        Page = 1;
+        await Load();
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
+            return;
+        Page = page;
+        await Load();
+    }
+}

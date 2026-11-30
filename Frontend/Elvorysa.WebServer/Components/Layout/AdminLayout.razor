@@ -1,0 +1,302 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject UiSession Session
+@inject NavigationManager Nav
+@if(!Session.Ready)
+{
+    <main class="shell inner-page">
+        <p>Checking session…</p>
+    </main>
+}
+else if(!Session.Staff)
+{
+    <StoreHeader />
+    <main class="shell inner-page elv-status-page">
+        @if(Session.User is null)
+        {
+            <RouteStatusPanel StatusCode="401" Eyebrow="STAFF ACCESS" Title="Staff sign in required" Description="Sign in with your registered administrator or backoffice account to continue." IconName="shield" PrimaryHref="/login" PrimaryLabel="Sign in" SecondaryHref="/" SecondaryLabel="Return to store" />
+        }
+        else
+        {
+            <RouteStatusPanel StatusCode="403" Eyebrow="ACCESS RESTRICTED" Title="You're not authorized to open the staff portal" Description="@($"Signed in as {Session.User.Email} ({Session.User.Role}). Administrator or backoffice access is required.")" IconName="shield" PrimaryHref="/" PrimaryLabel="Return to store" SecondaryHref="/account/orders" SecondaryLabel="My orders">
+                <button type="button" class="text-link" @onclick="Logout">Sign out and switch account</button>
+                @if(LogoutError!="")
+                {
+                    <p class="catalog-error" role="alert">@LogoutError</p>
+                }
+            </RouteStatusPanel>
+        }
+    </main>
+    <StoreFooter />
+}
+else
+{
+    <div class="portal-layout glow-admin @(Collapsed?"collapsed":"")">
+        <aside class="portal-sidebar" aria-label="Admin navigation">
+            <a class="elv-brand-link elv-admin-brand" href="/admin/dashboard" aria-label="ELVORYSA dashboard"><BrandLogo Variant="@(Collapsed?"icon":"horizontal")" CssClass="@(Collapsed?"elv-admin-icon":"elv-admin-logo")"/></a>
+            @if(!Collapsed)
+            {
+                <div class="portal-role">
+                    @Role
+                </div>
+            }
+            <nav class="admin-menu-scroll" aria-label="Management modules" tabindex="0">
+                <NavLink href="/admin/dashboard" Match="NavLinkMatch.All" title="Dashboard"><Icon Name="dashboard" Size="19" />
+                @if(!Collapsed)
+                {
+                    <span>Dashboard</span>
+                }
+                </NavLink>
+                @foreach(var group in Groups)
+                {
+                    var visible=AdminNavigation.Modules.Where(s=>group.Keys.Contains(s.Key)&&StaffAccess.CanAccess(Role,s.Key)).ToArray();
+                    @if(visible.Length>0)
+                    {
+                        @if(!Collapsed)
+                        {
+                            <p class="portal-nav-label">@group.Label</p>
+                        }
+                        else
+                        {
+                            <div class="admin-nav-divider">
+                            </div>
+                        }
+                        @foreach(var s in visible)
+                        {
+                            <NavLink href="@("/admin/"+s.Key)" Match="NavLinkMatch.Prefix" title="@s.Label"><Icon Name="@MenuIcon(s.Key)" Size="19" />
+                            @if(!Collapsed)
+                            {
+                                <span>@s.Label</span>
+                            }
+                            </NavLink>
+                        }
+                    }
+                }
+            </nav>
+            <div class="portal-switch">
+                <a href="/" title="Storefront"><Icon Name="arrow-left" Size="18" />
+                @if(!Collapsed)
+                {
+                    <span>Storefront</span>
+                }
+                </a>
+                <button type="button" title="Sign out" @onclick="Logout"><Icon Name="logout" Size="18" />
+                @if(!Collapsed)
+                {
+                    <span>Sign out</span>
+                }
+                </button>
+            </div>
+        </aside>
+        <div class="portal-main">
+            <header class="portal-top">
+                <div class="flex items-center gap-3">
+                    <button type="button" class="outline-btn admin-collapse" aria-label="Toggle sidebar" @onclick="()=>Collapsed=!Collapsed"><Icon Name="sidebar" Size="20" /></button>
+                    <button type="button" class="outline-btn portal-mobile" @onclick="()=>MobileOpen=!MobileOpen" aria-label="Open navigation"><Icon Name="menu" Size="20" /></button>
+                    <span class="muted">ELVORYSA / @PageLabel</span>
+                </div>
+                <div class="flex items-center gap-3 admin-top-actions">
+                    <GlowHomePreview Compact="true"/>
+                    <button type="button" class="outline-btn" aria-label="Notifications" @onclick="()=>Notifications=!Notifications"><Icon Name="bell" Size="20" /></button>
+                    <button type="button" class="avatar" aria-label="Account menu" @onclick="()=>ProfileOpen=!ProfileOpen"><Icon Name="user" Size="20" /></button>
+                </div>
+            </header>
+            @if(Notifications)
+            {
+                <div class="admin-popover panel-box">
+                    <strong>Notifications</strong>
+                    <p class="muted">Check current low stock inventory.</p>
+                    <a href="/admin/low-stock">View low stock</a>
+                </div>
+            }
+            @if(ProfileOpen)
+            {
+                <div class="admin-popover panel-box">
+                    <strong>@(Session.User?.FirstName + " " + Session.User?.LastName)</strong>
+                    <p>@Session.User?.Email</p>
+                    <button class="text-link" @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button>
+                </div>
+            }
+            @if(MobileOpen)
+            {
+                <nav class="portal-mobile-links" aria-label="Mobile management navigation" tabindex="0">
+                    <a href="/admin/dashboard"><Icon Name="dashboard" Size="17" /> Dashboard</a>
+                    @foreach(var s in AdminNavigation.Modules.Where(s=>StaffAccess.CanAccess(Role,s.Key)))
+                    {
+                        <a href="@("/admin/"+s.Key)"><Icon Name="@MenuIcon(s.Key)" Size="17" /> @s.Label</a>
+                    }
+                    <button @onclick="Logout"><Icon Name="logout" Size="17" /> Sign out</button>
+                </nav>
+            }
+            <main class="portal-content" tabindex="0" aria-label="Management content">
+                @if(LogoutError!="")
+                {
+                    <p class="catalog-error" role="alert">@LogoutError</p>
+                }
+                @if(StaffAccess.CanAccess(Role,Section))
+                {
+                    @if(Integrated.Contains(Section??"dashboard"))
+                    {
+                        @Body
+                    }
+                    else
+                    {
+                        <RouteStatusPanel StatusCode="404" Eyebrow="MANAGEMENT WORKSPACE" Title="Module not found" Description="This route is not a registered management module." PrimaryHref="/admin/dashboard" PrimaryLabel="Dashboard"/>
+                    }
+                }
+                else
+                {
+                    <RouteStatusPanel StatusCode="403" Eyebrow="ROLE PERMISSION REQUIRED" Title="Access restricted" Description="@($"Your {Role} role cannot access the {PageLabel} module.")" IconName="shield" PrimaryHref="/admin/dashboard" PrimaryLabel="Dashboard" SecondaryHref="/" SecondaryLabel="Storefront" />
+                }
+            </main>
+        </div>
+    </div>
+}
+
+@code
+{
+    private static string MenuIcon(string key) => key switch
+    {
+        "products" => "package",
+        "categories" => "layers",
+        "brands" => "tag",
+        "attributes" => "sliders",
+        "attribute-values" => "list",
+        "category-attributes" => "link",
+        "collections" => "folder",
+        "product-bundles" => "gift",
+        "media-library" => "image",
+        "inventory" => "warehouse",
+        "stock-transactions" => "history",
+        "low-stock" => "alert",
+        "orders" => "bag",
+        "returns" => "return",
+        "payments" => "card",
+        "refunds" => "return",
+        "shipping" => "truck",
+        "invoices" => "invoice",
+        "abandoned-carts" => "cart",
+        "homepage-builder" => "home",
+        "banners" => "image",
+        "coupons" => "ticket",
+        "promotions" => "megaphone",
+        "reviews" => "star",
+        "loyalty" => "award",
+        "gift-cards" => "gift",
+        "customers" => "users",
+        "backoffice-users" => "users",
+        "reports" => "chart",
+        "sales-reports" => "chart",
+        "product-reports" => "chart",
+        "inventory-reports" => "chart",
+        "customer-reports" => "chart",
+        "settings" => "settings",
+        "seo-settings" => "globe",
+        "payment-settings" => "card",
+        "shipping-settings" => "truck",
+        "tax-settings" => "percent",
+        "notification-settings" => "bell",
+        "activity-logs" => "clipboard",
+        _ => "folder"
+    };
+
+    private bool Collapsed, MobileOpen, Notifications, ProfileOpen;
+    private string LogoutError = "";
+    private string? Section => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/').Split('/').ElementAtOrDefault(1);
+    private string PageLabel => AdminNavigation.Modules.FirstOrDefault(x => x.Key == Section)?.Label ?? "Dashboard";
+    private static readonly (string Label, string[] Keys)[] Groups = [("CATALOG", ["products", "categories", "brands", "attributes", "attribute-values", "category-attributes", "collections", "product-bundles", "media-library"]), ("INVENTORY", ["inventory", "stock-transactions", "low-stock"]), ("SALES", ["orders", "returns", "payments", "refunds", "shipping", "invoices", "abandoned-carts"]), ("MARKETING", ["homepage-builder", "banners", "coupons", "promotions", "reviews", "loyalty", "gift-cards"]), ("USERS", ["customers", "backoffice-users"]), ("ANALYTICS", ["reports", "sales-reports", "product-reports", "inventory-reports", "customer-reports"]), ("CONFIGURATION", ["settings", "seo-settings", "payment-settings", "shipping-settings", "tax-settings", "notification-settings", "activity-logs"])];
+    private Elvorysa.Contracts.UserRole? Role => Session.User?.Role;
+    private static readonly HashSet<string> Integrated = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dashboard",
+        "categories",
+        "brands",
+        "attributes",
+        "attribute-values",
+        "category-attributes",
+        "products",
+        "inventory",
+        "stock-transactions",
+        "low-stock",
+        "inventory-reports",
+        "payment-settings",
+        "payments",
+        "refunds",
+        "tax-settings",
+        "shipping-settings",
+        "orders",
+        "shipping",
+        "returns",
+        "customers",
+        "backoffice-users",
+        "activity-logs",
+        "media-library",
+        "banners",
+        "homepage-builder",
+        "collections",
+        "coupons",
+        "promotions",
+        "product-bundles",
+        "reviews",
+        "abandoned-carts",
+        "invoices",
+        "reports",
+        "sales-reports",
+        "product-reports",
+        "customer-reports",
+        "settings",
+        "seo-settings",
+        "notification-settings",
+        "loyalty",
+        "gift-cards"
+    };
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += LocationChanged;
+        Session.Changed += SessionChanged;
+    }
+
+    private void SessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !Session.Ready)
+        {
+            try
+            {
+                await Session.LoadAsync();
+            }
+            catch
+            {
+            }
+            StateHasChanged();
+        }
+    }
+
+    private void LocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        MobileOpen = false;
+        Notifications = false;
+        ProfileOpen = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Logout()
+    {
+        try
+        {
+            await Session.SignOutAsync();
+            Nav.NavigateTo("/login");
+        }
+        catch
+        {
+            LogoutError = "Sign out failed. Try again.";
+        }
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= LocationChanged;
+        Session.Changed -= SessionChanged;
+    }
+}

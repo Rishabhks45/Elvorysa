@@ -14,6 +14,8 @@ public sealed class CmsController(ISender sender):ApiControllerBase
     {var s=new CmsSearch(q,page,size);await ValidateAsync(s,ct);return s;}
     [HttpGet("media")]
     public async Task<ActionResult<ApiResponse<PageResult<CmsMediaDto>>>> Media(string? q,int page=1,int pageSize=24,CancellationToken ct=default)=>ApiOk(await sender.Send(new CmsMediaQuery(await Search(q,page,pageSize,ct)),ct));
+    [HttpGet("product-gallery")]
+    public async Task<ActionResult<ApiResponse<PageResult<CmsMediaDto>>>> ProductGallery(string? q,int page=1,int pageSize=24,CancellationToken ct=default)=>ApiOk(await sender.Send(new CmsProductGalleryQuery(await Search(q,page,pageSize,ct)),ct));
     [HttpPost("media")]
     [RequestSizeLimit(4*1024*1024)]
     public async Task<ActionResult<ApiResponse<CmsMediaDto>>> Upload([FromBody] CmsMediaUpload input,CancellationToken ct)
