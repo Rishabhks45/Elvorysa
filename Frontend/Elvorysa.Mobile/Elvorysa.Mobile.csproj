@@ -51,4 +51,17 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableVerifiedLinks)' == 'true' And '$(CodesignEntitlements)' == ''">
     <CodesignEntitlements>Platforms/iOS/AssociatedDomains.entitlements</CodesignEntitlements>
   </PropertyGroup>
+  <!-- Explicitly opt-in Android experiment. No native gateway SDK in normal/release builds. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
+    <DefineConstants>$(DefineConstants);ELVORYSA_NATIVE_RAZORPAY_TEST</DefineConstants>
+    <AndroidManifest>Platforms/Android/AndroidManifest.RazorpayTest.xml</AndroidManifest>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
+    <AndroidJavaSource Include="../NativeRazorpay/Android/CheckoutBridgeActivity.java" Bind="false" />
+    <AndroidMavenLibrary Include="com.razorpay:checkout" Version="1.6.41" Bind="false" />
+    <AndroidMavenLibrary Include="com.razorpay:standard-core" Version="1.7.23" Bind="false" />
+  </ItemGroup>
+  <Target Name="RejectReleaseNativeRazorpayTest" BeforeTargets="PrepareForBuild" Condition="'$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' != 'Debug'">
+    <Error Text="Experimental Razorpay native integration is permitted only in Debug test builds." />
+  </Target>
 </Project>

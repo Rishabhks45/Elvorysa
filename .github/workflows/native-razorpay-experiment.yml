@@ -1,0 +1,36 @@
+name: Android native Razorpay test binding
+on:
+  push:
+    branches: ['feature/elvorysa-mobile-app']
+    paths:
+      - 'Frontend/NativeRazorpay/**'
+      - 'Frontend/Elvorysa.Mobile/Platforms/Android/AndroidRazorpayCheckout.cs'
+      - 'Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj'
+      - '.github/workflows/native-razorpay-experiment.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-razorpay-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android-test-binding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: dotnet workload install maui-android
+      - name: Compile and package experimental SDK
+        run: dotnet build Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj -f net10.0-android -c Debug -p:ElvorysaEnableNativeRazorpayTest=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-test-only-android
+          path: Frontend/Elvorysa.Mobile/bin/Debug/net10.0-android/**/*.apk
+          if-no-files-found: error

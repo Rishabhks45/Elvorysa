@@ -55,6 +55,9 @@ public static class MauiProgram
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddHttpClient<MobileRazorpayApi>(Configure)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+#if ELVORYSA_NATIVE_RAZORPAY_TEST && ANDROID
+        builder.Services.AddSingleton<INativeRazorpayCheckout, AndroidRazorpayCheckout>();
+#endif
         builder.Services.AddSingleton<NativeRazorpayCoordinator>();
         builder.Services.AddSingleton<GuestBag>();
         builder.Services.AddSingleton<CatalogState>();

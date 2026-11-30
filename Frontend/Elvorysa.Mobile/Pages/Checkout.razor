@@ -29,8 +29,8 @@ else
                 else if (order.PaymentStatus == "Pending" && Availability?.Enabled == true)
                 {
                     <button class="primary" disabled="@Busy" @onclick="Pay">Pay ₹@order.Total.ToString("0.00") securely</button>
-                    @if (!NativePayment.Available) { <p>Opens the ELVORYSA website in your browser. Sign in to the same account, complete Razorpay payment, then return and refresh.</p> }
-                    else { <p>Complete payment in native checkout and check the confirmed order status.</p> }
+                    @if (!(NativePayment.Available && Availability?.Mode == PaymentGatewayMode.Test)) { <p>Opens the ELVORYSA website in your browser. Sign in to the same account, complete Razorpay payment, then return and refresh.</p> }
+                    else { <p>Experimental native test checkout. No live payment. Check confirmed order status afterward.</p> }
                 }
                 @if (!order.CancellationRequestedAt.HasValue) { <button class="subtle" disabled="@Busy" @onclick="RequestCancel">Request cancellation</button> }
             }
@@ -165,7 +165,7 @@ else
         Order = await Api.Order(who, previous.OrderId, lifetime.Token);
         if (Order.OrderStatus == "Confirmed" && Order.PaymentStatus == "Pending" && !Order.CancellationRequestedAt.HasValue)
         {
-            if (NativePayment.Available) Order = await NativePayment.PayAsync(who, Order.OrderId, lifetime.Token);
+            if (NativePayment.Available && Availability?.Mode == PaymentGatewayMode.Test) Order = await NativePayment.PayAsync(who, Order.OrderId, lifetime.Token);
             else if (!await PaymentHandoff.OpenAsync(Order.OrderId)) Error = "Unable to open secure checkout in your browser.";
         }
     });

@@ -16,6 +16,13 @@ public sealed class MainActivity : MauiAppCompatActivity
         base.OnCreate(savedInstanceState);
         if (Intent?.Action == Android.Content.Intent.ActionView) NativeEvents.Receive(Intent.DataString);
     }
+#if ELVORYSA_NATIVE_RAZORPAY_TEST
+    protected override void OnActivityResult(int requestCode,Result resultCode,Intent? data)
+    {
+        base.OnActivityResult(requestCode,resultCode,data);
+        Services.AndroidRazorpayCheckout.Receive(requestCode,resultCode,data);
+    }
+#endif
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
