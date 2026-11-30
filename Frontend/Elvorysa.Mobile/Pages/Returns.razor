@@ -1,0 +1,117 @@
+@page "/returns"
+@implements IDisposable
+@inject FulfillmentApi Api
+@inject CustomerSession Session
+@inject ApiConfiguration Configuration
+<h1>My returns</h1><div class="shop-links"><a href="/account/orders">← My orders</a><a href="/returns-policy">Returns policy</a></div>
+@if (!Owns) { <p>Sign in to request or track returns.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    @if (OrderId.HasValue)
+    {
+        <section class="panel form">
+            <h2>Request return</h2>
+            @if (Returnable is null) { <p>Checking eligibility…</p> }
+            else if (Returnable.Length == 0) { <p>No items currently eligible for return. Return window and remaining quantities are determined by the store.</p> }
+            else
+            {
+                <form class="form" @onsubmit="Submit" @onsubmit:preventDefault>
+                    <label>Order item<select @bind="ItemId" @bind:after="ResetQuantity" disabled="@(Busy || Pending is not null)" required>
+                        <option value="">Choose an item</option>
+                        @foreach (var item in Returnable) { <option value="@item.Id">@item.ProductName · @item.Sku (@item.ReturnableQuantity available)</option> }
+                    </select></label>
+                    <label>Quantity<input required type="number" min="1" max="@Maximum" @bind="Quantity" disabled="@(Busy || Pending is not null)" /></label>
+                    <label>Reason<textarea required maxlength="200" @bind="Reason" disabled="@(Busy || Pending is not null)"></textarea></label>
+                    <p>Refund value is determined after inspection and backend approval.</p>
+                    <button class="primary" type="submit" disabled="@(Busy || (Pending is null && (ItemId is null || Quantity < 1 || Quantity > Maximum || string.IsNullOrWhiteSpace(Reason))))">@(Pending is null ? "Submit return request" : "Retry same request")</button>
+                </form>
+                @if (Pending is not null) { <p>Previous request outcome is uncertain. Retrying uses the same request ID and original details.</p> }
+            }
+        </section>
+    }
+    @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading returns"></div> }
+    @if (Data is { } result)
+    {
+        @if (result.TotalCount == 0) { <p>No return requests yet.</p> }
+        @foreach (var row in result.Items)
+        {
+            <article class="panel" @key="row.Id">
+                <div class="shop-toolbar"><strong>@row.ReturnNumber</strong><span class="pill">@row.Status</span></div>
+                <div class="line">
+                    @if (Configuration.ImageUrl(row.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                    <div class="line-info"><strong>@row.ProductName</strong><p>@row.Sku × @row.Quantity</p></div>
+                </div>
+                <p>Order: @row.OrderNumber · @(row.RequestedAt?.ToLocalTime().ToString("dd MMM yyyy") ?? "Date unavailable")</p>
+                <p>Reason: @row.Reason</p>
+                @if (!string.IsNullOrWhiteSpace(row.Condition)) { <p>Inspection: @row.Condition</p> }
+                <p>@(row.RefundAmount > 0 ? "Recorded refund value: ₹" + row.RefundAmount.ToString("0.00") : "Refund amount not determined.")</p>
+                <small>Return status and calculated value alone do not confirm that money has been received.</small>
+                @if (row.OrderId is Guid id) { <div class="shop-links"><a href="@($"/account/orders/{id:D}")">Order, payment &amp; credit notes</a></div> }
+            </article>
+        }
+        <div class="shop-toolbar"><button class="subtle" disabled="@(Busy || result.Page <= 1)" @onclick="() => Load(result.Page - 1)">Previous</button><span>Page @result.Page</span><button class="subtle" disabled="@(Busy || (long)result.Page * result.PageSize >= result.TotalCount)" @onclick="() => Load(result.Page + 1)">Next</button></div>
+    }
+    <button class="subtle" disabled="@Busy" @onclick="() => Load(Data?.Page ?? 1)">Refresh</button>
+}
+@code {
+    [SupplyParameterFromQuery(Name = "orderId")] public Guid? OrderId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private PageResult<ReturnRecordDto>? Data; private ReturnableItemDto[]? Returnable;
+    private Guid? ItemId, loadedOrder; private int Quantity = 1;
+    private int Maximum => Returnable?.FirstOrDefault(x => x.Id == ItemId)?.ReturnableQuantity ?? 1;
+    private string Reason = ""; private string? Error, Notice;
+    private bool Busy, disposed, initialized; private long version;
+    private RequestReturnInput? Pending;
+    protected override void OnInitialized() { owner = Session.Identity; Session.Changed += Changed; }
+    protected override Task OnParametersSetAsync()
+    {
+        if (initialized && loadedOrder == OrderId) return Task.CompletedTask;
+        initialized = true; loadedOrder = OrderId; ++version; Busy = false;
+        Data = null; Returnable = null; ItemId = null; Reason = ""; Quantity = 1; Pending = null;
+        return Load(1);
+    }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { ++version; Data = null; Returnable = null; Pending = null; Reason = ""; } StateHasChanged(); }); }
+    private void ResetQuantity() => Quantity = 1;
+    private bool Valid(long v) => !disposed && Owns && version == v;
+    private Task Load(int pageNumber) => Run((who, v) => Reload(who, v, pageNumber));
+    private async Task Reload(SessionIdentity who, long v, int pageNumber)
+    {
+        var id = OrderId;
+        var result = await Api.Returns(who, pageNumber, lifetime.Token);
+        if (!Valid(v)) return;
+        Data = result;
+        if (Pending is { } pending && result.Items.Any(x => x.Id == pending.RequestId)) { Pending = null; ItemId = null; Reason = ""; Quantity = 1; Notice = "Previous request found."; }
+        if (id.HasValue)
+        {
+            var eligible = await Api.Returnable(who, id.Value, lifetime.Token);
+            if (Valid(v)) Returnable = eligible.Where(x => x.ReturnableQuantity > 0).ToArray();
+        }
+    }
+    private Task Submit() => Run(async (who, v) =>
+    {
+        if (Pending is null)
+        {
+            if (OrderId is not Guid id || ItemId is not Guid item || Quantity < 1 || Quantity > Maximum || string.IsNullOrWhiteSpace(Reason)) return;
+            Pending = new(Guid.NewGuid(), id, item, Quantity, Reason.Trim());
+        }
+        var request = Pending;
+        var result = await Api.RequestReturn(who, request, lifetime.Token);
+        if (!Valid(v)) return;
+        Pending = null; ItemId = null; Reason = ""; Quantity = 1;
+        Notice = "Return request " + result.ReturnNumber + " recorded.";
+        await Reload(who, v, 1);
+    });
+    private async Task Run(Func<SessionIdentity, long, Task> action)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return;
+        var v = version; Busy = true; Error = Notice = null;
+        try { await action(who, v); }
+        catch (Exception ex) when (Valid(v)) { Error = ApiErrors.Describe(ex); if (Pending is not null) Error += " Check status or retry the same request."; }
+        catch (Exception) when (!Valid(v)) { }
+        finally { if (Valid(v)) Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}

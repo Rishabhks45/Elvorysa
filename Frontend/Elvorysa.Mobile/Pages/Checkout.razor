@@ -33,7 +33,7 @@ else
                 @if (!order.CancellationRequestedAt.HasValue) { <button class="subtle" disabled="@Busy" @onclick="RequestCancel">Request cancellation</button> }
             }
             <button class="subtle outline" disabled="@Busy" @onclick="RefreshOrder">Refresh payment status</button>
-            <a href="/account/orders">My orders</a>
+            <a href="@($"/account/orders/{order.OrderId:D}")">Order details</a><a href="/account/orders">My orders</a>
         </section>
         <CheckoutTotals Items="@order.Items" Subtotal="@order.Subtotal" Tax="@order.Tax" Shipping="@order.Shipping" Discount="@order.Discount" Wallet="@order.WalletAmount" Gift="@order.GiftCardAmount" Loyalty="@order.LoyaltyAmount" Total="@order.Total" />
     }

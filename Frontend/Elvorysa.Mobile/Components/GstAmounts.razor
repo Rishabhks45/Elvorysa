@@ -1,0 +1,15 @@
+<div class="summary-row"><span>Taxable amount</span><span>₹@Data.Taxable.ToString("0.00")</span></div>
+<div class="summary-row"><span>CGST</span><span>₹@Data.Cgst.ToString("0.00")</span></div>
+<div class="summary-row"><span>SGST</span><span>₹@Data.Sgst.ToString("0.00")</span></div>
+<div class="summary-row"><span>IGST</span><span>₹@Data.Igst.ToString("0.00")</span></div>
+@if (Data.ShippingGross > 0) { <div class="summary-row"><span>Shipping included</span><span>₹@Data.ShippingGross.ToString("0.00")</span></div> }
+<div class="summary-row total"><strong>@(IsCredit ? "Credit note total" : "Invoice total")</strong><strong>₹@Data.Total.ToString("0.00")</strong></div>
+@if (Data.GatewayPaid.HasValue)
+{ <h3>@(IsCredit ? "Recorded refund allocation" : "Payment allocation")</h3><div class="summary-row"><span>Online gateway</span><span>₹@Data.GatewayPaid.Value.ToString("0.00")</span></div> }
+@if (Data.WalletPaid != 0) { <div class="summary-row"><span>Wallet</span><span>₹@Data.WalletPaid.ToString("0.00")</span></div> }
+@if (Data.GiftCardPaid != 0) { <div class="summary-row"><span>Gift card</span><span>₹@Data.GiftCardPaid.ToString("0.00")</span></div> }
+@if (Data.LoyaltyPaid != 0) { <div class="summary-row"><span>Loyalty</span><span>₹@Data.LoyaltyPaid.ToString("0.00")</span></div> }
+@code {
+    [Parameter, EditorRequired] public GstInvoiceData Data { get; set; } = default!;
+    [Parameter] public bool IsCredit { get; set; }
+}

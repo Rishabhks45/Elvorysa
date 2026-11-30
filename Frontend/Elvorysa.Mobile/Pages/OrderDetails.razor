@@ -1,0 +1,123 @@
+@page "/account/orders/{OrderId:guid}"
+@page "/track-order/{OrderId:guid}"
+@implements IDisposable
+@inject CheckoutApi Api
+@inject ICustomerApi Catalog
+@inject CustomerSession Session
+@inject ShoppingState Shopping
+@inject ApiConfiguration Configuration
+@inject NavigationManager Nav
+<h1>@(TrackingOnly ? "Track order" : "Order details")</h1><a href="/account/orders">← My orders</a>
+@if (!Owns) { <p>Sign in to view this order.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    @if (Busy && Order is null) { <div class="skeleton hero" role="status" aria-label="Loading order"></div> }
+    @if (Order is { } order)
+    {
+        <section class="panel">
+            <small>Order receipt</small><h2>@order.OrderNumber</h2>
+            <p>@(order.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? "Date unavailable")</p>
+            <div class="shop-links"><span class="pill">@order.OrderStatus</span><span class="pill">Payment: @order.PaymentStatus</span></div>
+            @if (order.CancellationRequestedAt.HasValue)
+            { <p>Cancellation under review. Stock and reserved credits may remain held until reconciliation.</p><button class="subtle outline" disabled="@Busy" @onclick="Withdraw">Withdraw request</button> }
+            @if (order.OrderStatus == "Confirmed" && order.PaymentStatus is ("Pending" or "Authorized"))
+            { <a class="primary" href="@($"/checkout?orderId={order.OrderId:D}")">Payment status / pay</a> }
+        </section>
+        <OrderTimeline Order="@order" />
+        @if (TrackingOnly) { <a class="primary" href="@($"/account/orders/{order.OrderId:D}")">Full order details</a> }
+        else
+        {
+            @if (order.ShippingAddress is { } address)
+            { <section class="panel"><h2>Delivery address</h2><strong>@address.FullName</strong><p>@address.AddressLine1 @address.AddressLine2<br />@address.City, @address.State — @address.PostalCode</p><p>@address.Mobile</p></section> }
+            <section class="panel">
+                <h2>Items ordered</h2>
+                @if (order.Bundle is { } bundle) { <p>Bundle: @bundle.Name × @bundle.Quantity</p><a href="/offers">Browse current bundles</a> }
+                @foreach (var item in order.Items)
+                {
+                    <article class="line" @key="(item.OrderItemId ?? item.VariantId)">
+                        @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                        <div class="line-info">
+                            @if (!string.IsNullOrWhiteSpace(item.ProductSlug)) { <a href="@("/product/" + Uri.EscapeDataString(item.ProductSlug))"><strong>@item.ProductName</strong></a> }
+                            else { <strong>@item.ProductName</strong> }
+                            <p>@item.Sku · @item.Quantity × ₹@item.UnitPrice.ToString("0.00")</p><p>₹@item.Total.ToString("0.00")</p>
+                            @if (order.Bundle is null && !string.IsNullOrWhiteSpace(item.ProductSlug))
+                            { <button class="subtle outline" disabled="@Busy" @onclick="() => BuyAgain(item)">Add one to bag again</button> }
+                        </div>
+                    </article>
+                }
+                <p>Reordering uses current catalog prices and stock. Review your bag before checkout.</p><a href="/bag">View bag</a>
+            </section>
+            <CheckoutTotals Items="@order.Items" Subtotal="@order.Subtotal" Tax="@order.Tax" Shipping="@order.Shipping" Discount="@order.Discount" Wallet="@order.WalletAmount" Gift="@order.GiftCardAmount" Loyalty="@order.LoyaltyAmount" Total="@order.Total" />
+            @if (order.PaymentStatus is "Paid" or "PartiallyRefunded" or "Refunded")
+            {
+                <InvoiceDocuments @key="order.OrderId" OrderId="@order.OrderId" />
+            }
+            <section class="panel form">
+                <h2>Manage order</h2>
+                @if (order.OrderStatus is "Delivered" or "PartiallyReturned") { <a class="primary" href="@($"/returns?orderId={order.OrderId:D}")">Check return eligibility</a> }
+                <a href="/returns">My returns</a>
+                @if (order.OrderStatus == "Confirmed" && order.PaymentStatus is ("Pending" or "Authorized" or "Paid") && !order.CancellationRequestedAt.HasValue)
+                {
+                    @if (ConfirmCancel)
+                    { <p>Request cancellation? Payment reconciliation may be required.</p><button class="primary" disabled="@Busy" @onclick="Cancel">Confirm request</button><button class="subtle" @onclick="() => ConfirmCancel = false">Keep order</button> }
+                    else { <button class="subtle outline" disabled="@Busy" @onclick="() => ConfirmCancel = true">Request cancellation</button> }
+                }
+                <a href="@($"/track-order/{order.OrderId:D}")">Track shipment</a>
+            </section>
+        }
+    }
+    <button class="subtle" disabled="@Busy" @onclick="Refresh">Refresh status</button>
+}
+@code {
+    [Parameter] public Guid OrderId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private bool TrackingOnly => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("track-order/", StringComparison.Ordinal);
+    private CheckoutOrderDto? Order; private string? Error, Notice;
+    private bool Busy, disposed, ConfirmCancel; private Guid loaded;
+    private long version;
+    protected override void OnInitialized() { owner = Session.Identity; Session.Changed += Changed; }
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == OrderId && Order is not null) return;
+        loaded = OrderId; Order = null; ConfirmCancel = false; ++version; Busy = false;
+        await Refresh();
+    }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { ++version; Order = null; Notice = Error = null; } StateHasChanged(); }); }
+    private Task Refresh() => Run(async (who, id, v) => { var result = await Api.Order(who, id, lifetime.Token); if (Valid(v)) Order = result; });
+    private Task Cancel() => Run(async (who, id, v) =>
+    {
+        await Api.Cancel(who, id, lifetime.Token);
+        var result = await Api.Order(who, id, lifetime.Token);
+        if (Valid(v)) { Order = result; ConfirmCancel = false; Notice = "Cancellation status refreshed."; }
+    });
+    private Task Withdraw() => Run(async (who, id, v) =>
+    {
+        await Api.Withdraw(who, id, lifetime.Token);
+        var result = await Api.Order(who, id, lifetime.Token);
+        if (Valid(v)) { Order = result; Notice = "Cancellation status refreshed."; }
+    });
+    private Task BuyAgain(CheckoutQuoteLine line) => Run(async (who, id, v) =>
+    {
+        if (string.IsNullOrWhiteSpace(line.ProductSlug)) return;
+        var product = await Catalog.GetProductAsync(line.ProductSlug, lifetime.Token);
+        if (!Valid(v)) return;
+        var variant = product.Variants.FirstOrDefault(x => x.Id == line.VariantId);
+        if (variant is null || variant.AvailableQuantity <= 0) { Error = "Original variant is unavailable."; return; }
+        await Shopping.AddAsync(variant.Id, lifetime.Token);
+        if (Valid(v)) Notice = "Added one unit at current catalog price. Review your bag.";
+    });
+    private bool Valid(long v) => !disposed && Owns && v == version;
+    private async Task Run(Func<SessionIdentity, Guid, long, Task> action)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return;
+        var id = OrderId; var v = version; Busy = true; Error = Notice = null;
+        try { await action(who, id, v); }
+        catch (Exception ex) when (Valid(v)) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (!Valid(v)) { }
+        finally { if (Valid(v)) Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}

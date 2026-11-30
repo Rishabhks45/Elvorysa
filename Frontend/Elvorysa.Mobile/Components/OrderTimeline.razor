@@ -1,0 +1,39 @@
+<section class="panel">
+    <h2>Delivery progress</h2>
+    @if (Order.OrderStatus is "Cancelled" or "Returned" or "PartiallyReturned")
+    {
+        <p>Current status: @Order.OrderStatus</p>
+    }
+    <ol class="order-timeline" aria-label="Shipment progress">
+        @foreach (var step in Steps)
+        {
+            <li class="@(Reached(step.Status) ? "reached" : "")">
+                <strong>@step.Label</strong>
+                <small>@(step.At?.ToLocalTime().ToString("dd MMM yyyy, HH:mm") ?? (Reached(step.Status) ? "Reached — date unavailable" : "Not confirmed"))</small>
+            </li>
+        }
+    </ol>
+    @if (!string.IsNullOrWhiteSpace(Order.TrackingNumber))
+    {
+        <p>Courier: @(Order.Courier ?? "Not specified")</p><p>AWB / tracking number: <strong>@Order.TrackingNumber</strong></p>
+    }
+    else { <p>Tracking number has not been provided.</p> }
+    <small>Progress reflects store records; live courier location is not available.</small>
+</section>
+@code {
+    [Parameter, EditorRequired] public CheckoutOrderDto Order { get; set; } = default!;
+    private (string Status, string Label, DateTimeOffset? At)[] Steps =>
+        [("Placed", "Order placed", Order.CreatedAt), ("Processing", "Processing", null), ("Packed", "Packed", null),
+         ("Shipped", "Shipped", Order.ShippedAt), ("OutForDelivery", "Out for delivery", null), ("Delivered", "Delivered", Order.DeliveredAt)];
+    private bool Reached(string step)
+    {
+        if (step == "Placed") return Order.CreatedAt.HasValue;
+        if (step == "Shipped" && Order.ShippedAt.HasValue) return true;
+        if (step == "Delivered" && Order.DeliveredAt.HasValue) return true;
+        // Backend permits Shipped -> Delivered; do not imply out-for-delivery occurred.
+        if (step == "OutForDelivery") return Order.OrderStatus == "OutForDelivery";
+        var rank = Order.OrderStatus switch { "Processing" => 1, "Packed" => 2, "Shipped" => 3,
+            "OutForDelivery" => 4, "Delivered" or "PartiallyReturned" or "Returned" => 5, _ => 0 };
+        return step switch { "Processing" => rank >= 1, "Packed" => rank >= 2, "Shipped" => rank >= 3, "Delivered" => rank >= 5, _ => false };
+    }
+}

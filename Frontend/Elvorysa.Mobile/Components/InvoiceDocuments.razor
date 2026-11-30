@@ -1,0 +1,70 @@
+@inject FulfillmentApi Api
+@inject CustomerSession Session
+@implements IDisposable
+<section class="panel form">
+    <h2>GST invoice &amp; credit notes</h2>
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Busy && Invoice is null) { <div class="skeleton detail-lines" role="status" aria-label="Loading GST documents"></div> }
+    @if (Owns && Invoice is { } doc)
+    {
+        <p>Invoice @doc.Number · @doc.IssuedAt.ToLocalTime().ToString("dd MMM yyyy")</p>
+        <button class="subtle outline" @onclick="() => Preview = !Preview">@(Preview ? "Hide preview" : "Preview invoice")</button>
+        @if (Preview)
+        {
+            <section class="document-preview">
+                <strong>@doc.Seller.TradeName</strong><p>@doc.Seller.LegalName<br />GSTIN: @doc.Seller.Gstin<br />@doc.Seller.Address, @doc.Seller.City @doc.Seller.PostalCode</p>
+                <h3>Bill to</h3><p>@doc.Buyer.Name<br />@doc.Buyer.Address, @doc.Buyer.City @doc.Buyer.PostalCode</p>
+                @foreach (var row in doc.Data.Lines)
+                { <div class="summary-row"><span>@row.Name × @row.Quantity<br /><small>HSN: @row.Hsn · GST @row.Rate%</small></span><span>₹@row.Total.ToString("0.00")</span></div> }
+                <GstAmounts Data="@doc.Data" />
+            </section>
+        }
+        <button class="primary" disabled="@Busy" @onclick="() => Download(null)">Save / share invoice PDF</button>
+        <h3>Issued credit notes</h3>
+        @if (Credits is { Length: 0 }) { <p>No issued credit notes.</p> }
+        @if (Credits is { } credits)
+        {
+            @foreach (var credit in credits)
+            {
+                <article class="document-preview" @key="credit.Id">
+                    <strong>@credit.Number</strong><p>Original invoice: @credit.OriginalInvoiceNumber</p><p>@credit.IssuedAt.ToLocalTime().ToString("dd MMM yyyy")</p>
+                    <GstAmounts Data="@credit.Data" IsCredit="true" />
+                    @if (credit.RefundId.HasValue) { <button class="subtle outline" disabled="@Busy" @onclick="() => Download(credit.RefundId)">Save / share credit note PDF</button> }
+                </article>
+            }
+        }
+        <p>Credit notes show issued accounting documents. They do not replace your bank or wallet statement.</p>
+    }
+    else if (Owns && NotIssued) { <p>Invoice has not been issued yet. Please contact support if needed.</p> }
+    @if (Owns) { <button class="subtle" disabled="@Busy" @onclick="Load">Refresh documents</button> }
+</section>
+@code {
+    [Parameter, EditorRequired] public Guid OrderId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private GstInvoiceDocument? Invoice; private GstInvoiceDocument[]? Credits;
+    private bool Busy, Preview, NotIssued, disposed; private string? Error;
+    protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += Changed; return Load(); }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Invoice = null; Credits = null; Preview = false; } StateHasChanged(); }); }
+    private Task Load() => Run(async who =>
+    {
+        NotIssued = false;
+        try { Invoice = await Api.Invoice(who, OrderId, lifetime.Token); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { Invoice = null; Credits = null; NotIssued = true; return; }
+        Credits = await Api.Credits(who, OrderId, lifetime.Token);
+    });
+    private Task Download(Guid? refund) => Run(async who =>
+    {
+        var pdf = await Api.Pdf(who, OrderId, refund, lifetime.Token);
+        if (Owns && !disposed) await InvoiceSharing.ShareAsync(pdf, Session, who, lifetime.Token);
+    });
+    private async Task Run(Func<SessionIdentity, Task> action)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return; Busy = true; Error = null;
+        try { await action(who); }
+        catch (Exception ex) when (!disposed && Owns) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}
