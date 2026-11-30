@@ -1,3 +1,4 @@
+@attribute [StreamRendering]
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
 @inject NavigationManager Nav
@@ -182,7 +183,7 @@
                 SelectedCategory = Categories.FirstOrDefault(x => x.Name.Equals(CategoryName, StringComparison.OrdinalIgnoreCase) || x.Slug.Equals(CategoryName, StringComparison.OrdinalIgnoreCase))?.Id;
             }
             await LoadMasters();
-            await Task.WhenAll(LoadMetadata(), Load());
+            await Task.WhenAll(LoadMetadata(), Load(manageBusy: false));
         }
         catch (UiApiException e)
         {
@@ -210,7 +211,7 @@
         Error = "";
         try
         {
-            await Task.WhenAll(LoadMetadata(), Load());
+            await Task.WhenAll(LoadMetadata(), Load(manageBusy: false));
         }
         catch (UiApiException e)
         {
@@ -259,9 +260,9 @@
         await Load();
     }
 
-    private async Task Load()
+    private async Task Load(bool manageBusy = true)
     {
-        Busy = true;
+        if (manageBusy) Busy = true;
         Error = "";
         try
         {
@@ -282,7 +283,7 @@
         }
         finally
         {
-            Busy = false;
+            if (manageBusy) Busy = false;
         }
     }
 }

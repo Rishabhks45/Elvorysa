@@ -1,4 +1,5 @@
 @page "/product/{Slug}"
+@attribute [StreamRendering]
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject Microsoft.JSInterop.IJSRuntime GuestJs
@@ -78,9 +79,9 @@
                 <div class="action-row">
                     @if(Variant is {} selected&&selected.AvailableQuantity>0)
                     {
-                        <button class="black-btn" disabled="@ShoppingBusy" @onclick="AddBag"><Icon Name="bag" Size="18"/> Add to Bag</button>
+                        <button class="black-btn" disabled="@ShoppingBusy" @onclick="AddBag">@if(ShoppingBusy){<LoadingIndicator Label="Please wait…"/>}else{<Icon Name="bag" Size="18"/> <span>Add to Bag</span>}</button>
                     }
-                    <button class="outline-btn" disabled="@ShoppingBusy" @onclick="SaveWish"><Icon Name="heart" Size="18"/> Wishlist</button>
+                    <button class="outline-btn" disabled="@ShoppingBusy" @onclick="SaveWish">@if(ShoppingBusy){<LoadingIndicator Label="Please wait…"/>}else{<Icon Name="heart" Size="18"/> <span>Wishlist</span>}</button>
                 </div>
                 @if(ShoppingMessage!="")
                 {

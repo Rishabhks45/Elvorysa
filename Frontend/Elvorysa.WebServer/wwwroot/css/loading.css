@@ -23,3 +23,14 @@
 @keyframes elv-loader-track{to{transform:translateX(185%)}}
 @media(max-width:700px){.elv-loading-checkout{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.elv-loading-spinner,.elv-loading-track span,.elv-skeleton{animation:none!important}.elv-progressive-img{transition:none}}
+
+/* Explicit dimensions and contrast independent of Tailwind utility generation. */
+.elv-loading-content{width:100%;min-width:0}
+.elv-loading-content .product-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.elv-skeleton{background-color:#ebe0da;background-image:linear-gradient(100deg,#ebe0da 25%,#f8f3ef 50%,#ebe0da 75%);background-size:200% 100%;animation:elv-shimmer 1.4s infinite linear}
+.elv-product-loading>div{width:100%;aspect-ratio:1/1.08}
+.elv-loading-square{width:100%;min-height:180px}
+.elv-loading-content .elv-loading-row-body{min-width:0}
+@media(max-width:1050px){.catalog-layout .elv-loading-content .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.elv-loading-content .product-grid,.catalog-layout .elv-loading-content .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.elv-skeleton{animation:none!important}}

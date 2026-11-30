@@ -15,7 +15,7 @@
     }
     @if(!Ready)
     {
-        <p role="status">Loading account…</p>
+        <LoadingContent Kind="rows" Count="4" Label="Loading account…"/>
     }
     else if(AuthRequired||Session.User is null)
     {
