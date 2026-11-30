@@ -1,10 +1,11 @@
-name: Android native Razorpay test binding
+name: Native Razorpay test bindings
 on:
   push:
     branches: ['feature/elvorysa-mobile-app']
     paths:
       - 'Frontend/NativeRazorpay/**'
       - 'Frontend/Elvorysa.Mobile/Platforms/Android/AndroidRazorpayCheckout.cs'
+      - 'Frontend/Elvorysa.Mobile/Platforms/iOS/IosRazorpayCheckout.cs'
       - 'Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj'
       - '.github/workflows/native-razorpay-experiment.yml'
   workflow_dispatch:
@@ -34,3 +35,22 @@ jobs:
           name: experimental-test-only-android
           path: Frontend/Elvorysa.Mobile/bin/Debug/net10.0-android/**/*.apk
           if-no-files-found: error
+
+  ios-test-binding:
+    runs-on: macos-26
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+      - name: Pin iOS workload and Xcode
+        run: |
+          printf '%s\n' '{"sdk":{"version":"10.0.401","rollForward":"disable","workloadVersion":"10.0.401"}}' > global.json
+          dotnet workload install maui-android maui-ios
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          sudo xcodebuild -runFirstLaunch
+      - name: Prepare pinned official SDK and compile Swift bridge
+        run: bash Frontend/NativeRazorpay/iOS/prepare-sdk.sh iossimulator-arm64
+      - name: Build experimental iOS simulator
+        run: dotnet build Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj -f net10.0-ios -c Debug -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false -p:ElvorysaEnableNativeRazorpayTest=true

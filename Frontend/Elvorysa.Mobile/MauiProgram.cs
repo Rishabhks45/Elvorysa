@@ -58,6 +58,9 @@ public static class MauiProgram
 #if ELVORYSA_NATIVE_RAZORPAY_TEST && ANDROID
         builder.Services.AddSingleton<INativeRazorpayCheckout, AndroidRazorpayCheckout>();
 #endif
+#if ELVORYSA_NATIVE_RAZORPAY_IOS_TEST && IOS
+        builder.Services.AddSingleton<INativeRazorpayCheckout, IosRazorpayCheckout>();
+#endif
         builder.Services.AddSingleton<NativeRazorpayCoordinator>();
         builder.Services.AddSingleton<GuestBag>();
         builder.Services.AddSingleton<CatalogState>();

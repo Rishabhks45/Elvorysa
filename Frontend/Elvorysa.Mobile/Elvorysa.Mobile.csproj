@@ -60,8 +60,31 @@
     <AndroidJavaSource Include="../NativeRazorpay/Android/CheckoutBridgeActivity.java" Bind="false" />
     <AndroidMavenLibrary Include="com.razorpay:checkout" Version="1.6.41" Bind="false" />
     <AndroidMavenLibrary Include="com.razorpay:standard-core" Version="1.7.23" Bind="false" />
+    <AndroidMavenLibrary Include="com.razorpay:core" Version="1.0.23" Bind="false" />
+    <!-- The vendor POM requests LATEST; the actual library is explicitly pinned above.
+         Ignore ONLY that dynamic version check, not dependency verification generally. -->
+    <AndroidIgnoredJavaDependency Include="com.razorpay:standard-core:LATEST" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Auth" Version="122.0.0" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Auth.Api.Phone" Version="118.3.1.1" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Tasks" Version="118.4.1.3" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Wallet" Version="120.0.0.2" />
+    <PackageReference Include="Xamarin.Kotlin.StdLib.Jdk7" Version="2.4.0.1" />
+    <PackageReference Include="Xamarin.AndroidX.Startup.StartupRuntime" Version="1.2.0.8" />
   </ItemGroup>
   <Target Name="RejectReleaseNativeRazorpayTest" BeforeTargets="PrepareForBuild" Condition="'$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' != 'Debug'">
     <Error Text="Experimental Razorpay native integration is permitted only in Debug test builds." />
+  </Target>
+  <!-- iOS experiment is independently opt-in. SDKs are fetched from official pinned pods by the preparation script. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
+    <DefineConstants>$(DefineConstants);ELVORYSA_NATIVE_RAZORPAY_IOS_TEST</DefineConstants>
+    <ElvorysaRazorpayIosDir Condition="'$(ElvorysaRazorpayIosDir)' == ''">$(MSBuildProjectDirectory)/../NativeRazorpay/iOS/.sdk</ElvorysaRazorpayIosDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
+    <NativeReference Include="$(ElvorysaRazorpayIosDir)/vendor/*.xcframework" Kind="Framework" SmartLink="false" />
+    <NativeReference Include="$(ElvorysaRazorpayIosDir)/libElvorysaRazorpayBridge.a" Kind="Static" ForceLoad="true" SmartLink="false" LinkWithSwiftSystemLibraries="true" />
+  </ItemGroup>
+  <Target Name="CheckIosRazorpayExperiment" BeforeTargets="PrepareForBuild" Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true'">
+    <Error Condition="!Exists('$(ElvorysaRazorpayIosDir)/libElvorysaRazorpayBridge.a')" Text="Prepare the official Razorpay SDK and native bridge for this runtime first." />
+    <Error Condition="!Exists('$(ElvorysaRazorpayIosDir)/vendor/RazorpayStandard.xcframework')" Text="Official Razorpay Standard XCFramework is missing." />
   </Target>
 </Project>
