@@ -1,10 +1,10 @@
 @page "/cart"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 @inject Microsoft.JSInterop.IJSRuntime GuestJs
 <PageTitle>Shopping bag | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="Shopping bag" Description="@(Session.Staff?"Manage items in your ELVORYSA shopping bag.":$"{Data.Items.Sum(x=>x.Quantity)} items")" />
     @if(MergeSkipped>0)
@@ -108,7 +108,6 @@
         <CartReminderSettings/>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

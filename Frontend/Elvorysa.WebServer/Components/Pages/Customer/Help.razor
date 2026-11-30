@@ -1,8 +1,8 @@
 @page "/help"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Store
 <PublicPageSeo Title="Customer care" Description="Find customer support and order help at ELVORYSA."/>
-<StoreHeader/>
 <main class="shell inner-page">
     <PageHeader Title="Help centre" Description="Get help with your shopping experience." />
     <div class="support-grid">
@@ -42,7 +42,6 @@
         </section>
     </div>
 </main>
-<StoreFooter/>
 
 @code
 {

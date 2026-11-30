@@ -1,9 +1,9 @@
 @page "/collections"
+@layout StorefrontLayout
 @page "/collections/{Slug}"
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
 <PublicPageSeo Title="@(Collection?.Name ?? "Collections")" Description="@(Collection?.Description ?? "Explore curated beauty collections at ELVORYSA.")" NoIndex="@(Error!=string.Empty||(!string.IsNullOrWhiteSpace(Slug)&&Collection is null))"/>
-<StoreHeader/>
 <main class="shell inner-page">
     @if(string.IsNullOrWhiteSpace(Slug))
     {
@@ -74,7 +74,6 @@
         }
     }
 </main>
-<StoreFooter/>
 
 @code
 {

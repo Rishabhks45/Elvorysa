@@ -1,8 +1,8 @@
 @page "/compare"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 <PageTitle>Compare products | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page">
     <PageHeader Title="Compare products" BreadcrumbLabel="Compare" Description="Compare up to four actual catalog products.">
         <Actions><a class="outline-btn" href="/shop">Explore products</a>
@@ -95,7 +95,6 @@
         </section>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

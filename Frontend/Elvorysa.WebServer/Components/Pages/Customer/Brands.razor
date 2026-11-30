@@ -1,8 +1,8 @@
 @page "/brands"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject IPublicStoreReader Api
 <PublicPageSeo Title="Brands" Description="Discover beauty brands available at ELVORYSA." NoIndex="@(Error!=string.Empty)"/>
-<StoreHeader/>
 <main class="shell inner-page">
     <PageHeader Title="Brands" Description="Discover the ELVORYSA collection." />
     @if(Error!="")
@@ -33,7 +33,6 @@
         </div>
     }
 </main>
-<StoreFooter/>
 
 @code
 {
