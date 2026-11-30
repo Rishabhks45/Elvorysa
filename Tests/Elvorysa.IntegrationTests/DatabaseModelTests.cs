@@ -17,7 +17,9 @@ public sealed class DatabaseModelTests
     {
         using var db = CreateContext();
         var names = db.Model.GetEntityTypes().Select(e => e.GetTableName()).Distinct().ToArray();
-        Assert.Equal(68, names.Length);
+        Assert.Equal(70, names.Length);
+        Assert.Contains("push_devices", names);
+        Assert.Contains("push_deliveries", names);
         Assert.Contains("gst_credit_notes", names);
         Assert.Contains("email_outbox", names);
         Assert.Contains("loyalty_point_lots", names);
@@ -39,6 +41,10 @@ public sealed class DatabaseModelTests
         Assert.Contains("GENERATED ALWAYS AS", sql);
         Assert.Contains("CREATE TABLE payment_gateway_configurations", sql);
         Assert.Contains("CREATE TABLE payment_webhook_events", sql);
+        Assert.Contains("20261201000100_AddPushDevices", db.Database.GetMigrations());
+        Assert.Contains("CREATE TABLE push_devices", sql);
+        Assert.Contains("CREATE TABLE push_deliveries", sql);
+        Assert.Contains("ux_push_deliveries_event_device_generation", sql);
     }
 
     [Fact]
