@@ -1,0 +1,43 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject CustomerSession Session
+
+<header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
+<main class="content">
+    @if (!Ready)
+    {
+        <div class="skeleton hero" aria-label="Restoring session" role="status"></div>
+    }
+    else
+    {
+        @if (RestoreError is not null)
+        {
+            <div class="notice" role="alert">@RestoreError <button @onclick="Restore">Retry</button></div>
+        }
+        @Body
+    }
+</main>
+<nav class="tabs" aria-label="Main navigation">
+    <NavLink href="" Match="NavLinkMatch.All"><span aria-hidden="true">⌂</span>Home</NavLink>
+    <NavLink href="shop"><span aria-hidden="true">▦</span>Shop</NavLink>
+    <NavLink href="wishlist"><span aria-hidden="true">♡</span>Wishlist</NavLink>
+    <NavLink href="bag"><span aria-hidden="true">▢</span>Bag</NavLink>
+    <NavLink href="account"><span aria-hidden="true">◎</span>Account</NavLink>
+</nav>
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private bool Ready, restoring;
+    private string? RestoreError;
+    protected override Task OnInitializedAsync() => Restore();
+    private async Task Restore()
+    {
+        if (restoring) return;
+        restoring = true;
+        RestoreError = null;
+        try { await Session.RestoreAsync(lifetime.Token); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { RestoreError = ApiErrors.Describe(ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { restoring = false; Ready = true; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

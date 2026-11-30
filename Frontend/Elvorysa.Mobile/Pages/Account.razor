@@ -1,0 +1,86 @@
+@page "/account"
+@implements IDisposable
+@inject CustomerSession Session
+<h1>Your account</h1>
+@if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+@if (Notice is not null) { <p role="status">@Notice</p> }
+@if (Session.User is { } user)
+{
+    <section class="panel">
+        <h2>Hello, @user.FirstName</h2><p>@user.Email</p>
+        <button class="primary" disabled="@Busy" @onclick="Logout">Sign out</button>
+        @if (Error is not null) { <button class="subtle" disabled="@Busy" @onclick="Forget">Sign out on this device only</button> }
+    </section>
+}
+else
+{
+    <form class="panel form" @onsubmit="Submit" @onsubmit:preventDefault>
+        <h2>@Title</h2>
+        @if (Mode == "register")
+        {
+            <label>First name<input required maxlength="100" autocomplete="given-name" @bind="FirstName" /></label>
+            <label>Last name<input required maxlength="100" autocomplete="family-name" @bind="LastName" /></label>
+            <label>Mobile (optional)<input type="tel" autocomplete="tel" @bind="Mobile" /></label>
+        }
+        @if (Mode != "reset") { <label>Email<input type="email" required autocomplete="email" @bind="Email" /></label> }
+        else { <label>Reset token<input required autocomplete="off" @bind="ResetToken" /></label> }
+        @if (Mode != "forgot")
+        {
+            <label>Password<input type="password" required minlength="@(Mode == "login" ? 1 : 12)" maxlength="128" autocomplete="@(Mode == "login" ? "current-password" : "new-password")" @bind="Password" /></label>
+        }
+        <button class="primary" type="submit" disabled="@Busy">@(Busy ? "Please wait…" : Title)</button>
+        @if (Mode == "login")
+        {
+            <button class="subtle" type="button" disabled="@Busy" @onclick='() => Change("register")'>Create account</button>
+            <button class="subtle" type="button" disabled="@Busy" @onclick='() => Change("forgot")'>Forgot password?</button>
+        }
+        else
+        {
+            @if (Mode == "forgot") { <button type="button" class="subtle" disabled="@Busy" @onclick='() => Change("reset")'>I have a reset token</button> }
+            <button type="button" class="subtle" disabled="@Busy" @onclick='() => Change("login")'>Back to sign in</button>
+        }
+    </form>
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private string Mode = "login", Email = "", Password = "", FirstName = "", LastName = "", Mobile = "", ResetToken = "";
+    private string? Error, Notice;
+    private bool Busy;
+    private string Title => Mode switch { "register" => "Create account", "forgot" => "Send reset link", "reset" => "Reset password", _ => "Sign in" };
+    private void Change(string mode) { Mode = mode; Password = ResetToken = ""; Error = Notice = null; }
+    private async Task Submit()
+    {
+        if (Busy) return;
+        Busy = true; Error = Notice = null;
+        try
+        {
+            switch (Mode)
+            {
+                case "register": await Session.RegisterAsync(new(FirstName, LastName, Email, Password, string.IsNullOrWhiteSpace(Mobile) ? null : Mobile), lifetime.Token); break;
+                case "forgot": Notice = (await Session.ForgotAsync(new(Email), lifetime.Token)).Message; break;
+                case "reset": Notice = (await Session.ResetAsync(new(ResetToken, Password), lifetime.Token)).Message; Mode = "login"; break;
+                default: await Session.LoginAsync(new(Email, Password), lifetime.Token); break;
+            }
+        }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { Password = ResetToken = ""; Busy = false; }
+    }
+    private async Task Logout() => await RunLogout(false);
+    private async Task Forget() => await RunLogout(true);
+    private async Task RunLogout(bool local)
+    {
+        if (Busy) return;
+        Busy = true; Error = null;
+        try
+        {
+            if (local) { await Session.ForgetDeviceSessionAsync(); Notice = "Signed out locally. Remote session revocation was not confirmed."; }
+            else { await Session.LogoutAsync(lifetime.Token); Notice = "Signed out."; }
+            Mode = "login";
+        }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

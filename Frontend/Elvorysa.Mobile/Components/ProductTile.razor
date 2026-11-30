@@ -1,0 +1,15 @@
+@inject ApiConfiguration Configuration
+<article class="product">
+    <div class="product-image">
+        @if (Configuration.ImageUrl(Product.ImageUrl) is { } image)
+        { <img src="@image" alt="@Product.Name" loading="lazy" /> }
+        else { <span>No image</span> }
+    </div>
+    <div class="product-info">
+        <small>@Product.Brand</small>
+        <strong>@Product.Name</strong>
+        @if (Product.Variants.Count > 0)
+        { <span>From ₹@Product.Variants.Min(v => v.SellingPrice).ToString("0.00")</span> }
+    </div>
+</article>
+@code { [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!; }

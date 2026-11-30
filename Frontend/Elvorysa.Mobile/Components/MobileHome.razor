@@ -1,2 +1,12 @@
-@using Elvorysa.UI
-<img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA Cosmetics" width="220" style="max-width:100%;height:auto"/><p>Mobile Blazor Hybrid foundation.</p><ApiStatusBadge Status="API configuration pending" />
+<Router AppAssembly="@typeof(MobileHome).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MobileLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="@typeof(MobileLayout)">
+            <h1>Page not found</h1>
+            <a href="/">Back to home</a>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,46 @@
+@page "/shop"
+@implements IDisposable
+@inject ICustomerApi Api
+<h1>Shop beauty</h1>
+<form class="search" @onsubmit="Search" @onsubmit:preventDefault>
+    <input type="search" aria-label="Search products" placeholder="Search products" @bind="Query" />
+    <button type="submit" disabled="@Busy">Search</button>
+</form>
+@if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Retry" disabled="@Busy">Retry</button></p> }
+@if (Busy && Items.Count == 0)
+{ <div class="products"><div class="skeleton tile"></div><div class="skeleton tile"></div></div> }
+else if (!Busy && Error is null && Items.Count == 0) { <p>No products found.</p> }
+<div class="products">
+    @foreach (var product in Items) { <ProductTile @key="product.Id" Product="@product" /> }
+</div>
+@if (Items.Count < Total) { <button class="primary" @onclick="More" disabled="@Busy">Load more</button> }
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<ProductDto> Items = [];
+    private string Query = "", ActiveQuery = "";
+    private string? Error;
+    private int Page, Total;
+    private bool Busy, LastAppend;
+    protected override Task OnInitializedAsync() => Search();
+    private Task Search() => Load(false);
+    private Task More() => Load(true);
+    private Task Retry() => Load(LastAppend);
+    private async Task Load(bool append)
+    {
+        if (Busy) return;
+        Busy = true; Error = null; LastAppend = append;
+        var query = append ? ActiveQuery : Query.Trim();
+        try
+        {
+            var result = await Api.GetProductsAsync(query, append ? Page + 1 : 1, lifetime.Token);
+            if (!append) Items.Clear();
+            foreach (var product in result.Items)
+                if (!Items.Any(x => x.Id == product.Id)) Items.Add(product);
+            ActiveQuery = query; Page = result.Page; Total = result.TotalCount;
+        }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

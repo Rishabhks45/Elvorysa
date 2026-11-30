@@ -14,14 +14,17 @@
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://api.elvorysa.com/</ElvorysaApiBaseUrl>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="ElvorysaApiBaseUrl" Value="$(ElvorysaApiBaseUrl)" />
     <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#F7EDE7" />
     <MauiSplashScreen Include="Resources/Splash/splash.svg" Color="#F7EDE7" BaseSize="256,192" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
     <ProjectReference Include="../../Shared/Elvorysa.ApiClient/Elvorysa.ApiClient.csproj" />
     <ProjectReference Include="../../Shared/Elvorysa.UI/Elvorysa.UI.csproj" />
   </ItemGroup>

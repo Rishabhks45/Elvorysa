@@ -1,18 +1,29 @@
 using Elvorysa.ApiClient;
+using Elvorysa.Mobile.Authentication;
+using Elvorysa.Mobile.Configuration;
+using Elvorysa.Mobile.Services;
 using Microsoft.Extensions.DependencyInjection;
+
 namespace Elvorysa.Mobile;
+
 public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
-        var builder=MauiApp.CreateBuilder().UseMauiApp<App>();
+        var builder = MauiApp.CreateBuilder().UseMauiApp<App>();
         builder.Services.AddMauiBlazorWebView();
-        builder.Services.AddSingleton(new HttpClient{BaseAddress=new Uri("https://api.elvorysa.com/")});
-        builder.Services.AddScoped<ElvorysaClient>();
-        builder.Services.AddScoped<AuthApiClient>();
-        builder.Services.AddScoped<CatalogAdminApiClient>();
-        builder.Services.AddScoped<InventoryAdminApiClient>();
-        builder.Services.AddScoped<RazorpayPaymentApiClient>();
+        var settings = ApiConfiguration.Load();
+        builder.Services.AddSingleton(settings);
+        void Configure(HttpClient client)
+        {
+            client.BaseAddress = settings.BaseAddress;
+            client.Timeout = TimeSpan.FromSeconds(30);
+        }
+        builder.Services.AddHttpClient<AuthApiClient>(Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddHttpClient<ICustomerApi, CustomerApi>(Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddSingleton<CustomerSession>();
         return builder.Build();
     }
 }

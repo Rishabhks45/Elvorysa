@@ -1,0 +1,83 @@
+@page "/bag"
+@page "/wishlist"
+@implements IDisposable
+@inject NavigationManager Nav
+@inject CustomerSession Session
+@inject ICustomerApi Api
+@inject ApiConfiguration Configuration
+<h1>@(Bag ? "Shopping bag" : "Wishlist")</h1>
+@if (Session.User is null)
+{
+    <p>Sign in to view your saved items.</p><a class="primary" href="/account">Sign in</a>
+}
+else
+{
+    <button class="subtle" @onclick="Load" disabled="@Busy">Refresh</button>
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Busy && Cart is null && Wishlist is null) { <div class="skeleton tile" role="status" aria-label="Loading items"></div> }
+    @if (Bag && Cart is not null)
+    {
+        @if (Cart.Items.Count == 0) { <p>Your bag is empty.</p> }
+        @foreach (var item in Cart.Items)
+        {
+            <article class="line">
+                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                <div><strong>@item.Name</strong><p>Quantity: @item.Quantity</p>@if (item.UnitPrice is { } price) { <span>₹@price.ToString("0.00")</span> }</div>
+            </article>
+        }
+        <p><strong>Subtotal: ₹@Cart.Subtotal.ToString("0.00")</strong></p>
+    }
+    @if (!Bag && Wishlist is not null)
+    {
+        @if (Wishlist.Length == 0) { <p>No saved products yet.</p> }
+        @foreach (var item in Wishlist)
+        {
+            <article class="line">
+                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                <div><strong>@item.Name</strong><p>@item.Brand</p></div>
+            </article>
+        }
+    }
+}
+@code {
+    private CancellationTokenSource? request;
+    private CustomerCartDto? Cart;
+    private WishlistItemDto[]? Wishlist;
+    private Guid? owner;
+    private bool Bag, Busy, initialized;
+    private string? Error;
+    protected override Task OnParametersSetAsync()
+    {
+        var bag = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] == "bag";
+        if (initialized && Bag == bag && owner == Session.User?.Id) return Task.CompletedTask;
+        initialized = true; Bag = bag; owner = Session.User?.Id;
+        Cart = null; Wishlist = null;
+        return Load();
+    }
+    private async Task Load()
+    {
+        request?.Cancel(); request?.Dispose();
+        var cts = request = new CancellationTokenSource();
+        var token = cts.Token;
+        Error = null; Busy = true;
+        try
+        {
+            var userId = Session.User?.Id;
+            if (userId is null) return;
+            if (Bag)
+            {
+                var result = await Api.GetCartAsync(token);
+                if (!token.IsCancellationRequested && Session.User?.Id == userId) Cart = result;
+            }
+            else
+            {
+                var result = await Api.GetWishlistAsync(token);
+                if (!token.IsCancellationRequested && Session.User?.Id == userId) Wishlist = result;
+            }
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(request, cts)) Busy = false; }
+    }
+    public void Dispose() { request?.Cancel(); request?.Dispose(); request = null; }
+}

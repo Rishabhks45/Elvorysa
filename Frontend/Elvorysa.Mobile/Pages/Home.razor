@@ -1,0 +1,63 @@
+@page "/"
+@implements IDisposable
+@inject ICustomerApi Api
+@inject ApiConfiguration Configuration
+<h1>Beauty begins with you.</h1>
+@if (Busy && Data is null)
+{
+    <div class="skeleton hero" role="status" aria-label="Loading homepage"></div>
+    <div class="products"><div class="skeleton tile"></div><div class="skeleton tile"></div></div>
+}
+else
+{
+    <button class="subtle" @onclick="Load" disabled="@Busy">Refresh</button>
+    @if (Error is not null) { <div class="notice" role="alert">@Error</div> }
+    @if (Data is not null)
+    {
+        @if (Data.Sections.Length == 0) { <p>No featured collections are available right now.</p><a href="/shop">Browse products</a> }
+        @foreach (var section in Data.Sections)
+        {
+            <section>
+                <h2>@section.Title</h2>
+                @if (!string.IsNullOrWhiteSpace(section.Subtitle)) { <p>@section.Subtitle</p> }
+                @foreach (var banner in section.Banners)
+                {
+                    @if (Configuration.ImageUrl(banner.MobileImageUrl ?? banner.DesktopImageUrl) is { } image)
+                    { <img class="banner" src="@image" alt="@banner.Title" loading="lazy" /> }
+                }
+                <div class="products">
+                    @foreach (var product in section.Products) { <ProductTile @key="product.Id" Product="@product" /> }
+                </div>
+                @if (section.Links.Length > 0)
+                {
+                    <div class="link-grid">
+                        @foreach (var item in section.Links)
+                        {
+                            <div class="category">
+                                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                                <span>@item.Name</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    }
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private CmsHomepage? Data;
+    private bool Busy;
+    private string? Error;
+    protected override Task OnInitializedAsync() => Load();
+    private async Task Load()
+    {
+        if (Busy) return;
+        Busy = true; Error = null;
+        try { Data = await Api.GetHomepageAsync(lifetime.Token); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}
