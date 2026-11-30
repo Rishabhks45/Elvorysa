@@ -46,7 +46,10 @@ public sealed class CustomerSession(AuthApiClient auth, IRefreshCredentialStore 
         try
         {
             if (current is not null) throw new InvalidOperationException("Sign out before switching accounts.");
-            await AcceptAsync(await signIn());
+            var response = await signIn();
+            // A successful password sign-in replaces any previously locked local session.
+            storage.Remove();
+            await AcceptAsync(response);
             restored = true;
         }
         finally { gate.Release(); }
@@ -71,6 +74,20 @@ public sealed class CustomerSession(AuthApiClient auth, IRefreshCredentialStore 
             return current?.AccessToken ?? throw new HttpRequestException("Sign in required.", null, HttpStatusCode.Unauthorized);
         }
         finally { gate.Release(); }
+    }
+
+    public async Task<bool> ConfigureBiometricsAsync(SessionIdentity owner,bool enabled,CancellationToken ct=default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            if(!ReferenceEquals(owner,Identity)||current is null)
+                throw new UnauthorizedAccessException("Session changed.");
+            if(storage is not IBiometricRefreshCredentialStore protectedStore)
+                throw new InvalidOperationException("Biometric storage is unavailable.");
+            return await protectedStore.ConfigureBiometricsAsync(enabled,current.RefreshToken,ct);
+        }
+        finally {gate.Release();}
     }
 
     public async Task UpdateProfileAsync(SessionIdentity owner, UserProfileDto profile, CancellationToken ct = default)

@@ -23,6 +23,8 @@ else
     <section class="panel form">
         <h2>Biometric session unlock</h2>
         <p>Require your enrolled fingerprint or Face ID before restoring a saved session after restarting the app. Password sign-in remains available.</p>
+        @if (OperatingSystem.IsIOS()) { <p>On iOS the saved refresh credential is stored with device-only biometric Keychain access.</p> }
+        else { <p>On Android this is a local authentication prompt; biometric-bound key storage is not yet enabled.</p> }
         <button class="subtle outline" disabled="@Busy" @onclick="ToggleBiometrics">@(Biometrics.Enabled ? "Disable biometric unlock" : "Enable biometric unlock")</button>
     </section>
     <section class="panel form">
@@ -45,7 +47,7 @@ else
     private Task Load() => Run(async who => { Enabled = (await Api.Reminders(who, lifetime.Token)).Enabled; Loaded = true; });
     private Task ToggleBiometrics() => Run(async who =>
     {
-        if (await Biometrics.SetAsync(!Biometrics.Enabled, lifetime.Token))
+        if (await Session.ConfigureBiometricsAsync(who,!Biometrics.Enabled,lifetime.Token))
         {
             if (!Owns) Biometrics.Clear();
             else Notice = "Biometric preference updated.";

@@ -56,7 +56,11 @@
     }
     private void OnSessionChanged()
     {
-        if (!disposed) _ = InvokeAsync(RefreshShopping);
+        if (!disposed) _ = InvokeAsync(async () =>
+        {
+            if(Session.Identity is not null){RestoreError=null;biometricPending=false;}
+            await RefreshShopping();
+        });
     }
     private async Task RefreshShopping()
     {

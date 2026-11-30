@@ -28,14 +28,7 @@ public sealed class BiometricRestore
         });
     }
 
-    public async Task<bool> SetAsync(bool enabled, CancellationToken ct)
-    {
-        // Require local authentication to change the preference in either direction.
-        if (!await ConfirmAsync(ct)) return false;
-        ct.ThrowIfCancellationRequested();
-        Preferences.Default.Set(Preference, enabled);
-        return true;
-    }
+    internal void SetPreference(bool enabled) => Preferences.Default.Set(Preference, enabled);
 
     public void Clear() => Preferences.Default.Remove(Preference);
 }
