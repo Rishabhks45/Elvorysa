@@ -188,24 +188,39 @@
                     }
                     @if(!FromCart)
                     {
-                        <label>Quantity<input type="number" min="1" max="20" @bind="Quantity" @bind:after="InvalidateQuote"/></label>
+                        <label>Quantity<input type="number" min="1" max="20" disabled="@Busy" @bind="Quantity" @bind:after="InvalidateQuote"/></label>
                     }
-                    <GlowSelect TItem="CheckoutShippingMethod" TValue="Guid?" Items="@Availability.ShippingMethods" TextSelector="@(x=>x.Name+" — ₹"+x.Charge.ToString("N2"))" ValueSelector="@(x=>(Guid?)x.Id)" Value="@ShippingId" ValueChanged="ChangeShipping" Required="true" ShowValidation="true" Label="Shipping method" Placeholder="Select delivery method"/>
+                    <GlowSelect TItem="CheckoutShippingMethod" TValue="Guid?" Items="@Availability.ShippingMethods" TextSelector="@(x=>x.Name+" — ₹"+x.Charge.ToString("N2"))" ValueSelector="@(x=>(Guid?)x.Id)" Value="@ShippingId" ValueChanged="ChangeShipping" Disabled="@Busy" Required="true" ShowValidation="true" Label="Shipping method" Placeholder="Select delivery method"/>
                     @if(Availability.ShippingMethods.Count==0)
                     {
                         <p>No delivery methods configured.</p>
                     }
                     @if(Availability.CouponsEnabled&&BundleId is null)
                     {
-                        <label>
-                            Coupon code (optional)<input maxlength="100" placeholder="Enter coupon code" disabled="@Busy" @bind="CouponCode" @bind:after="InvalidateQuote"/>
-                        </label>
+                        <div class="checkout-benefit form-grid">
+                            <strong>Coupons &amp; offers</strong>
+                            <div class="checkout-coupon-row">
+                                <input aria-label="Coupon code" maxlength="100" placeholder="Enter coupon code" disabled="@Busy" @bind="CouponCode" @bind:after="InvalidateQuote"/>
+                                <button type="button" class="outline-btn" disabled="@(Busy||ShippingId is null||string.IsNullOrWhiteSpace(CouponCode))" @onclick="ApplyCoupon">Apply</button>
+                                @if(!string.IsNullOrWhiteSpace(CouponCode)){<button type="button" class="text-link" disabled="@Busy" @onclick="RemoveCoupon">Remove</button>}
+                            </div>
+                            @if(Quote is { AutomaticPromotion:false, Discount:>0 } applied&&!string.IsNullOrWhiteSpace(applied.CouponCode))
+                            {
+                                <p class="notice" role="status">Coupon @applied.CouponCode applied · ₹@applied.Discount.ToString("N2") discount.</p>
+                            }
+                            @if(ShippingId is null){<p class="muted">Select a delivery method first.</p>}
+                            <a href="/offers" target="_blank" rel="noopener">View current offers</a>
+                        </div>
                     }
                     @if(Availability.WalletRedemptionEnabled)
                     {
                         <label>
                             Wallet amount (₹)<input type="number" min="0" max="100000" step="0.01" disabled="@Busy" @bind="WalletAmount" @bind:after="InvalidateQuote"/>
                         </label>
+                        @if(Rewards is {} rewards)
+                        {
+                            <p class="muted">Available wallet balance: ₹@rewards.WalletBalance.ToString("N2") @(rewards.WalletActive?"":"(inactive)")</p>
+                        }
                     }
                     @if(Availability.GiftCardRedemptionEnabled)
                     {
@@ -225,11 +240,15 @@
                             Loyalty points<input type="number" min="0" max="1000000" step="1" disabled="@Busy" @bind="LoyaltyPoints" @bind:after="InvalidateQuote"/>
                         </label>
                         <p class="muted">₹@Availability.LoyaltyRupeesPerPoint?.ToString("N2") per point. Only unexpired points may be used.</p>
+                        @if(Rewards is {} points){<p class="muted">Available points: @points.AvailablePoints.ToString("N0")</p>}
                     }
                     @if(Availability.WalletRedemptionEnabled||Availability.GiftCardRedemptionEnabled||Availability.LoyaltyRedemptionEnabled)
                     {
                         <p class="muted">@(Availability.FullCreditCheckoutEnabled?"Wallet and gift-card credits may cover the full total. Otherwise keep an online payment of at least ₹1.":"Keep an online payment of at least ₹1.") Credits are reserved at placement. Gift cards must have been issued to your account.</p>
                         <a href="/account/rewards" target="_blank" rel="noopener">View balances</a>
+                        @if(RewardsNotice!=""){<p class="muted">@RewardsNotice</p>}
+                        <button type="button" class="outline-btn" disabled="@(Busy||ShippingId is null)" @onclick="QuoteOrder">Apply selected credits</button>
+                        @if(WalletAmount>0||GiftAmount>0||LoyaltyPoints>0){<button type="button" class="text-link" disabled="@Busy" @onclick="RemoveCredits">Remove credits</button>}
                     }
                     <button type="submit" class="outline-btn" disabled="@(Busy||ShippingId is null)">Review price</button>
                 </form>
@@ -387,6 +406,8 @@
     public Guid? OrderId { get; set; }
     private CheckoutAvailability? Availability;
     private CheckoutQuote? Quote;
+    private CustomerRewardsDto? Rewards;
+    private string RewardsNotice="";
     private CheckoutOrderDto? Order;
     private AddressDto[] SavedAddresses = [];
     private Guid? SavedAddressId;
@@ -412,6 +433,8 @@
         {
             Order = null;
             Quote = null;
+            CouponCode=GiftCode="";WalletAmount=GiftAmount=0;LoyaltyPoints=0;
+            Rewards=null;RewardsNotice="";ShippingId=null;
             RequestId = Guid.NewGuid();
         }
     }
@@ -437,7 +460,11 @@
                     if (OrderId.HasValue)
                         Order = await OrderService.GetAsync(OrderId.Value);
                     else
+                    {
+                        if(Availability.ShippingMethods.Count==1)ShippingId=Availability.ShippingMethods[0].Id;
                         await LoadAddresses();
+                        if(Availability.WalletRedemptionEnabled||Availability.LoyaltyRedemptionEnabled)await LoadRewards();
+                    }
                 }
             }
             catch (UiApiException e)when (e.Status == 401)
@@ -460,6 +487,31 @@
         }
     }
 
+    private async Task LoadRewards()
+    {
+        Rewards=null;RewardsNotice="";
+        try{Rewards=await AccountService.GetRewardsAsync();}
+        catch{RewardsNotice="Balances could not be loaded. You can review them in My rewards.";}
+    }
+    private async Task ApplyCoupon()
+    {
+        if(Busy||ShippingId is null||string.IsNullOrWhiteSpace(CouponCode))return;
+        CouponCode=CouponCode.Trim().ToUpperInvariant();
+        await QuoteOrder();
+    }
+    private async Task RemoveCoupon()
+    {
+        if(Busy)return;
+        CouponCode="";InvalidateQuote();
+        if(ShippingId.HasValue)await QuoteOrder();
+    }
+    private async Task RemoveCredits()
+    {
+        if(Busy)return;
+        WalletAmount=GiftAmount=0;LoyaltyPoints=0;GiftCode="";
+        InvalidateQuote();
+        if(ShippingId.HasValue)await QuoteOrder();
+    }
     private async Task LoadAddresses()
     {
         try
@@ -498,6 +550,7 @@
     private void InvalidateQuote()
     {
         Quote = null;
+        Error="";
     }
 
     private void ChangeShipping(Guid? id)
