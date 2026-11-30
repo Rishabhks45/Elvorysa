@@ -288,7 +288,6 @@ public sealed class CommerceDatabaseTests
         Assert.Equal("Succeeded",creditRefund.Status);Assert.Equal(1,gateway.RefundCreates);
         Assert.Equal(200m,(await db.Wallets.AsNoTracking().SingleAsync(x=>x.Id==wallet.Id,ct)).Balance);
         Assert.Equal(creditRefund.Id,(await payments.Create(creditReturn.Id,admin.Id,110m,ct)).Id);db.ChangeTracker.Clear();
-        var finance=new Elvorysa.Persistence.Finance.FinanceReader(db);
         var day=Elvorysa.Application.Finance.FinanceDates.IndiaDate(clock.GetUtcNow());
         var report=await finance.Sales(new FinanceSearch(day,day,PaymentGatewayMode.Test,Query:credit.OrderNumber),ct);
         var sale=Assert.Single(report.Items);
