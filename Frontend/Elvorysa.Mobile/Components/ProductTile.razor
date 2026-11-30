@@ -2,7 +2,7 @@
 <article class="product"><a class="product-link" href="@("/product/" + Uri.EscapeDataString(Product.Slug))">
     <div class="product-image">
         @if (Configuration.ImageUrl(Product.ImageUrl) is { } image)
-        { <img src="@image" alt="@Product.Name" loading="lazy" /> }
+        { <CatalogImage Path="@image" Alt="@Product.Name" /> }
         else { <span>No image</span> }
     </div>
     <div class="product-info">

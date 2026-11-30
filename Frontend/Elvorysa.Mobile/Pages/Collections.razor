@@ -9,7 +9,7 @@
 @if (Busy && Detail is null && Items.Count == 0) { <div class="skeleton hero" role="status" aria-label="Loading collections"></div> }
 @if (Detail is { } collection)
 {
-    @if (Configuration.ImageUrl(collection.ImageUrl) is { } image) { <img class="banner" src="@image" alt="@collection.Name" /> }
+    @if (Configuration.ImageUrl(collection.ImageUrl) is { } image) { <CatalogImage Path="@image" CssClass="banner" Alt="@collection.Name" /> }
     <p>@collection.Description</p>
     @if (collection.Products.Length == 0) { <p>No products available in this collection.</p> }
     <div class="products">@foreach (var product in collection.Products) { <ProductTile @key="product.Id" Product="@product" /> }</div>
@@ -20,7 +20,7 @@ else if (Slug is null)
         @foreach (var item in Items)
         {
             <a class="master-card" href="@("/collections/" + Uri.EscapeDataString(item.Slug ?? ""))">
-                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                 <strong>@item.Name</strong>
             </a>
         }

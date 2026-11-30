@@ -23,6 +23,12 @@ public static class MauiProgram
         builder.Services.AddSingleton<DevicePushNotifications>();
         var settings = ApiConfiguration.Load();
         builder.Services.AddSingleton(settings);
+        builder.Services.AddHttpClient("PublicCatalogImages",c=>c.Timeout=TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
+        builder.Services.AddSingleton(sp=>new PublicImageCache(sp.GetRequiredService<IHttpClientFactory>().CreateClient("PublicCatalogImages"),
+            settings.BaseAddress,Path.Combine(Microsoft.Maui.Storage.FileSystem.CacheDirectory,"elvorysa-media-v1"),
+            ()=>Microsoft.Maui.Networking.Connectivity.Current.NetworkAccess==Microsoft.Maui.Networking.NetworkAccess.Internet,
+            sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton(sp => new PublicCatalogCache(
             Path.Combine(Microsoft.Maui.Storage.FileSystem.CacheDirectory, "elvorysa-public-v1"),
             settings.BaseAddress.AbsoluteUri,

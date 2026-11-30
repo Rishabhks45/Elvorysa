@@ -15,7 +15,7 @@
         @foreach (var line in Guest.Items)
         {
             <article class="line" @key="line.VariantId">
-                @if (Configuration.ImageUrl(line.ImageUrl) is { } image) { <img src="@image" alt="" /> }
+                @if (Configuration.ImageUrl(line.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                 <div class="line-info"><a href="@ProductUrl(line.Slug)"><strong>@line.Name</strong></a><p>₹@line.Price.ToString("0.00")</p>
                     <div class="quantity"><button disabled="@(line.Quantity <= 1)" @onclick="() => Guest.Set(line.VariantId, line.Quantity - 1)">−</button><span>@line.Quantity</span><button disabled="@(line.Quantity >= Math.Min(20, line.Available))" @onclick="() => Guest.Set(line.VariantId, line.Quantity + 1)">+</button></div>
                     <button class="subtle" @onclick="() => Guest.Set(line.VariantId, 0)">Remove</button>
@@ -46,7 +46,7 @@ else
         @foreach (var item in cart.Items)
         {
             <article class="line" @key="item.VariantId">
-                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                 <div class="line-info">
                     @if (!string.IsNullOrWhiteSpace(item.Slug)) { <a href="@ProductUrl(item.Slug)"><strong>@item.Name</strong></a> }
                     else { <strong>@item.Name</strong> }
@@ -70,7 +70,7 @@ else
         @foreach (var item in wishlist)
         {
             <article class="line" @key="item.ProductId">
-                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                 <div class="line-info">
                     @if (!string.IsNullOrWhiteSpace(item.Slug)) { <a href="@ProductUrl(item.Slug)"><strong>@item.Name</strong></a> }
                     else { <strong>@item.Name</strong> }

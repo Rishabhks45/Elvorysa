@@ -27,7 +27,7 @@ else
         {
             <article class="panel" @key="product.Id">
                 <a href="@("/product/" + Uri.EscapeDataString(product.Slug))">
-                    @if (Configuration.ImageUrl(product.Images.FirstOrDefault()?.ImageUrl) is { } image) { <img class="compare-image" src="@image" alt="" /> }
+                    @if (Configuration.ImageUrl(product.Images.FirstOrDefault()?.ImageUrl) is { } image) { <CatalogImage Path="@image" CssClass="compare-image" /> }
                     <strong>@product.Name</strong>
                 </a>
                 <p>@product.Brand</p>

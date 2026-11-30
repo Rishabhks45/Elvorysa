@@ -19,14 +19,14 @@
     <div class="detail-layout">
         <div>
             <div class="detail-image">
-                @if (Configuration.ImageUrl(Image) is { } image) { <img src="@image" alt="@product.Name" /> }
+                @if (Configuration.ImageUrl(Image) is { } image) { <CatalogImage Path="@image" Alt="@product.Name" Loading="eager" /> }
                 else { <span>No image</span> }
             </div>
             <div class="thumbnails">
                 @foreach (var photo in product.Images)
                 {
                     @if (Configuration.ImageUrl(photo.ImageUrl) is { } thumb)
-                    { <button class="@(Image == photo.ImageUrl ? "selected" : "")" @onclick="() => Image = photo.ImageUrl"><img src="@thumb" alt="@(photo.AltText ?? product.Name)" loading="lazy" /></button> }
+                    { <button class="@(Image == photo.ImageUrl ? "selected" : "")" @onclick="() => Image = photo.ImageUrl"><CatalogImage Path="@thumb" Alt="@(photo.AltText ?? product.Name)" /></button> }
                 }
             </div>
         </div>

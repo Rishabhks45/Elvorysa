@@ -16,7 +16,7 @@
         <div class="link-grid">
             @foreach (var item in data.Brands) {
                 <a class="master-card" href="@($"/shop?brandId={item.Id:D}")">
-                    @if (Configuration.ImageUrl(item.LogoUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                    @if (Configuration.ImageUrl(item.LogoUrl) is { } image) { <CatalogImage Path="@image" /> }
                     else { <div class="master-placeholder">@(item.Name.Length > 0 ? item.Name[..1] : "")</div> }
                     <strong>@item.Name</strong>
                 </a>
@@ -30,14 +30,14 @@
         {
             <section>
                 <a class="category-heading" href="@($"/shop?categoryId={root.Id:D}")">
-                    @if (Configuration.ImageUrl(root.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                    @if (Configuration.ImageUrl(root.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                     <h2>@root.Name</h2><span>Shop all →</span>
                 </a>
                 <div class="link-grid">
                     @foreach (var child in Descendants(data.Categories, root.Id))
                     {
                         <a class="master-card" href="@($"/shop?categoryId={child.Id:D}")">
-                            @if (Configuration.ImageUrl(child.ImageUrl) is { } childImage) { <img src="@childImage" alt="" loading="lazy" /> }
+                            @if (Configuration.ImageUrl(child.ImageUrl) is { } childImage) { <CatalogImage Path="@childImage" /> }
                             else { <div class="master-placeholder">@(child.Name.Length > 0 ? child.Name[..1] : "")</div> }
                             <strong>@child.Name</strong>
                         </a>

@@ -40,7 +40,7 @@ else
             <article class="panel" @key="row.Id">
                 <div class="shop-toolbar"><strong>@row.ReturnNumber</strong><span class="pill">@row.Status</span></div>
                 <div class="line">
-                    @if (Configuration.ImageUrl(row.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                    @if (Configuration.ImageUrl(row.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                     <div class="line-info"><strong>@row.ProductName</strong><p>@row.Sku × @row.Quantity</p></div>
                 </div>
                 <p>Order: @row.OrderNumber · @(row.RequestedAt?.ToLocalTime().ToString("dd MMM yyyy") ?? "Date unavailable")</p>

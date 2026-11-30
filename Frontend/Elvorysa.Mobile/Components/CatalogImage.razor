@@ -1,0 +1,41 @@
+@using Microsoft.Maui.Networking
+@implements IDisposable
+@inject PublicImageCache Cache
+@inject ApiConfiguration Configuration
+@if (Source is not null && !Failed)
+{
+    <img class="@CssClass" src="@Source" alt="@Alt" loading="@Loading" decoding="async" @onerror="Broken" />
+}
+else
+{
+    <span class="image-unavailable @CssClass" role="img" aria-label="@Alt">@(string.IsNullOrEmpty(Alt) ? "" : "Image unavailable")</span>
+}
+@code {
+    [Parameter] public string? Path {get;set;}
+    [Parameter] public string Alt {get;set;}="";
+    [Parameter] public string? CssClass {get;set;}
+    [Parameter] public string Loading {get;set;}="lazy";
+    private string? Source, previous;
+    private bool Failed, initialized;
+    private CancellationTokenSource? request;
+    protected override async Task OnParametersSetAsync()
+    {
+        if(initialized&&previous==Path)return;
+        initialized=true;previous=Path;request?.Cancel();request?.Dispose();
+        var cts=request=new CancellationTokenSource();var ct=cts.Token;
+        Source=null;Failed=false;
+        var url=Configuration.ImageUrl(Path);
+        if(url is null)return;
+        var connected=Microsoft.Maui.Networking.Connectivity.Current.NetworkAccess==NetworkAccess.Internet;
+        // Only trusted public API raster files are fetched by native cache transport.
+        if(!Cache.Allowed(url)){if(connected)Source=url;return;}
+        try
+        {
+            var cached=await Cache.ResolveAsync(url,ct);
+            if(!ct.IsCancellationRequested)Source=cached??(connected?url:null);
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){}
+    }
+    private void Broken()=>Failed=true;
+    public void Dispose(){request?.Cancel();request?.Dispose();}
+}

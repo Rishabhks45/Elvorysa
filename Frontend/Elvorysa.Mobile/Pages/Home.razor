@@ -24,7 +24,7 @@ else
                 @foreach (var banner in section.Banners)
                 {
                     @if (Configuration.ImageUrl(banner.MobileImageUrl ?? banner.DesktopImageUrl) is { } image)
-                    { <img class="banner" src="@image" alt="@banner.Title" loading="lazy" /> }
+                    { <CatalogImage CssClass="banner" Path="@image" Alt="@banner.Title" /> }
                 }
                 <div class="products">
                     @foreach (var product in section.Products) { <ProductTile @key="product.Id" Product="@product" /> }
@@ -35,7 +35,7 @@ else
                         @foreach (var item in section.Links)
                         {
                             <a class="category" href="@SectionLink(section.Type, item)">
-                                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                                 <span>@item.Name</span>
                             </a>
                         }
