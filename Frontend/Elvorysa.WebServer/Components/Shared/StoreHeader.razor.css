@@ -1,0 +1,2 @@
+.elv-header-count-icon{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.elv-header-count{position:absolute;right:-10px;top:-7px;display:flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#171717;color:#fff;font-size:10px;font-weight:700;line-height:1;box-shadow:0 0 0 1px #fff}

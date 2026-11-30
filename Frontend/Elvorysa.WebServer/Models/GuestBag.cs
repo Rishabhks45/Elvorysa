@@ -73,6 +73,7 @@ public static class GuestBag
             return 0;
         var result = await api.Save<GuestCartMergeResult>("POST", "shopping/cart/merge", new MergeGuestCartRequest(rows.Select(x => new CheckoutLine(x.VariantId, x.Quantity)).ToArray()));
         await js.InvokeVoidAsync("sessionStorage.removeItem", Key);
+        api.NotifyShoppingChanged();
         return result.SkippedVariants.Length;
     }
 }

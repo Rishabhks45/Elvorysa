@@ -175,6 +175,7 @@
             if (AuthRequired)
             {
                 await GuestBag.Set(GuestJs, row.VariantId, row.Slug, quantity, row.AvailableQuantity);
+                Api.NotifyShoppingChanged();
                 Data = await GuestBag.Preview(GuestJs, Api);
             }
             else

@@ -11,6 +11,8 @@ public sealed class UiSession(UiApi api)
     public bool Staff => User?.Role is UserRole.Admin or UserRole.BackofficeUser;
     public bool Admin => User?.Role == UserRole.Admin;
     public event Action? Changed;
+    public event Action? ProfileChanged;
+    public void NotifyProfileChanged()=>ProfileChanged?.Invoke();
 
     public Task LoadAsync() => _loadTask is { IsCompleted: false } ? _loadTask : (_loadTask = LoadCoreAsync(_generation));
 

@@ -151,6 +151,7 @@
             {
                 var v = Item.Variants[0];
                 await GuestBag.Set(JS, v.Id, Item.Slug, 1, v.AvailableQuantity, true);
+                Api.NotifyShoppingChanged();
                 Message = "Added to bag.";
             }
             catch (UiApiException ex)

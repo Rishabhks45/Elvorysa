@@ -2,6 +2,7 @@
 @inject UiApi Api
 @inject Elvorysa.WebServer.Services.Catalog.IPublicCatalogService Catalog
 @inject UiSession Session
+@inject Elvorysa.WebServer.State.ShoppingState Shopping
 @inject NavigationManager Nav
 @implements IDisposable
 <header class="site-header elv-store-header">
@@ -79,9 +80,9 @@
                     }
                 </div>
             </details>
-            <a class="elv-header-action" href="/wishlist" aria-label="Wishlist"><Icon Name="heart" Size="22"/><span>Wishlist</span>
+            <a class="elv-header-action" href="/wishlist" aria-label="Wishlist"><span class="elv-header-count-icon"><Icon Name="heart" Size="22"/>@if(Shopping.WishlistCount>0){<span class="elv-header-count" aria-label="@($"{Shopping.WishlistCount} saved products")">@BadgeText(Shopping.WishlistCount)</span>}</span><span>Wishlist</span>
             </a>
-            <a class="elv-header-action" href="/cart" aria-label="Shopping bag"><Icon Name="bag" Size="22"/><span>Bag</span>
+            <a class="elv-header-action" href="/cart" aria-label="Shopping bag"><span class="elv-header-count-icon"><Icon Name="bag" Size="22"/>@if(Shopping.BagCount>0){<span class="elv-header-count" aria-label="@($"{Shopping.BagCount} items in bag")">@BadgeText(Shopping.BagCount)</span>}</span><span>Bag</span>
             </a>
         </div>
     </div>
@@ -156,7 +157,17 @@
         }
     }
 
-    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+    private static string BadgeText(int count) => count>99 ? "99+" : count.ToString();
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnSessionChanged;
+        Api.ShoppingChanged += OnShoppingChanged;
+        Shopping.Changed += OnCountsChanged;
+        Session.ProfileChanged += OnProfileChanged;
+    }
+    private void OnShoppingChanged()=>_=InvokeAsync(Shopping.RefreshAsync);
+    private void OnCountsChanged()=>_=InvokeAsync(StateHasChanged);
+    private void OnProfileChanged()=>_=InvokeAsync(LoadAvatar);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -171,7 +182,7 @@
             if (!Session.Ready)
                 await Session.LoadAsync();
             else
-                await LoadAvatar();
+                await Task.WhenAll(LoadAvatar(), Shopping.RefreshAsync());
         }
         catch
         {
@@ -193,7 +204,7 @@
     private void OnSessionChanged() => _ = InvokeAsync(async () =>
     {
         StateHasChanged();
-        await LoadAvatar();
+        await Task.WhenAll(LoadAvatar(), Shopping.RefreshAsync());
     });
 
     private async Task LoadAvatar()
@@ -245,5 +256,8 @@
     {
         Disposed = true;
         Session.Changed -= OnSessionChanged;
+        Api.ShoppingChanged -= OnShoppingChanged;
+        Shopping.Changed -= OnCountsChanged;
+        Session.ProfileChanged -= OnProfileChanged;
     }
 }

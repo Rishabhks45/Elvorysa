@@ -266,6 +266,7 @@
             Account = await Api.Get<CustomerAccountDto>("customer/account");
             AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Session.LoadAsync();
+            Session.NotifyProfileChanged();
             Message = "Profile photo updated.";
         }
         catch
@@ -290,6 +291,7 @@
             ConfirmPhoto = false;
             AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Session.LoadAsync();
+            Session.NotifyProfileChanged();
             Message = "Profile photo removed.";
         }
         catch (UiApiException e)

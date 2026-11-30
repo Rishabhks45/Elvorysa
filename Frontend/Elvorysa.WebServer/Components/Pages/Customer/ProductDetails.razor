@@ -245,6 +245,7 @@
             if (Session.User is null)
             {
                 await GuestBag.Set(GuestJs, Variant.Id, Slug, 1, Variant.AvailableQuantity, true);
+                Api.NotifyShoppingChanged();
                 ShoppingMessage = "Added to bag.";
                 return;
             }
