@@ -97,7 +97,7 @@ public sealed class CommerceDatabaseTests
         var brand=await catalog.SaveBrandAsync(null,new BrandInput("CI brand "+suffix,"ci-brand-"+suffix),admin.Id,ct);
         var attribute=await catalog.SaveAttributeAsync(null,new AttributeInput("CI SPF "+suffix,"spf_"+suffix,CatalogAttributeType.Number),admin.Id,ct);
         await catalog.SaveCategoryAttributeAsync(null,new CategoryAttributeInput(category,attribute,false,true,false),admin.Id,ct);
-        var product=await catalog.SaveProductAsync(null,new ProductInput("CI product "+suffix,"ci-product-"+suffix,brand,"Test fixture",category,[category],[new SpecificationInput(attribute,NumberValue:50)],[new VariantInput(null,"CI-"+suffix,120,100,50,[],OpeningQuantity:10)],[],CatalogProductStatus.Active,TaxRateId:tax.Id),admin.Id,true,ct);
+        var product=await catalog.SaveProductAsync(null,new ProductInput("CI product "+suffix,"ci-product-"+suffix,brand,"Test fixture",category,[category],[new SpecificationInput(attribute,NumberValue:50)],[new VariantInput(null,"CI-"+suffix,120,100,50,[],OpeningQuantity:10)],[],CatalogProductStatus.Active,TaxRateId:tax.Id,ReturnWindowDays:7),admin.Id,true,ct);
         db.ChangeTracker.Clear();
         var variant=await db.ProductVariants.AsNoTracking().SingleAsync(x=>x.ProductId==product,ct);
         var reader=new CatalogReader(db);
@@ -186,6 +186,7 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(order.OrderId,(await checkout.Place(customer.Id,request,ct)).OrderId);db.ChangeTracker.Clear();
         Assert.Single(await fulfillment.Notifications(ct),x=>x.OrderId==order.OrderId&&x.Title=="New order received");
         Assert.Equal(order.OrderId,Assert.Single((await fulfillment.Orders(1,ct,order.OrderId)).Items).Id);
+        Assert.Equal(7,(await db.OrderItems.AsNoTracking().SingleAsync(x=>x.OrderId==order.OrderId,ct)).ReturnWindowDaysSnapshot);
         var detail=await fulfillment.OrderDetails(order.OrderId,ct);
         Assert.Equal(order.OrderId,detail.Order.OrderId);
         Assert.Equal(thumbnail,Assert.Single(detail.Order.Items).ImageUrl);

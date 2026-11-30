@@ -93,5 +93,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         Migrations.CancellationReviewSchemaModel.Configure(b);
         Migrations.WebhookRetrySchemaModel.Configure(b);
         Migrations.EmailVerificationSchemaModel.Configure(b);
+        Migrations.ProductReturnWindowSchemaModel.Configure(b);
     }
 }

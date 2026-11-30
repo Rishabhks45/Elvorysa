@@ -129,21 +129,25 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
     }
     private Task<long> ReservedReturns(Guid line,CancellationToken ct)=>(from ri in db.ReturnItems join rr in db.ReturnRequests on ri.ReturnRequestId equals rr.Id where ri.OrderItemId==line&&rr.Status!="Cancelled"&&rr.Status!="Rejected"&&ri.Status!="Rejected" select (long)ri.Quantity).SumAsync(ct);
     private static bool ReturnAllowed(Order o)=>o.OrderStatus is ("Delivered" or "PartiallyReturned")&&o.PaymentStatus is ("Paid" or "PartiallyRefunded")&&(!RewardLifecycle.Mixed(o)||o.TenderAllocationJson!=null)&&(o.BundleSnapshot!=null&&o.CouponCode is null||o.BundleSnapshot==null&&(o.Discount==0&&o.CouponCode is null||o.Discount>0&&o.CouponCode is not null));
-    private async Task<bool> WithinReturnWindow(Order order,CancellationToken ct)
+    private Task<DateTimeOffset?> DeliveredAt(Guid orderId,CancellationToken ct)=>
+        db.Shipments.AsNoTracking().Where(x=>x.OrderId==orderId&&x.DeliveredAt!=null).MaxAsync(x=>x.DeliveredAt,ct);
+
+    private bool WithinReturnWindow(int? days,DateTimeOffset? delivered)
     {
-        if(order.ReturnWindowDays is null)return true;
-        if(order.ReturnWindowDays is <1 or >365)return false;
-        var delivered=await db.Shipments.AsNoTracking().Where(x=>x.OrderId==order.Id&&x.DeliveredAt!=null).MaxAsync(x=>x.DeliveredAt,ct);
-        return delivered.HasValue&&Now<=delivered.Value.AddDays(order.ReturnWindowDays.Value);
+        if(days is null)return true;
+        if(days is <1 or >365)return false;
+        return delivered.HasValue&&Now<=delivered.Value.AddDays(days.Value);
     }
     public async Task<IReadOnlyList<ReturnableItemDto>> Returnable(Guid actor,Guid orderId,CancellationToken ct)
     {
         var o=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==orderId&&x.UserId==actor,ct)??throw Error("Order not found.",404);
-        if(!ReturnAllowed(o)||!await WithinReturnWindow(o,ct))return [];
+        if(!ReturnAllowed(o))return [];
+        var delivered=await DeliveredAt(o.Id,ct);
+        if(!WithinReturnWindow(o.ReturnWindowDays,delivered))return [];
         var items=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==o.Id).ToListAsync(ct);var result=new List<ReturnableItemDto>();
         var ids=items.Select(x=>x.Id).ToArray();
         var reserved=await (from i in db.ReturnItems.AsNoTracking() join r in db.ReturnRequests.AsNoTracking() on i.ReturnRequestId equals r.Id where ids.Contains(i.OrderItemId)&&r.Status!="Rejected"&&r.Status!="Cancelled"&&i.Status!="Rejected" group i by i.OrderItemId into g select new{Id=g.Key,Qty=g.Sum(x=>(long)x.Quantity)}).ToDictionaryAsync(x=>x.Id,x=>x.Qty,ct);
-        foreach(var x in items){var remaining=Math.Max(0,x.Quantity-reserved.GetValueOrDefault(x.Id));if(remaining>0)result.Add(new(x.Id,x.ProductName,x.Sku,x.Quantity,(int)remaining));}
+        foreach(var x in items){if(!WithinReturnWindow(x.ReturnWindowDaysSnapshot,delivered))continue;var remaining=Math.Max(0,x.Quantity-reserved.GetValueOrDefault(x.Id));if(remaining>0)result.Add(new(x.Id,x.ProductName,x.Sku,x.Quantity,(int)remaining));}
         return result;
     }
     private async Task<ReturnRecordDto> ReturnDto(ReturnRequest r,CancellationToken ct)
@@ -165,8 +169,10 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         var existing=await db.ReturnRequests.SingleOrDefaultAsync(x=>x.Id==request.RequestId,ct);
         if(existing is not null){if(existing.UserId!=actor)throw Error("Return not found.",404);var saved=await ReturnDto(existing,ct);await tx.CommitAsync(ct);return saved;}
         var o=await db.Orders.SingleOrDefaultAsync(x=>x.Id==request.OrderId&&x.UserId==actor,ct)??throw Error("Order not found.",404);
-        if(!ReturnAllowed(o)||!await WithinReturnWindow(o,ct))throw Error("Order not eligible for return or return period expired.");
+        var delivered=await DeliveredAt(o.Id,ct);
+        if(!ReturnAllowed(o)||!WithinReturnWindow(o.ReturnWindowDays,delivered))throw Error("Order not eligible for return or return period expired.");
         var item=await db.OrderItems.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==request.OrderItemId&&x.OrderId==o.Id,ct)??throw Error("Order item not found.",404);
+        if(!WithinReturnWindow(item.ReturnWindowDaysSnapshot,delivered))throw Error("Product return period expired or standard returns are unavailable. Contact support for an exceptional return.");
         if(request.Quantity+await ReservedReturns(item.Id,ct)>item.Quantity)throw Error("Return exceeds remaining purchased quantity.");
         var r=new ReturnRequest{Id=request.RequestId,ReturnNumber="RT-"+request.RequestId.ToString("N"),OrderId=o.Id,UserId=actor,Reason=reason,CreatedAt=Now,RequestedAt=Now};
         db.ReturnRequests.Add(r);

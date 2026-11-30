@@ -33,6 +33,12 @@
             <label>How to use<textarea @bind="HowToUse"/></label>
             <label>Warnings<textarea @bind="Warnings"/></label>
             <label>HSN code<input @bind="Hsn"/></label>
+            @if(Session.Admin)
+            {
+                <label>Product return window (days)<input type="number" min="0" max="365" @bind="ProductReturnDays"/>
+                    <small class="muted">Blank inherits store policy. A shorter product window limits standard returns; 0 disables self-service returns. Statutory or exceptional claims require support review.</small>
+                </label>
+            }
             <GlowSelect TItem="TaxRateDto" TValue="Guid?" Items="@Taxes.Where(x=>x.IsActive||x.Id==TaxId)" TextSelector="@(x=>x.Name+" · "+x.Rate+"%")" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="TaxId" Label="Tax rate" Placeholder="Not configured"/>
         </section>
         <section class="panel-box form-grid">
@@ -174,6 +180,7 @@ else if(Error=="")
     private Guid? Brand, Category, TaxId;
     private TaxRateDto[] Taxes = [];
     private string Hsn = "";
+    private int? ProductReturnDays;
     private string Name = "", Slug = "", Description = "", Ingredients = "", Benefits = "", HowToUse = "", Warnings = "", Error = "";
     private List<SpecificationInput> Specs = [];
     private List<ImageForm> Images = [];
@@ -218,6 +225,7 @@ else if(Error=="")
                     Status = x.Status;
                     TaxId = x.TaxRateId;
                     Hsn = x.HsnCode ?? "";
+                    ProductReturnDays=x.ReturnWindowDays;
                     Ingredients = x.Ingredients ?? "";
                     Benefits = x.Benefits ?? "";
                     HowToUse = x.HowToUse ?? "";
@@ -335,7 +343,7 @@ else if(Error=="")
             var images = Images.Select(i => new ProductImageInput(i.Url, string.IsNullOrWhiteSpace(i.Sku) ? null : i.Sku, i.Alt, i.Primary, i.Order)).ToArray();
             var categoryIds = (Existing?.CategoryIds ?? []).Append(Category.Value).Distinct().ToArray();
             var variants = Variants.Select(v => new VariantInput(v.Id, v.Sku, v.Mrp, v.Price, v.Cost, v.Options.Select(o => new VariantOptionInput(o.Key, o.Value)).ToArray(), v.Barcode, v.Active, v.Quantity, v.Threshold, v.Weight, v.Length, v.Width, v.Height)).ToArray();
-            var input = new ProductInput(Name, Slug, Brand.Value, Description, Category.Value, categoryIds, specs, variants, images, Status, Ingredients, Benefits, HowToUse, Warnings, string.IsNullOrWhiteSpace(Hsn) ? null : Hsn, TaxId, Existing?.MetaTitle, Existing?.MetaDescription);
+            var input = new ProductInput(Name, Slug, Brand.Value, Description, Category.Value, categoryIds, specs, variants, images, Status, Ingredients, Benefits, HowToUse, Warnings, string.IsNullOrWhiteSpace(Hsn) ? null : Hsn, TaxId, Existing?.MetaTitle, Existing?.MetaDescription,ProductReturnDays);
             await Api.Save<CatalogSaved>(ProductId.HasValue ? "PUT" : "POST", "admin/catalog/products" + (ProductId.HasValue ? "/" + ProductId.Value : ""), input);
             Nav.NavigateTo("/admin/products");
         }

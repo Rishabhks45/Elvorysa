@@ -48,7 +48,7 @@ public sealed partial class CatalogManagementService
             variants.Select(v => new VariantAdminDto(v.Id, v.Sku, v.Mrp, v.SellingPrice, includeCost ? v.CostPrice : null, options.Where(o => o.ProductVariantId == v.Id).Select(o => new VariantOptionInput(o.AttributeId, o.AttributeValueId)).ToArray(), v.Barcode, v.IsActive,
                 v.Inventory?.Quantity ?? 0, v.Inventory?.ReservedQuantity ?? 0, v.Inventory?.AvailableQuantity ?? 0, v.Inventory?.LowStockThreshold ?? 0, v.WeightGrams, v.LengthCm, v.WidthCm, v.HeightCm)).ToArray(),
             images.Select(x => new ProductImageInput(x.ImageUrl, x.ProductVariantId.HasValue ? skuById.GetValueOrDefault(x.ProductVariantId.Value) : null, x.AltText, x.IsPrimary, x.DisplayOrder)).ToArray(),
-            (CatalogProductStatus)(int)p.Status, p.Ingredients, p.Benefits, p.HowToUse, p.Warnings, p.HsnCode, p.TaxRateId, p.MetaTitle, p.MetaDescription);
+            (CatalogProductStatus)(int)p.Status, p.Ingredients, p.Benefits, p.HowToUse, p.Warnings, p.HsnCode, p.TaxRateId, p.MetaTitle, p.MetaDescription,p.ReturnWindowDays);
     }
     public Task<ProductAdminDto> GetProductAsync(Guid id, bool includeCost, CancellationToken ct) => ReadProduct(id, includeCost, ct);
 
@@ -164,6 +164,8 @@ public sealed partial class CatalogManagementService
         p.Ingredients = Optional(input.Ingredients, 50000, "Ingredients"); p.Benefits = Optional(input.Benefits, 50000, "Benefits");
         p.HowToUse = Optional(input.HowToUse, 50000, "How to use"); p.Warnings = Optional(input.Warnings, 50000, "Warnings");
         p.HsnCode = Optional(input.HsnCode, 20, "HSN"); p.TaxRateId = input.TaxRateId;
+        Require(input.ReturnWindowDays is null or (>=0 and <=365), "Product return window must be between 0 and 365 days or inherit the store policy.");
+        if(canChangeCost)p.ReturnWindowDays=input.ReturnWindowDays;
         p.MetaTitle = Optional(input.MetaTitle, 200, "Meta title"); p.MetaDescription = Optional(input.MetaDescription, 500, "Meta description");
         p.UpdatedBy = actor; p.UpdatedAt = Now;
         if (!id.HasValue) db.Products.Add(p);

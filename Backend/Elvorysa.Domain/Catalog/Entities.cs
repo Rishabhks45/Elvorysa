@@ -97,6 +97,7 @@ public sealed class Product
     public string? Warnings { get; set; }
     public ProductStatus Status { get; set; } = ProductStatus.Draft;
     public string? HsnCode { get; set; }
+    public int? ReturnWindowDays { get; set; }
     public Guid? TaxRateId { get; set; }
     public string? MetaTitle { get; set; }
     public string? MetaDescription { get; set; }

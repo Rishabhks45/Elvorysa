@@ -38,6 +38,7 @@ public sealed class OrderItem
     public string? VariantName { get; set; }
     public string Sku { get; set; } = "";
     public string? HsnSnapshot { get; set; }
+    public int? ReturnWindowDaysSnapshot { get; set; }
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }

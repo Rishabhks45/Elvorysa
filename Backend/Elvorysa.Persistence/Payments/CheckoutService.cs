@@ -184,8 +184,8 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         db.Orders.Add(order);var items=new List<OrderItem>();
         foreach(var line in quote.Items)
         {
-            var product=await db.ProductVariants.Where(x=>x.Id==line.VariantId).Select(x=>new {Brand=x.Product.Brand.Name,Hsn=x.Product.HsnCode}).SingleAsync(ct);
-            items.Add(new OrderItem{OrderId=order.Id,ProductVariantId=line.VariantId,ProductName=line.ProductName,BrandName=product.Brand,HsnSnapshot=product.Hsn,Sku=line.Sku,Quantity=line.Quantity,UnitPrice=line.UnitPrice,Discount=line.Discount,TaxRate=line.TaxRate,TaxAmount=line.TaxAmount,Total=line.Total,CreatedAt=Now});
+            var product=await db.ProductVariants.Where(x=>x.Id==line.VariantId).Select(x=>new {Brand=x.Product.Brand.Name,Hsn=x.Product.HsnCode,x.Product.ReturnWindowDays}).SingleAsync(ct);
+            items.Add(new OrderItem{OrderId=order.Id,ProductVariantId=line.VariantId,ProductName=line.ProductName,BrandName=product.Brand,HsnSnapshot=product.Hsn,ReturnWindowDaysSnapshot=product.ReturnWindowDays,Sku=line.Sku,Quantity=line.Quantity,UnitPrice=line.UnitPrice,Discount=line.Discount,TaxRate=line.TaxRate,TaxAmount=line.TaxAmount,Total=line.Total,CreatedAt=Now});
         }
         // Planned tender snapshot, not proof of payment capture.
         var payable=items.Select(x=>x.Total).Append(order.Shipping).ToArray();
