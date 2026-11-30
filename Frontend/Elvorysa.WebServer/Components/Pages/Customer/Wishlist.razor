@@ -1,9 +1,9 @@
 @page "/wishlist"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>Wishlist | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="Wishlist" Description="@(AuthRequired||Session.Staff?"Save and organize your favourite beauty essentials.":$"{Items.Length} saved products")">
         <Actions><a class="outline-btn" href="/shop">Explore beauty</a>
@@ -111,7 +111,6 @@
         </div>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

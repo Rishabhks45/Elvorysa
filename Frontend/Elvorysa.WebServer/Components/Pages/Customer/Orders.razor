@@ -1,9 +1,9 @@
 @page "/account/orders"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>My orders | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="My orders" Description="Manage your orders and shopping activity." />
     @if(Error!="")
@@ -58,7 +58,6 @@
         </div>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

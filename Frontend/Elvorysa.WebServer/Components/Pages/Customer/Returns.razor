@@ -1,9 +1,9 @@
 @page "/returns"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>My returns | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="My returns" Description="Manage return requests for your ELVORYSA orders." />
     @if(Error!="")
@@ -52,7 +52,6 @@
         <a href="/account/orders">My orders</a>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

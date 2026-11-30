@@ -1,9 +1,9 @@
 @page "/track-order"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>Track order | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="Track order" Description="View your latest recorded delivery status." />
     @if(Busy&& !AuthChecked)
@@ -68,7 +68,6 @@
         </div>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

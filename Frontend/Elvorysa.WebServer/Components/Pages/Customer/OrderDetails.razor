@@ -1,9 +1,9 @@
 @page "/account/orders/{OrderId:guid}"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>Order details | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="Order details" Description="Review items, payment summary, GST invoice, and delivery status." ParentLabel="My orders" ParentHref="/account/orders" BreadcrumbLabel="Details">
         <Actions>
@@ -151,7 +151,6 @@
         </div>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

@@ -1,4 +1,5 @@
 @page "/account/rewards"
+@layout StorefrontLayout
 @page "/account/wallet"
 @page "/account/loyalty"
 @page "/account/gift-cards"
@@ -6,7 +7,6 @@
 @inject UiApi Api
 @inject UiSession Session
 <PageTitle>Wallet &amp; rewards | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
     <PageHeader Title="Wallet &amp; rewards" ParentLabel="Account" ParentHref="/account" BreadcrumbLabel="Rewards" Description="View your balances and transaction history.">
         <Actions><a href="/account" class="outline-btn">My account</a>
@@ -89,7 +89,6 @@
         </section>
     }
 </main>
-<StoreFooter/>
 
 @code
 {

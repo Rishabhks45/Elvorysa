@@ -1,10 +1,10 @@
 @page "/account"
+@layout StorefrontLayout
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
 @inject IJSRuntime JS
 <PageTitle>My account | ELVORYSA</PageTitle>
-<StoreHeader/>
 <main class="shell inner-page account-profile-page">
     <PageHeader Title="My account" Description="Manage your personal details and delivery preferences." />
     @if(Error!="")
@@ -127,7 +127,6 @@
         <button class="outline-btn" @onclick="Load">Retry</button>
     }
 </main>
-<StoreFooter/>
 @if(ConfirmPhoto)
 {
     <div class="overlay" @onclick="()=>ConfirmPhoto=false">

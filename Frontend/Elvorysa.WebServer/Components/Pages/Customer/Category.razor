@@ -1,4 +1,5 @@
 @page "/category/{CategoryName}"
+@layout StorefrontLayout
 @attribute [StreamRendering]
 <LiveStoreCatalog InitialQuery="@Query" CategoryId="@CategoryId" BrandId="@BrandId" CategoryName="@CategoryName"/>
 @code {
