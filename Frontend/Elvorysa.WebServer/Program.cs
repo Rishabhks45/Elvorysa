@@ -34,6 +34,8 @@ builder.Services.AddScoped<IPublicCatalogService, PublicCatalogService>();
 builder.Services.AddScoped<UiSession>();
 builder.Services.AddScoped<Elvorysa.WebServer.Services.Shopping.IShoppingService, Elvorysa.WebServer.Services.Shopping.ShoppingService>();
 builder.Services.AddScoped<Elvorysa.WebServer.State.ShoppingState>();
+builder.Services.AddScoped<Elvorysa.WebServer.Services.Notifications.IStaffNotificationService, Elvorysa.WebServer.Services.Notifications.StaffNotificationService>();
+builder.Services.AddScoped<Elvorysa.WebServer.State.StaffNotificationState>();
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5081/") });
 builder.Services.AddScoped<ElvorysaClient>();
 builder.Services.AddScoped<AuthApiClient>();

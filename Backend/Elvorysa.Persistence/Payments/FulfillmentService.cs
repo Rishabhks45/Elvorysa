@@ -30,9 +30,36 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         db.OrderStatusHistory.Add(new OrderStatusHistory{OrderId=o.Id,PreviousStatus=o.OrderStatus,NewStatus=status,ChangedBy=actor,Remarks=remarks,CreatedAt=Now});
         o.OrderStatus=status;o.UpdatedAt=Now;
     }
-    public async Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct)
+    // Use existing committed lifecycle records, avoiding duplicate event writes.
+    public async Task<IReadOnlyList<StaffOrderNotificationDto>> Notifications(CancellationToken ct)
     {
-        Page(page);var q=db.Orders.AsNoTracking();var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
+        const int limit=50;
+        var history=await (from h in db.OrderStatusHistory.AsNoTracking()
+                           join o in db.Orders.AsNoTracking() on h.OrderId equals o.Id
+                           orderby h.CreatedAt descending,h.Id descending
+                           select new {h.Id,h.OrderId,o.OrderNumber,h.PreviousStatus,h.NewStatus,h.Remarks,h.CreatedAt})
+                           .Take(limit).ToListAsync(ct);
+        var returns=await (from r in db.ReturnRequests.AsNoTracking()
+                           join o in db.Orders.AsNoTracking() on r.OrderId equals o.Id
+                           orderby r.RequestedAt descending,r.Id descending
+                           select new StaffOrderNotificationDto(r.Id,"return",o.Id,o.OrderNumber,"Return requested",r.RequestedAt))
+                           .Take(limit).ToListAsync(ct);
+        var paid=await (from p in db.Payments.AsNoTracking()
+                        join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id
+                        where p.PaidAt!=null
+                        orderby p.PaidAt descending,p.Id descending
+                        select new StaffOrderNotificationDto(p.Id,"payment",o.Id,o.OrderNumber,"Payment received",p.PaidAt!.Value))
+                        .Take(limit).ToListAsync(ct);
+        var events=history.Select(h=>new StaffOrderNotificationDto(h.Id,"order",h.OrderId,h.OrderNumber,
+            h.Remarks?.StartsWith("Cancellation requested",StringComparison.OrdinalIgnoreCase)==true ? "Cancellation requested" :
+            h.Remarks?.StartsWith("Customer withdrew cancellation",StringComparison.OrdinalIgnoreCase)==true ? "Cancellation withdrawn" :
+            h.PreviousStatus=="Pending"&&h.NewStatus=="Confirmed" ? "New order received" :
+            h.NewStatus=="Cancelled" ? "Order cancelled" : "Order status: "+h.NewStatus,h.CreatedAt));
+        return events.Concat(returns).Concat(paid).OrderByDescending(x=>x.At).ThenByDescending(x=>x.Id).Take(limit).ToArray();
+    }
+    public async Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct,Guid? orderId=null)
+    {
+        Page(page);var q=db.Orders.AsNoTracking();if(orderId.HasValue)q=q.Where(x=>x.Id==orderId.Value);var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
         var items=new List<FulfillmentOrderDto>();foreach(var o in rows)items.Add(await Summary(o,ct));return new(items,await q.CountAsync(ct),page,24);
     }
     public async Task<FulfillmentOrderDto> Transition(Guid orderId,Guid actor,FulfillmentTransitionRequest request,CancellationToken ct)

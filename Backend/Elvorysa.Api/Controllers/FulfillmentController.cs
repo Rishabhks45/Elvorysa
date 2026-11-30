@@ -9,9 +9,12 @@ namespace Elvorysa.Api.Controllers;
 [Authorize(Policy=AuthPolicies.StaffOnly)]
 public sealed class FulfillmentController(ISender sender):ApiControllerBase
 {
+    [HttpGet("notifications")]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<StaffOrderNotificationDto>>>(200)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<StaffOrderNotificationDto>>>> Notifications(CancellationToken ct)=>ApiOk(await sender.Send(new StaffOrderNotificationsQuery(),ct));
     [HttpGet("orders")]
     [ProducesResponseType<ApiResponse<PageResult<FulfillmentOrderDto>>>(200)]
-    public async Task<ActionResult<ApiResponse<PageResult<FulfillmentOrderDto>>>> Orders([FromQuery]int? page,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentOrdersQuery(page??1),ct));
+    public async Task<ActionResult<ApiResponse<PageResult<FulfillmentOrderDto>>>> Orders([FromQuery]int? page,[FromQuery]Guid? orderId,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentOrdersQuery(page??1,orderId),ct));
     [HttpPut("orders/{id:guid}/status")]
     [ProducesResponseType<ApiResponse<FulfillmentOrderDto>>(200)]
     public async Task<ActionResult<ApiResponse<FulfillmentOrderDto>>> Transition(Guid id,[FromBody]FulfillmentTransitionRequest input,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentTransitionCommand(id,Actor,input),ct));

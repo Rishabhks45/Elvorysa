@@ -1,3 +1,5 @@
 @page "/admin/orders"
 @layout AdminLayout
-<FulfillmentOrders ShippingOnly="false"/>
+<FulfillmentOrders @key="OrderId" ShippingOnly="false" OrderId="@OrderId"/>
+@code { [SupplyParameterFromQuery(Name="orderId")] public Guid? OrderId { get; set; } }
+

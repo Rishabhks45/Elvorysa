@@ -5,6 +5,7 @@
         <h1>@(ShippingOnly?"Shipping":"Orders")</h1>
         <p>Manage paid orders and shipment tracking.</p>
     </div>
+    @if(OrderId.HasValue){<a class="outline-btn" href="/admin/orders">View all orders</a>}
     <button class="outline-btn" disabled="@Busy" @onclick="Load">Refresh</button>
 </div>
 @if(Error!="")
@@ -25,6 +26,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if(Busy&&Data.Items.Count==0)
+                {
+                    @for(var i=0;i<5;i++){<tr aria-hidden="true">@for(var j=0;j<6;j++){<td><span class="elv-skeleton elv-loading-cell"></span></td>}</tr>}
+                }
                 @foreach(var row in Data.Items.Where(x=>!ShippingOnly||x.OrderStatus is "Packed" or "Shipped" or "OutForDelivery" or "Delivered" or "PartiallyReturned" or "Returned"))
                 {
                     <tr>
@@ -87,9 +92,10 @@
 {
     [Parameter]
     public bool ShippingOnly { get; set; }
+    [Parameter] public Guid? OrderId { get; set; }
     private PageResult<FulfillmentOrderDto> Data = new([], 0, 1, 24);
     private FulfillmentOrderDto? Selected;
-    private bool Busy;
+    private bool Busy=true;
     private string Target = "", Courier = "", Tracking = "", Error = "";
     private int Page = 1;
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -117,7 +123,7 @@
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<FulfillmentOrderDto>>("admin/fulfillment/orders?page=" + Page);
+            Data = await Api.Get<PageResult<FulfillmentOrderDto>>("admin/fulfillment/orders?page=" + Page + (OrderId.HasValue ? "&orderId=" + OrderId.Value : ""));
         }
         catch (UiApiException e)
         {

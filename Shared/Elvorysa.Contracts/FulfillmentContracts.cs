@@ -5,3 +5,5 @@ public sealed record ReturnableItemDto(Guid Id,string ProductName,string Sku,int
 public sealed record RequestReturnInput(Guid RequestId,Guid OrderId,Guid OrderItemId,int Quantity,string Reason);
 public sealed record ReturnRecordDto(Guid Id,string ReturnNumber,string OrderNumber,string ProductName,string Sku,int Quantity,string Reason,string Status,decimal RefundAmount,bool Restock,string? Condition);
 public sealed record ReturnTransitionInput(string Status,string? Condition=null);
+
+public sealed record StaffOrderNotificationDto(Guid Id,string Kind,Guid OrderId,string OrderNumber,string Title,DateTimeOffset At);

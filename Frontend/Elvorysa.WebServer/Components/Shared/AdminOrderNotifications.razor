@@ -1,0 +1,68 @@
+@using Elvorysa.Contracts
+@inject Elvorysa.WebServer.State.StaffNotificationState Notifications
+@inject UiSession Session
+@inject NavigationManager Nav
+@implements IDisposable
+<div class="order-notification-anchor">
+    <button type="button" class="outline-btn order-notification-trigger" aria-label="@($"Notifications, {Notifications.Unread} unread")" aria-expanded="@(Open ? "true" : "false")" @onclick="Toggle">
+        <Icon Name="bell" Size="20" />
+        @if(Notifications.Unread>0){<span class="order-notification-badge">@Notifications.Unread</span>}
+    </button>
+    @if(Open)
+    {
+        <section class="panel-box order-notification-panel" aria-label="Order notifications">
+            <div class="order-notification-head">
+                <strong>Notifications</strong>
+                <button type="button" class="text-link" disabled="@(Notifications.Unread==0)" @onclick="Notifications.MarkAllAsync">Mark all as read</button>
+            </div>
+            @if(Notifications.Error!=""){<p class="muted" role="status">@Notifications.Error</p>}
+            @if(!Notifications.Loaded&&Notifications.Error==""){<LoadingContent Kind="rows" Count="3" Label="Loading notifications…"/>}
+            else if(Notifications.Items.Length==0&&Notifications.Error==""){<p class="muted">No recent notifications.</p>}
+            @foreach(var item in Notifications.Items)
+            {
+                <button type="button" class="order-notification-row @(!Notifications.IsRead(item)?"unread":"")" @onclick="()=>Visit(item)" @key="(item.Kind,item.Id)">
+                    <Icon Name="@(item.Kind=="return"?"return":item.Kind=="payment"?"card":"bag")" Size="19"/>
+                    <span><strong>@item.Title</strong><small>@item.OrderNumber</small><small>@item.At.ToString("dd MMM, HH:mm zzz")</small></span>
+                    @if(!Notifications.IsRead(item)){<i aria-label="Unread"></i>}
+                </button>
+            }
+            <div class="order-notification-footer"><a href="/admin/orders">View orders</a><a href="/admin/returns">Returns</a><a href="/admin/low-stock">Low stock</a></div>
+        </section>
+    }
+</div>
+@code {
+    private CancellationTokenSource Stop=new();
+    private bool Open,Disposed;
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged+=LocationChanged;
+        Session.Changed+=SessionChanged;
+        Notifications.Changed+=OnChanged;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!firstRender)return;
+        await Notifications.RefreshAsync();
+        if(!Disposed)_=Poll(Stop.Token);
+    }
+    private async Task Poll(CancellationToken ct)
+    {
+        try
+        {
+            using var timer=new PeriodicTimer(TimeSpan.FromSeconds(15));
+            while(await timer.WaitForNextTickAsync(ct))await InvokeAsync(Notifications.RefreshAsync);
+        }
+        catch(OperationCanceledException)when(ct.IsCancellationRequested){}
+        catch(ObjectDisposedException){}
+    }
+    private void OnChanged(){if(!Disposed)_=InvokeAsync(StateHasChanged);}
+    private void SessionChanged()=>_=InvokeAsync(async()=>{Open=false;await Notifications.RefreshAsync();});
+    private void LocationChanged(object? sender,LocationChangedEventArgs args)=>_=InvokeAsync(()=>{Open=false;StateHasChanged();});
+    private async Task Toggle(){Open=!Open;if(Open)await Notifications.RefreshAsync();}
+    private async Task Visit(StaffOrderNotificationDto item)
+    {
+        await Notifications.MarkReadAsync(item);Open=false;
+        Nav.NavigateTo("/admin/orders?orderId="+item.OrderId);
+    }
+    public void Dispose(){Disposed=true;Stop.Cancel();Stop.Dispose();Nav.LocationChanged-=LocationChanged;Session.Changed-=SessionChanged;Notifications.Changed-=OnChanged;}
+}

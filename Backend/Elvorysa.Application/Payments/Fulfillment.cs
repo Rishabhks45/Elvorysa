@@ -3,7 +3,8 @@ using MediatR;
 namespace Elvorysa.Application.Payments;
 public interface IFulfillmentService
 {
-    Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct);
+    Task<IReadOnlyList<StaffOrderNotificationDto>> Notifications(CancellationToken ct);
+    Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct,Guid? orderId=null);
     Task<FulfillmentOrderDto> Transition(Guid orderId,Guid actor,FulfillmentTransitionRequest request,CancellationToken ct);
     Task<IReadOnlyList<ReturnableItemDto>> Returnable(Guid actor,Guid orderId,CancellationToken ct);
     Task<ReturnRecordDto> RequestReturn(Guid actor,RequestReturnInput request,CancellationToken ct);
@@ -15,7 +16,8 @@ public interface IFulfillmentService
 }
 public sealed record WithdrawCancellationCommand(Guid OrderId,Guid Actor):IRequest<bool>;
 public sealed record CancelCustomerOrderCommand(Guid OrderId,Guid Actor):IRequest<bool>;
-public sealed record FulfillmentOrdersQuery(int Page):IRequest<PageResult<FulfillmentOrderDto>>;
+public sealed record StaffOrderNotificationsQuery:IRequest<IReadOnlyList<StaffOrderNotificationDto>>;
+public sealed record FulfillmentOrdersQuery(int Page,Guid? OrderId=null):IRequest<PageResult<FulfillmentOrderDto>>;
 public sealed record FulfillmentTransitionCommand(Guid Id,Guid Actor,FulfillmentTransitionRequest Input):IRequest<FulfillmentOrderDto>;
 public sealed record ReturnableItemsQuery(Guid Actor,Guid OrderId):IRequest<IReadOnlyList<ReturnableItemDto>>;
 public sealed record RequestReturnCommand(Guid Actor,RequestReturnInput Input):IRequest<ReturnRecordDto>;
@@ -23,6 +25,7 @@ public sealed record ReturnRecordsQuery(Guid? Actor,int Page):IRequest<PageResul
 public sealed record ReturnTransitionCommand(Guid Id,Guid Actor,ReturnTransitionInput Input):IRequest<ReturnRecordDto>;
 public sealed class FulfillmentHandlers(IFulfillmentService service):
     IRequestHandler<WithdrawCancellationCommand,bool>,IRequestHandler<CancelCustomerOrderCommand,bool>,
+    IRequestHandler<StaffOrderNotificationsQuery,IReadOnlyList<StaffOrderNotificationDto>>,
     IRequestHandler<FulfillmentOrdersQuery,PageResult<FulfillmentOrderDto>>,
     IRequestHandler<FulfillmentTransitionCommand,FulfillmentOrderDto>,
     IRequestHandler<ReturnableItemsQuery,IReadOnlyList<ReturnableItemDto>>,
@@ -32,7 +35,8 @@ public sealed class FulfillmentHandlers(IFulfillmentService service):
 {
     public Task<bool> Handle(WithdrawCancellationCommand x,CancellationToken ct)=>service.WithdrawCancellation(x.OrderId,x.Actor,ct);
     public Task<bool> Handle(CancelCustomerOrderCommand x,CancellationToken ct)=>service.CancelCustomerUnstarted(x.OrderId,x.Actor,ct);
-    public Task<PageResult<FulfillmentOrderDto>> Handle(FulfillmentOrdersQuery x,CancellationToken ct)=>service.Orders(x.Page,ct);
+    public Task<IReadOnlyList<StaffOrderNotificationDto>> Handle(StaffOrderNotificationsQuery x,CancellationToken ct)=>service.Notifications(ct);
+    public Task<PageResult<FulfillmentOrderDto>> Handle(FulfillmentOrdersQuery x,CancellationToken ct)=>service.Orders(x.Page,ct,x.OrderId);
     public Task<FulfillmentOrderDto> Handle(FulfillmentTransitionCommand x,CancellationToken ct)=>service.Transition(x.Id,x.Actor,x.Input,ct);
     public Task<IReadOnlyList<ReturnableItemDto>> Handle(ReturnableItemsQuery x,CancellationToken ct)=>service.Returnable(x.Actor,x.OrderId,ct);
     public Task<ReturnRecordDto> Handle(RequestReturnCommand x,CancellationToken ct)=>service.RequestReturn(x.Actor,x.Input,ct);
