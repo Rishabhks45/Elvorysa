@@ -43,7 +43,7 @@ jobs:
           if-no-files-found: warn
   ios:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -56,6 +56,19 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
+      - name: Initialize Xcode and install iOS 26.0 runtime
+        run: |
+          set -euo pipefail
+          sudo xcodebuild -runFirstLaunch
+          runtime_available() {
+            xcrun simctl list runtimes -j | python3 -c 'import json,sys; sys.exit(0 if any(r.get("identifier") == "com.apple.CoreSimulator.SimRuntime.iOS-26-0" and r.get("isAvailable") for r in json.load(sys.stdin)["runtimes"]) else 1)'
+          }
+          if ! runtime_available; then
+            xcodebuild -downloadPlatform iOS -buildVersion 26.0
+          fi
+          xcrun simctl list runtimes
+          xcodebuild -showsdks
+          runtime_available
       - name: Restore MAUI workloads
         run: dotnet workload install maui-android maui-ios
       - name: Build iOS simulator
