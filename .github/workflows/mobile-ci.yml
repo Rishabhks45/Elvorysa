@@ -1,0 +1,67 @@
+name: ELVORYSA mobile CI
+on:
+  push:
+    branches: ['feature/elvorysa-mobile-app']
+  pull_request:
+    paths: ['Frontend/Elvorysa.Mobile/**', 'Shared/**', '.github/workflows/mobile-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore MAUI Android workload
+        run: dotnet workload install maui-android
+      - name: Restore Android project
+        run: dotnet restore Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj
+      - name: Build Android
+        run: dotnet build Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj -f net10.0-android --no-restore -c Debug
+      - name: Run unit tests
+        run: dotnet test Tests/Elvorysa.UnitTests/Elvorysa.UnitTests.csproj -c Debug --logger 'trx;LogFileName=mobile-unit.trx'
+      - name: Rebuild Android
+        run: dotnet build Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj -f net10.0-android --no-restore -c Debug -t:Rebuild
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build-and-test
+          path: |
+            Frontend/Elvorysa.Mobile/bin/Debug/net10.0-android/**/*.apk
+            Tests/Elvorysa.UnitTests/TestResults/*.trx
+          if-no-files-found: warn
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Inspect Xcode
+        run: xcodebuild -version
+      - name: Restore MAUI workloads
+        run: dotnet workload install maui-android maui-ios
+      - name: Build iOS simulator
+        run: dotnet build Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj -f net10.0-ios -c Debug -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false
+      - name: Run unit tests
+        run: dotnet test Tests/Elvorysa.UnitTests/Elvorysa.UnitTests.csproj -c Debug --logger 'trx;LogFileName=mobile-ios-unit.trx'
+      - name: Rebuild iOS simulator
+        run: dotnet build Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj -f net10.0-ios -c Debug -p:RuntimeIdentifier=iossimulator-arm64 -p:EnableCodeSigning=false -t:Rebuild
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-unit-test-results
+          path: Tests/Elvorysa.UnitTests/TestResults/*.trx
+          if-no-files-found: warn
