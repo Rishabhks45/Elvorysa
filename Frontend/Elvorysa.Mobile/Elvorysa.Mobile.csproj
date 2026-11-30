@@ -15,9 +15,11 @@
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://api.elvorysa.com/</ElvorysaApiBaseUrl>
+    <ElvorysaStoreBaseUrl Condition="'$(ElvorysaStoreBaseUrl)' == ''">https://elvorysa.com/</ElvorysaStoreBaseUrl>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ElvorysaApiBaseUrl" Value="$(ElvorysaApiBaseUrl)" />
+    <AssemblyMetadata Include="ElvorysaStoreBaseUrl" Value="$(ElvorysaStoreBaseUrl)" />
     <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#F7EDE7" />
     <MauiSplashScreen Include="Resources/Splash/splash.svg" Color="#F7EDE7" BaseSize="256,192" />
   </ItemGroup>

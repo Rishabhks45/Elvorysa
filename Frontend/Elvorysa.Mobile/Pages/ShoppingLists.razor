@@ -4,15 +4,39 @@
 @inject NavigationManager Nav
 @inject CustomerSession Session
 @inject ShoppingState Shopping
+@inject GuestBag Guest
 @inject ApiConfiguration Configuration
 <h1>@(Bag ? "Shopping bag" : "Wishlist")</h1>
 @if (Session.Identity is null)
 {
-    <p>Sign in to view your saved items.</p><a class="primary" href="/account">Sign in</a>
+    @if (Bag)
+    {
+        @if (Guest.Items.Length == 0) { <p>Your bag is empty.</p><a href="/shop">Explore products</a> }
+        @foreach (var line in Guest.Items)
+        {
+            <article class="line" @key="line.VariantId">
+                @if (Configuration.ImageUrl(line.ImageUrl) is { } image) { <img src="@image" alt="" /> }
+                <div class="line-info"><a href="@ProductUrl(line.Slug)"><strong>@line.Name</strong></a><p>₹@line.Price.ToString("0.00")</p>
+                    <div class="quantity"><button disabled="@(line.Quantity <= 1)" @onclick="() => Guest.Set(line.VariantId, line.Quantity - 1)">−</button><span>@line.Quantity</span><button disabled="@(line.Quantity >= Math.Min(20, line.Available))" @onclick="() => Guest.Set(line.VariantId, line.Quantity + 1)">+</button></div>
+                    <button class="subtle" @onclick="() => Guest.Set(line.VariantId, 0)">Remove</button>
+                </div>
+            </article>
+        }
+        <p>Estimated subtotal: ₹@Guest.Items.Sum(x => x.Price * x.Quantity).ToString("0.00")</p><p>Sign in to merge this bag and confirm current prices and stock.</p>
+    }
+    else { <p>Sign in to view your saved items.</p> }
+    <a class="primary" href="/account">Sign in</a>
 }
 else
 {
     <button class="subtle" @onclick="Refresh" disabled="@Busy">Refresh</button>
+    @if (Bag && Guest.Items.Length > 0)
+    {
+        <section class="panel"><p>Some guest items have not been merged. Retry or remove them before checkout.</p>
+            @foreach (var pending in Guest.Items) { <div class="shop-toolbar"><span>@pending.Name × @pending.Quantity</span><button class="subtle" @onclick="() => Guest.Set(pending.VariantId, 0)">Remove</button></div> }
+            <button class="primary" disabled="@Busy" @onclick="Merge">Retry merge</button>
+        </section>
+    }
     @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
     @if (Busy && (Bag ? Shopping.Current.Cart is null : Shopping.Current.Wishlist is null))
     { <div class="skeleton tile" role="status" aria-label="Loading items"></div> }
@@ -38,6 +62,7 @@ else
             </article>
         }
         <p><strong>Subtotal: ₹@cart.Subtotal.ToString("0.00")</strong></p>
+        @if (cart.Items.Count > 0 && cart.Items.All(x => x.IsAvailable) && Guest.Items.Length == 0) { <a class="primary" href="/checkout">Continue to checkout</a> }
     }
     @if (!Bag && Shopping.Current.Wishlist is { } wishlist)
     {
@@ -61,9 +86,10 @@ else
     private bool Bag => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] == "bag";
     private bool Busy, disposed;
     private string? Error;
-    protected override void OnInitialized() => Shopping.Changed += OnChanged;
+    protected override void OnInitialized() { Shopping.Changed += OnChanged; Guest.Changed += OnChanged; }
     protected override Task OnInitializedAsync() => Run(() => Shopping.EnsureAsync(ct: lifetime.Token));
     private static string ProductUrl(string slug) => "/product/" + Uri.EscapeDataString(slug);
+    private Task Merge() => Run(() => Guest.MergeAsync(lifetime.Token));
     private Task Refresh() => Run(() => Shopping.EnsureAsync(true, lifetime.Token));
     private Task Set(Guid id, int quantity) => Run(() => Shopping.SetQuantityAsync(id, quantity, lifetime.Token));
     private Task RemoveWish(Guid id) => Run(() => Shopping.SetWishlistAsync(id, false, lifetime.Token));
@@ -81,6 +107,7 @@ else
     {
         disposed = true;
         Shopping.Changed -= OnChanged;
+        Guest.Changed -= OnChanged;
         lifetime.Cancel(); lifetime.Dispose();
     }
 }

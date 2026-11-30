@@ -1,0 +1,23 @@
+<section class="panel">
+    <h2>Order summary</h2>
+    @foreach (var item in Items) { <div class="summary-row"><span>@item.ProductName × @item.Quantity</span><strong>₹@item.Total.ToString("0.00")</strong></div> }
+    <div class="summary-row"><span>Subtotal</span><span>₹@Subtotal.ToString("0.00")</span></div>
+    <div class="summary-row"><span>GST</span><span>₹@Tax.ToString("0.00")</span></div>
+    <div class="summary-row"><span>Delivery</span><span>₹@Shipping.ToString("0.00")</span></div>
+    @if (Discount > 0) { <div class="summary-row"><span>Discount</span><span>−₹@Discount.ToString("0.00")</span></div> }
+    @if (Wallet > 0) { <div class="summary-row"><span>Wallet</span><span>−₹@Wallet.ToString("0.00")</span></div> }
+    @if (Gift > 0) { <div class="summary-row"><span>Gift card</span><span>−₹@Gift.ToString("0.00")</span></div> }
+    @if (Loyalty > 0) { <div class="summary-row"><span>Loyalty</span><span>−₹@Loyalty.ToString("0.00")</span></div> }
+    <div class="summary-row total"><strong>Online payable</strong><strong>₹@Total.ToString("0.00")</strong></div>
+</section>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CheckoutQuoteLine> Items { get; set; } = [];
+    [Parameter] public decimal Subtotal { get; set; }
+    [Parameter] public decimal Tax { get; set; }
+    [Parameter] public decimal Shipping { get; set; }
+    [Parameter] public decimal Discount { get; set; }
+    [Parameter] public decimal Wallet { get; set; }
+    [Parameter] public decimal Gift { get; set; }
+    [Parameter] public decimal Loyalty { get; set; }
+    [Parameter] public decimal Total { get; set; }
+}

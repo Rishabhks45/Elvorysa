@@ -1,0 +1,37 @@
+@page "/account/orders"
+@implements IDisposable
+@inject CheckoutApi Api
+@inject CustomerSession Session
+<h1>My orders</h1><a href="/account">← Account</a>
+@if (!Owns) { <p>Sign in to view orders.</p><a href="/account" class="primary">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading orders"></div> }
+    @if (Data is { } result)
+    {
+        @if (result.TotalCount == 0) { <p>No orders yet.</p> }
+        @foreach (var order in result.Items)
+        {
+            <article class="panel" @key="order.OrderId"><h2>@order.OrderNumber</h2><p>@order.OrderStatus · @order.PaymentStatus</p><p>₹@order.Total.ToString("0.00")</p><a href="@($"/checkout?orderId={order.OrderId:D}")">View order / payment</a></article>
+        }
+        <div class="shop-toolbar"><button class="subtle" disabled="@(Busy || result.Page <= 1)" @onclick="() => Load(result.Page - 1)">Previous</button><span>Page @result.Page</span><button class="subtle" disabled="@(Busy || (long)result.Page * result.PageSize >= result.TotalCount)" @onclick="() => Load(result.Page + 1)">Next</button></div>
+    }
+    <button class="subtle" disabled="@Busy" @onclick="() => Load(Data?.Page ?? 1)">Refresh</button>
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private PageResult<CheckoutOrderDto>? Data; private string? Error; private bool Busy, disposed;
+    protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += Changed; return Load(1); }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) Data = null; StateHasChanged(); }); }
+    private async Task Load(int pageNumber)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return; Busy = true; Error = null;
+        try { Data = await Api.Orders(who, pageNumber, lifetime.Token); }
+        catch (Exception ex) when (!disposed && Owns) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; lifetime.Cancel(); lifetime.Dispose(); }
+}

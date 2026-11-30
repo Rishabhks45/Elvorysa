@@ -32,7 +32,7 @@ else
             </article>
         }
         @if (!page.Items.Any(x => Kind is null || x.Kind == Kind)) { <p>No matching transactions on this page.</p> }
-        <div class="shop-toolbar"><button class="subtle" disabled="@(Busy || page.Page <= 1)" @onclick="() => LoadHistory(page.Page - 1)">Previous</button><small>All activity page @page.Page</small><button class="subtle" disabled="@(Busy || (long)page.Page * page.PageSize >= page.TotalCount)" @onclick="() => LoadHistory(page.Page + 1)">Next</button></div>
+        <div class="shop-toolbar"><button class="subtle" disabled="@(Busy || page.Page <= 1)" @onclick="() => LoadHistory(page.Page - 1)">Previous</button><small>All activity page @(page.Page)</small><button class="subtle" disabled="@(Busy || (long)page.Page * page.PageSize >= page.TotalCount)" @onclick="() => LoadHistory(page.Page + 1)">Next</button></div>
     }
     <button class="subtle" disabled="@Busy" @onclick="Load">Refresh</button>
 }

@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject CustomerSession Session
 @inject ShoppingState Shopping
+@inject GuestBag Guest
 
 <header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
 <main class="content">
@@ -22,7 +23,7 @@
     <NavLink href="" Match="NavLinkMatch.All"><span aria-hidden="true">⌂</span>Home</NavLink>
     <NavLink href="shop"><span aria-hidden="true">▦</span>Shop</NavLink>
     <NavLink href="wishlist"><span class="tab-icon" aria-hidden="true">♡ @if (Shopping.Current.WishlistCount > 0) { <sup class="count">@Shopping.Current.WishlistCount</sup> }</span>Wishlist</NavLink>
-    <NavLink href="bag"><span class="tab-icon" aria-hidden="true">▢ @if (Shopping.Current.BagCount > 0) { <sup class="count">@Shopping.Current.BagCount</sup> }</span>Bag</NavLink>
+    <NavLink href="bag"><span class="tab-icon" aria-hidden="true">▢ @if (BagCount > 0) { <sup class="count">@BagCount</sup> }</span>Bag</NavLink>
     <NavLink href="account"><span aria-hidden="true">◎</span>Account</NavLink>
 </nav>
 @code {
@@ -30,10 +31,12 @@
     private bool Ready, restoring;
     private string? RestoreError;
     private bool disposed;
+    private int BagCount => Session.Identity is null ? Guest.Items.Sum(x => x.Quantity) : Shopping.Current.BagCount;
     protected override async Task OnInitializedAsync()
     {
         // Resolve the state before subscribing so session changes clear old data first.
         Shopping.Changed += OnShoppingChanged;
+        Guest.Changed += OnShoppingChanged;
         Session.Changed += OnSessionChanged;
         await Restore();
     }
@@ -48,7 +51,7 @@
     private async Task RefreshShopping()
     {
         if (disposed) return;
-        try { await Shopping.EnsureAsync(ct: lifetime.Token); }
+        try { await Guest.MergeAsync(lifetime.Token); await Shopping.EnsureAsync(ct: lifetime.Token); }
         catch (Exception) { /* Shopping pages expose errors and retry. */ }
         if (!disposed) StateHasChanged();
     }
@@ -67,6 +70,7 @@
         disposed = true;
         Session.Changed -= OnSessionChanged;
         Shopping.Changed -= OnShoppingChanged;
+        Guest.Changed -= OnShoppingChanged;
         lifetime.Cancel(); lifetime.Dispose();
     }
 }

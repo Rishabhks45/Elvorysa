@@ -4,6 +4,7 @@
 @inject ApiConfiguration Configuration
 @inject CustomerSession Session
 @inject ShoppingState Shopping
+@inject GuestBag Guest
 @inject CatalogState Catalog
 @inject NavigationManager Nav
 <a href="/shop">← Shop</a>
@@ -52,7 +53,7 @@
             </div>
             <button class="subtle outline" @onclick="Compare">Add to compare</button> <a href="/compare">View comparison</a>
             @if (Message is not null) { <p class="notice" role="status">@Message</p> }
-            @if (Session.Identity is null) { <p>Sign in to save products or add them to your bag.</p> }
+            @if (Session.Identity is null) { <p>Sign in to save your wishlist or complete checkout.</p> }
             <details open><summary>Product details</summary><p>@product.Description</p></details>
             @if (!string.IsNullOrWhiteSpace(product.Ingredients)) { <details><summary>Ingredients</summary><p>@product.Ingredients</p></details> }
             @if (!string.IsNullOrWhiteSpace(product.Benefits)) { <details><summary>Benefits</summary><p>@product.Benefits</p></details> }
@@ -116,7 +117,14 @@
     {
         if (Product is { } product) Message = Catalog.AddComparison(product, Session.Identity) ? "Added to comparison." : "Compare up to four products.";
     }
-    private Task Add() => Selected is { } v ? Mutate(() => Shopping.AddAsync(v.Id, lifetime.Token), "Added to bag.") : Task.CompletedTask;
+    private Task Add()
+    {
+        if (Selected is not { } v || Product is not { } product || Busy) return Task.CompletedTask;
+        if (Session.Identity is not null) return Mutate(() => Shopping.AddAsync(v.Id, lifetime.Token), "Added to bag.");
+        try { Guest.Add(product, v); Message = "Added to bag."; }
+        catch (InvalidOperationException ex) { Message = ex.Message; }
+        return Task.CompletedTask;
+    }
     private Task ToggleWish()
     {
         if (Product is not { } product) return Task.CompletedTask;

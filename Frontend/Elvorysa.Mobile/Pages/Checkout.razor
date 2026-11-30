@@ -1,0 +1,182 @@
+@page "/checkout"
+@implements IDisposable
+@inject CheckoutApi Api
+@inject AccountApi Account
+@inject CustomerSession Session
+@inject ShoppingState Shopping
+@inject GuestBag Guest
+@inject NavigationManager Nav
+<h1>Secure checkout</h1><a href="/bag">← Shopping bag</a>
+@if (!Owns) { <p>Sign in to complete checkout.</p><a class="primary" href="/account">Sign in</a> }
+else
+{
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Busy) { <p role="status">Processing…</p> }
+    @if (Order is { } order)
+    {
+        <section class="panel form">
+            <h2>Order @order.OrderNumber</h2>
+            <p>@order.OrderStatus · @order.PaymentStatus</p>
+            @if (order.PaymentStatus == "Paid")
+            { <p role="status">Payment confirmed by the store. Your order has been placed.</p> }
+            else if (order.PaymentStatus == "Failed")
+            { <p>Payment failed according to the store. Refresh your order status or contact support before paying again.</p> }
+            else if (order.OrderStatus == "Confirmed" && order.PaymentStatus is "Pending" or "Authorized")
+            {
+                <p>Payment has not been confirmed. If money was debited, check the status before trying again.</p>
+                @if (order.CancellationRequestedAt.HasValue) { <p>Cancellation requested; reconciliation is pending.</p><button class="subtle" disabled="@Busy" @onclick="Withdraw">Withdraw cancellation</button> }
+                else if (order.PaymentStatus == "Pending" && Availability?.Enabled == true)
+                {
+                    <button class="primary" disabled="@Busy" @onclick="Pay">Pay ₹@order.Total.ToString("0.00") securely</button>
+                    <p>Opens the ELVORYSA website in your browser. Sign in to the same account, complete Razorpay payment, then return and refresh.</p>
+                }
+                @if (!order.CancellationRequestedAt.HasValue) { <button class="subtle" disabled="@Busy" @onclick="RequestCancel">Request cancellation</button> }
+            }
+            <button class="subtle outline" disabled="@Busy" @onclick="RefreshOrder">Refresh payment status</button>
+            <a href="/account/orders">My orders</a>
+        </section>
+        <CheckoutTotals Items="@order.Items" Subtotal="@order.Subtotal" Tax="@order.Tax" Shipping="@order.Shipping" Discount="@order.Discount" Wallet="@order.WalletAmount" Gift="@order.GiftCardAmount" Loyalty="@order.LoyaltyAmount" Total="@order.Total" />
+    }
+    else if (!Ready)
+    {
+        <div class="skeleton hero" role="status" aria-label="Loading checkout"></div>
+        @if (!Busy) { <button class="subtle" @onclick="Load">Retry</button> }
+    }
+    else if (Availability?.Enabled != true) { <p>Online checkout is unavailable.</p><a href="/account/orders">Existing orders</a> }
+    else if (BundleId.HasValue && Availability.BundlesEnabled != true) { <p>Bundle checkout unavailable.</p><a href="/offers">Offers</a> }
+    else if (!BundleId.HasValue && (Cart is null || Cart.Items.Count == 0 || Cart.Items.Any(x => !x.IsAvailable) || Guest.Items.Length > 0)) { <p>Review your bag and any unmerged items before checkout.</p><a class="primary" href="/bag">Review bag</a><a href="/account/orders">Existing orders</a> }
+    else
+    {
+        @if (Availability.Mode == PaymentGatewayMode.Test) { <p class="notice">Razorpay test mode — no real payment.</p> }
+        @if (RecoveryId.HasValue) { <p class="notice">Previous order request is retained. Check its status before retrying; retry uses the same order identifier.</p> }
+        <form class="panel form" @onsubmit="Review" @onsubmit:preventDefault>
+            <h2>Delivery and offers</h2>
+            @if (BundleId.HasValue) { <label>Bundle quantity<input type="number" min="1" max="20" @bind="BundleQuantity" @bind:after="Invalidate" disabled="@Busy" /></label> }
+            <label>Shipping method<select @bind="ShippingId" @bind:after="Invalidate" disabled="@Busy">
+                <option value="">Choose delivery</option>
+                @foreach (var method in Availability.ShippingMethods) { <option value="@method.Id">@method.Name — ₹@method.Charge.ToString("0.00")</option> }
+            </select></label>
+            @if (Availability.CouponsEnabled && !BundleId.HasValue) { <label>Coupon code<input maxlength="100" @bind="Coupon" @bind:after="Invalidate" disabled="@Busy" /></label><a href="/offers">View offers</a> }
+            @if (Availability.WalletRedemptionEnabled) { <label>Wallet amount (₹)<input type="number" min="0" max="100000" step="0.01" @bind="Wallet" @bind:after="Invalidate" disabled="@Busy" /></label><small>Balance: ₹@(Rewards?.WalletBalance.ToString("0.00") ?? "—")</small> }
+            @if (Availability.GiftCardRedemptionEnabled)
+            {
+                <label>Gift card amount (₹)<input type="number" min="0" max="100000" step="0.01" @bind="Gift" @bind:after="Invalidate" disabled="@Busy" /></label>
+                @if (Gift > 0) { <label>Gift card code<input type="password" maxlength="64" autocomplete="off" @bind="GiftCode" @bind:after="Invalidate" disabled="@Busy" /></label> }
+            }
+            @if (Availability.LoyaltyRedemptionEnabled) { <label>Loyalty points<input type="number" min="0" max="1000000" @bind="Points" @bind:after="Invalidate" disabled="@Busy" /></label><small>Available: @(Rewards?.AvailablePoints.ToString() ?? "—") · ₹@(Availability.LoyaltyRupeesPerPoint?.ToString("0.00")) per point</small> }
+            <button class="primary" type="submit" disabled="@(Busy || ShippingId is null)">Review price</button>
+        </form>
+        @if (Quote is { } quote)
+        {
+            <CheckoutTotals Items="@quote.Items" Subtotal="@quote.Subtotal" Tax="@quote.Tax" Shipping="@quote.Shipping" Discount="@quote.Discount" Wallet="@quote.WalletAmount" Gift="@quote.GiftCardAmount" Loyalty="@quote.LoyaltyAmount" Total="@quote.Total" />
+            @if (quote.AutomaticPromotion) { <p>Automatic promotion applied.</p> }
+            <form class="panel form" @onsubmit="Place" @onsubmit:preventDefault>
+                <h2>Delivery address</h2>
+                <label>Saved address<select @onchange="ChooseAddress" disabled="@Busy"><option value="">Enter manually</option>@foreach (var a in Addresses.Where(x => x.Type == "Shipping" || x.Type == "Other")) { <option value="@a.Id">@a.FullName · @a.AddressLine1 · @a.PostalCode</option> }</select></label>
+                <label>Full name<input required maxlength="160" @bind="FullName" disabled="@Busy" /></label>
+                <label>Mobile<input required type="tel" maxlength="10" pattern="[0-9]{10}" @bind="Mobile" disabled="@Busy" /></label>
+                <label>Address line 1<input required maxlength="250" @bind="Line1" disabled="@Busy" /></label>
+                <label>Address line 2<input maxlength="250" @bind="Line2" disabled="@Busy" /></label>
+                <label>City<input required maxlength="100" @bind="City" disabled="@Busy" /></label>
+                <label>State<input required maxlength="100" @bind="State" disabled="@Busy" /></label>
+                <label>PIN code<input required maxlength="6" pattern="[1-9][0-9]{5}" @bind="Pin" disabled="@Busy" /></label>
+                <p>Stock and eligible credits are reserved at order placement. Payment is verified by the backend.</p>
+                <button class="primary" type="submit" disabled="@Busy">Place order · ₹@quote.Total.ToString("0.00")</button>
+            </form>
+        }
+    }
+}
+@code {
+    [SupplyParameterFromQuery(Name = "bundleId")] public Guid? BundleId { get; set; }
+    [SupplyParameterFromQuery(Name = "orderId")] public Guid? OrderId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);
+    private CheckoutAvailability? Availability; private CustomerCartDto? Cart; private CustomerRewardsDto? Rewards;
+    private AddressDto[] Addresses = []; private CheckoutQuote? Quote; private CheckoutQuoteRequest? QuotedRequest;
+    private CheckoutOrderDto? Order; private Guid? ShippingId, RecoveryId;
+    private bool Busy, Ready, disposed, initialized; private (Guid?, Guid?) route;
+    private string? Error;
+    private string Coupon = "", GiftCode = "", FullName = "", Mobile = "", Line1 = "", Line2 = "", City = "", State = "", Pin = "";
+    private decimal Wallet, Gift; private long Points; private int BundleQuantity = 1;
+    protected override void OnInitialized() { owner = Session.Identity; Session.Changed += Changed; }
+    protected override Task OnParametersSetAsync()
+    {
+        var next = (BundleId, OrderId);
+        if (initialized && route == next) return Task.CompletedTask;
+        initialized = true; route = next;
+        return Load();
+    }
+    private void Changed() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Order = null; Cart = null; Addresses = []; Rewards = null; GiftCode = FullName = Mobile = Line1 = Line2 = City = State = Pin = ""; Invalidate(); } StateHasChanged(); }); }
+    private Task Load() => Run(async who =>
+    {
+        Ready = false; Order = null; Invalidate(); RecoveryId = CheckoutAttempt.Read(who.UserId);
+        var existing = OrderId ?? RecoveryId;
+        if (existing is Guid id)
+        {
+            try { Order = await Api.Order(who, id, lifetime.Token); }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound && !OrderId.HasValue) { }
+            if (Order is not null) { CheckoutAttempt.Clear(who.UserId, id); RecoveryId = null; }
+        }
+        Availability = await Api.Availability(who, lifetime.Token);
+        if (Order is not null) { Ready = true; return; }
+        if (!BundleId.HasValue)
+        {
+            await Guest.MergeAsync(lifetime.Token);
+            await Shopping.EnsureAsync(true, lifetime.Token); Cart = Shopping.Current.Cart;
+        }
+        Addresses = await Account.Addresses(who, lifetime.Token);
+        if (Availability.WalletRedemptionEnabled || Availability.LoyaltyRedemptionEnabled) Rewards = await Account.Rewards(who, lifetime.Token);
+        if (Addresses.FirstOrDefault(x => x.Type == "Shipping" && x.IsDefault) is { } address) Fill(address);
+        ShippingId = Availability.ShippingMethods.FirstOrDefault()?.Id;
+        Ready = true;
+    });
+    private void Invalidate() { Quote = null; QuotedRequest = null; }
+    private void Fill(AddressDto a) { FullName = a.FullName; Mobile = a.Mobile; Line1 = a.AddressLine1; Line2 = a.AddressLine2 ?? ""; City = a.City; State = a.State; Pin = a.PostalCode; }
+    private void ChooseAddress(ChangeEventArgs e) { if (Guid.TryParse(e.Value?.ToString(), out var id) && Addresses.FirstOrDefault(x => x.Id == id) is { } a) Fill(a); }
+    private Task Review() => Run(async who =>
+    {
+        Invalidate();
+        if (Availability is not { Enabled: true } a || ShippingId is not Guid shipping) return;
+        var lines = BundleId.HasValue ? Array.Empty<CheckoutLine>() : Cart?.Items.Select(x => new CheckoutLine(x.VariantId, x.Quantity)).ToArray() ?? [];
+        var input = new CheckoutQuoteRequest(lines, shipping, a.CouponsEnabled && !BundleId.HasValue ? Coupon : null, BundleId, BundleId.HasValue ? BundleQuantity : 1,
+            a.WalletRedemptionEnabled ? Wallet : 0, a.GiftCardRedemptionEnabled && Gift > 0 ? GiftCode : null, a.GiftCardRedemptionEnabled ? Gift : 0, a.LoyaltyRedemptionEnabled ? Points : 0);
+        var result = await Api.Quote(who, input, lifetime.Token);
+        if (Owns) { Quote = result; QuotedRequest = input; }
+    });
+    private Task Place() => Run(async who =>
+    {
+        if (Quote is not { } q || QuotedRequest is not { } input) return;
+        var id = CheckoutAttempt.GetOrCreate(who.UserId); RecoveryId = id;
+        var order = await Api.Place(who, new PlaceCheckoutOrderRequest(id, input.Items, input.ShippingMethodId,
+            new CheckoutAddress(FullName, Mobile, Line1, Line2, City, State, Pin), q.Total, input.BundleId.HasValue ? null : Cart?.Id,
+            q.AutomaticPromotion ? null : q.CouponCode, q.Bundle?.Id, q.Bundle?.Quantity ?? 1, q.Bundle, q.WalletAmount,
+            q.GiftCardAmount > 0 ? input.GiftCardCode : null, q.GiftCardAmount, q.LoyaltyPoints, q.LoyaltyAmount), lifetime.Token);
+        if (!Owns) return;
+        Order = order; GiftCode = ""; Invalidate();
+        CheckoutAttempt.Clear(who.UserId, id); RecoveryId = null;
+        try { await Shopping.EnsureAsync(true, lifetime.Token); } catch (Exception) { }
+    }, placement: true);
+    private Task RefreshOrder() => Run(async who => { if (Order is { } order) Order = await Api.Order(who, order.OrderId, lifetime.Token); });
+    private Task Pay() => Run(async who =>
+    {
+        if (Order is not { } previous) return;
+        Order = await Api.Order(who, previous.OrderId, lifetime.Token);
+        if (Order.OrderStatus == "Confirmed" && Order.PaymentStatus == "Pending" && !Order.CancellationRequestedAt.HasValue)
+            if (!await PaymentHandoff.OpenAsync(Order.OrderId)) Error = "Unable to open secure checkout in your browser.";
+    });
+    private Task RequestCancel() => Run(async who => { if (Order is { } order) { await Api.Cancel(who, order.OrderId, lifetime.Token); Order = await Api.Order(who, order.OrderId, lifetime.Token); } });
+    private Task Withdraw() => Run(async who => { if (Order is { } order) { await Api.Withdraw(who, order.OrderId, lifetime.Token); Order = await Api.Order(who, order.OrderId, lifetime.Token); } });
+    private async Task Run(Func<SessionIdentity, Task> action, bool placement = false)
+    {
+        if (Busy || disposed || !Owns || owner is not { } who) return; Busy = true; Error = null;
+        try { await action(who); }
+        catch (Exception ex) when (!disposed && Owns)
+        {
+            Error = ApiErrors.Describe(ex);
+            if (placement) { Invalidate(); Error += " Check the previous order request before retrying."; Ready = false; }
+        }
+        catch (Exception) when (disposed || !Owns) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { disposed = true; Session.Changed -= Changed; GiftCode = ""; lifetime.Cancel(); lifetime.Dispose(); }
+}

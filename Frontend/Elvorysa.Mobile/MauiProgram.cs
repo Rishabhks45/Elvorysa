@@ -28,6 +28,9 @@ public static class MauiProgram
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddHttpClient<AccountApi>(Configure)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddHttpClient<CheckoutApi>(Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddSingleton<GuestBag>();
         builder.Services.AddSingleton<CatalogState>();
         builder.Services.AddSingleton<CustomerSession>();
         builder.Services.AddSingleton<ISessionIdentitySource>(sp => sp.GetRequiredService<CustomerSession>());
