@@ -4,6 +4,7 @@
 @inject ApiConfiguration Configuration
 @inject CustomerSession Session
 @inject ShoppingState Shopping
+@inject CatalogState Catalog
 @inject NavigationManager Nav
 <a href="/shop">← Shop</a>
 @if (Loading && Product is null)
@@ -49,6 +50,7 @@
                 <button class="primary" disabled="@(Busy || Selected is null || Selected.AvailableQuantity <= 0)" @onclick="Add">Add to bag</button>
                 <button class="subtle outline" disabled="@Busy" @onclick="ToggleWish">@(Saved ? "♥ Saved" : "♡ Wishlist")</button>
             </div>
+            <button class="subtle outline" @onclick="Compare">Add to compare</button> <a href="/compare">View comparison</a>
             @if (Message is not null) { <p class="notice" role="status">@Message</p> }
             @if (Session.Identity is null) { <p>Sign in to save products or add them to your bag.</p> }
             <details open><summary>Product details</summary><p>@product.Description</p></details>
@@ -64,6 +66,7 @@
             }
         </div>
     </div>
+    <CustomerReviews @key="product.Id" ProductId="@product.Id" />
 }
 @code {
     [Parameter] public string Slug { get; set; } = "";
@@ -86,9 +89,11 @@
         Product = null; Error = Message = Image = null; VariantId = null; Loading = true;
         try
         {
+            var owner = Session.Identity;
             var result = await Api.GetProductAsync(Slug, ct);
             if (ct.IsCancellationRequested) return;
             Product = result;
+            Catalog.RecordView(result, owner);
             Choose(result.Variants.FirstOrDefault(x => x.AvailableQuantity > 0)?.Id ?? result.Variants.FirstOrDefault()?.Id);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
@@ -107,6 +112,10 @@
     private static string Label(PublicProductDetail product, PublicVariantDetail variant) =>
         variant.Options.Count == 0 ? variant.Sku : string.Join(" / ", variant.Options.Select(o =>
             product.VariantAxes.FirstOrDefault(a => a.AttributeId == o.AttributeId)?.Values.FirstOrDefault(v => v.Id == o.AttributeValueId)?.Data.Value ?? variant.Sku));
+    private void Compare()
+    {
+        if (Product is { } product) Message = Catalog.AddComparison(product, Session.Identity) ? "Added to comparison." : "Compare up to four products.";
+    }
     private Task Add() => Selected is { } v ? Mutate(() => Shopping.AddAsync(v.Id, lifetime.Token), "Added to bag.") : Task.CompletedTask;
     private Task ToggleWish()
     {

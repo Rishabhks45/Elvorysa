@@ -1,0 +1,77 @@
+@inject ICatalogApi Api
+@inject CustomerSession Session
+@inject NavigationManager Nav
+@implements IDisposable
+<section class="reviews">
+    <h2>Customer reviews</h2>
+    <p>Verified purchases · Published after moderation.</p>
+    <button class="subtle outline" disabled="@Busy" @onclick="Open">Write a review</button>
+    @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    @if (FormOpen)
+    {
+        <form class="form panel" @onsubmit="Submit" @onsubmit:preventDefault>
+            <label>Rating<select @bind="Rating"><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Average</option><option value="2">2 — Fair</option><option value="1">1 — Poor</option></select></label>
+            <label>Title<input maxlength="200" @bind="Title" /></label>
+            <label>Review<textarea maxlength="4000" rows="4" @bind="Comment"></textarea></label>
+            <button class="primary" type="submit" disabled="@Busy">Submit for moderation</button>
+            <button class="subtle" type="button" disabled="@Busy" @onclick="Close">Cancel</button>
+        </form>
+    }
+    @if (Busy && Data is null) { <div class="skeleton detail-lines" role="status" aria-label="Loading reviews"></div> }
+    @if (Data is { } data)
+    {
+        @if (data.TotalCount == 0) { <p>No published reviews yet.</p> }
+        @foreach (var review in data.Items)
+        {
+            <article class="review" @key="review.Id">
+                <strong aria-label="@($"{review.Rating} of 5 stars")">@(new string('★', Math.Clamp(review.Rating, 0, 5)))</strong>
+                <small>Verified purchase · @review.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</small>
+                <h3>@review.Title</h3><p>@review.Comment</p>
+            </article>
+        }
+        <div class="shop-toolbar">
+            <button class="subtle" disabled="@(Busy || data.Page <= 1)" @onclick="() => Load(data.Page - 1)">Previous</button>
+            <span>Page @data.Page</span>
+            <button class="subtle" disabled="@(Busy || (long)data.Page * data.PageSize >= data.TotalCount)" @onclick="() => Load(data.Page + 1)">Next</button>
+        </div>
+    }
+    @if (Error is not null && !FormOpen) { <button class="subtle" disabled="@Busy" @onclick="() => Load(Data?.Page ?? 1)">Retry reviews</button> }
+</section>
+@code {
+    [Parameter, EditorRequired] public Guid ProductId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private PageResult<ReviewDto>? Data;
+    private bool Busy, FormOpen;
+    private int Rating = 5; private string Title = "", Comment = "";
+    private string? Error, Notice;
+    protected override Task OnInitializedAsync() => Load(1);
+    private async Task Load(int page)
+    {
+        if (Busy) return; Busy = true; Error = null;
+        try { Data = await Api.ReviewsAsync(ProductId, page, lifetime.Token); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    private void Open()
+    {
+        if (Session.Identity is null) { Nav.NavigateTo("/account"); return; }
+        FormOpen = true; Error = Notice = null;
+    }
+    private void Close() { FormOpen = false; Title = Comment = ""; Rating = 5; }
+    private async Task Submit()
+    {
+        if (Busy || Session.Identity is not { } owner) return;
+        Busy = true; Error = Notice = null;
+        try
+        {
+            await Api.SubmitReviewAsync(owner, ProductId, new(Rating, Title, Comment), lifetime.Token);
+            if (ReferenceEquals(owner, Session.Identity)) { Close(); Notice = "Review submitted for moderation."; }
+        }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

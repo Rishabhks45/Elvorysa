@@ -1,0 +1,72 @@
+@page "/collections"
+@page "/collections/{Slug}"
+@implements IDisposable
+@inject ICatalogApi Api
+@inject ApiConfiguration Configuration
+<h1>@(Detail?.Name ?? "Collections")</h1>
+@if (Slug is not null) { <a href="/collections">← All collections</a> }
+@if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Retry">Retry</button></p> }
+@if (Busy && Detail is null && Items.Count == 0) { <div class="skeleton hero" role="status" aria-label="Loading collections"></div> }
+@if (Detail is { } collection)
+{
+    @if (Configuration.ImageUrl(collection.ImageUrl) is { } image) { <img class="banner" src="@image" alt="@collection.Name" /> }
+    <p>@collection.Description</p>
+    @if (collection.Products.Length == 0) { <p>No products available in this collection.</p> }
+    <div class="products">@foreach (var product in collection.Products) { <ProductTile @key="product.Id" Product="@product" /> }</div>
+}
+else if (Slug is null)
+{
+    <div class="products">
+        @foreach (var item in Items)
+        {
+            <a class="master-card" href="@("/collections/" + Uri.EscapeDataString(item.Slug ?? ""))">
+                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                <strong>@item.Name</strong>
+            </a>
+        }
+    </div>
+    @if (!Busy && Error is null && Items.Count == 0) { <p>No collections available.</p> }
+    @if (Items.Count < Total) { <button class="primary" disabled="@Busy" @onclick="More">Load more</button> }
+}
+@code {
+    [Parameter] public string? Slug { get; set; }
+    private readonly List<CmsOption> Items = [];
+    private CmsPublicCollection? Detail;
+    private CancellationTokenSource? request;
+    private string? loaded, Error; private bool initialized, Busy;
+    private int Page, Total, FailedPage = 1;
+    protected override Task OnParametersSetAsync()
+    {
+        if (initialized && loaded == Slug) return Task.CompletedTask;
+        initialized = true; loaded = Slug; Detail = null; Items.Clear(); Page = Total = 0;
+        return Load(1);
+    }
+    private Task Retry() => Load(FailedPage);
+    private Task More() => Load(Page + 1);
+    private async Task Load(int page)
+    {
+        request?.Cancel(); request?.Dispose();
+        var cts = request = new CancellationTokenSource(); var ct = cts.Token;
+        Busy = true; Error = null; FailedPage = page;
+        try
+        {
+            if (Slug is { } slug)
+            {
+                var result = await Api.CollectionAsync(slug, ct);
+                if (!ct.IsCancellationRequested) Detail = result;
+            }
+            else
+            {
+                var result = await Api.CollectionsAsync(page, ct);
+                if (ct.IsCancellationRequested) return;
+                if (page == 1) Items.Clear();
+                foreach (var item in result.Items) if (!Items.Any(x => x.Id == item.Id)) Items.Add(item);
+                Page = result.Page; Total = result.TotalCount;
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(request, cts)) Busy = false; }
+    }
+    public void Dispose() { request?.Cancel(); request?.Dispose(); }
+}

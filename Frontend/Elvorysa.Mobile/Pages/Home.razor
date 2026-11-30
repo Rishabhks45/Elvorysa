@@ -3,6 +3,7 @@
 @inject ICustomerApi Api
 @inject ApiConfiguration Configuration
 <h1>Beauty begins with you.</h1>
+<div class="shop-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/collections">Collections</a><a href="/recently-viewed">Recently viewed</a></div>
 @if (Busy && Data is null)
 {
     <div class="skeleton hero" role="status" aria-label="Loading homepage"></div>
@@ -33,10 +34,10 @@ else
                     <div class="link-grid">
                         @foreach (var item in section.Links)
                         {
-                            <div class="category">
+                            <a class="category" href="@SectionLink(section.Type, item)">
                                 @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
                                 <span>@item.Name</span>
-                            </div>
+                            </a>
                         }
                     </div>
                 }
@@ -45,6 +46,14 @@ else
     }
 }
 @code {
+    private static string SectionLink(string type, CmsOption item) => type switch
+    {
+        "categories" => $"/shop?categoryId={item.Id:D}",
+        "brands" => $"/shop?brandId={item.Id:D}",
+        "collections" when !string.IsNullOrWhiteSpace(item.Slug) => "/collections/" + Uri.EscapeDataString(item.Slug),
+        "products" when !string.IsNullOrWhiteSpace(item.Slug) => "/product/" + Uri.EscapeDataString(item.Slug),
+        _ => "/shop"
+    };
     private readonly CancellationTokenSource lifetime = new();
     private CmsHomepage? Data;
     private bool Busy;

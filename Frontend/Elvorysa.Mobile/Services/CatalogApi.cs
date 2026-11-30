@@ -1,0 +1,44 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Elvorysa.ApiClient;
+using Elvorysa.Contracts;
+using Elvorysa.Mobile.Authentication;
+
+namespace Elvorysa.Mobile.Services;
+
+public interface ICatalogApi
+{
+    Task<CategoryDto[]> CategoriesAsync(CancellationToken ct = default);
+    Task<BrandDto[]> BrandsAsync(CancellationToken ct = default);
+    Task<CatalogFilterMetadata> FiltersAsync(Guid? category, CancellationToken ct = default);
+    Task<PageResult<ProductDto>> ProductsAsync(ProductSearch search, CancellationToken ct = default);
+    Task<PageResult<CmsOption>> CollectionsAsync(int page, CancellationToken ct = default);
+    Task<CmsPublicCollection> CollectionAsync(string slug, CancellationToken ct = default);
+    Task<PageResult<ReviewDto>> ReviewsAsync(Guid product, int page, CancellationToken ct = default);
+    Task<ReviewDto> SubmitReviewAsync(SessionIdentity owner, Guid product, ReviewInput input, CancellationToken ct = default);
+}
+
+public sealed class CatalogApi(HttpClient http, CustomerSession session) : ICatalogApi
+{
+    public Task<CategoryDto[]> CategoriesAsync(CancellationToken ct = default) => http.GetDataAsync<CategoryDto[]>("api/v1/categories", ct);
+    public Task<BrandDto[]> BrandsAsync(CancellationToken ct = default) => http.GetDataAsync<BrandDto[]>("api/v1/brands", ct);
+    public Task<CatalogFilterMetadata> FiltersAsync(Guid? category, CancellationToken ct = default) =>
+        http.GetDataAsync<CatalogFilterMetadata>("api/v1/catalog-filters" + (category is Guid id ? $"?categoryId={id:D}" : ""), ct);
+    public Task<PageResult<ProductDto>> ProductsAsync(ProductSearch search, CancellationToken ct = default) =>
+        http.GetDataAsync<PageResult<ProductDto>>(CatalogRequests.Products(search), ct);
+    public Task<PageResult<CmsOption>> CollectionsAsync(int page, CancellationToken ct = default) =>
+        http.GetDataAsync<PageResult<CmsOption>>($"api/v1/cms/collections?page={page}&pageSize=24", ct);
+    public Task<CmsPublicCollection> CollectionAsync(string slug, CancellationToken ct = default) =>
+        http.GetDataAsync<CmsPublicCollection>("api/v1/cms/collections/" + Uri.EscapeDataString(slug), ct);
+    public Task<PageResult<ReviewDto>> ReviewsAsync(Guid product, int page, CancellationToken ct = default) =>
+        http.GetDataAsync<PageResult<ReviewDto>>($"api/v1/reviews/{product:D}?page={page}&pageSize=12", ct);
+    public async Task<ReviewDto> SubmitReviewAsync(SessionIdentity owner, Guid product, ReviewInput input, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/reviews/{product:D}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await session.GetAccessTokenAsync(ct, owner));
+        request.Content = JsonContent.Create(input);
+        using var response = await http.SendAsync(request, ct);
+        return await response.ReadDataAsync<ReviewDto>(ct);
+    }
+}

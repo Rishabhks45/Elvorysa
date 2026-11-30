@@ -1,0 +1,71 @@
+@page "/compare"
+@inject CatalogState Catalog
+@inject CustomerSession Session
+@inject ICatalogApi Api
+@inject ICustomerApi Products
+@inject ApiConfiguration Configuration
+@implements IDisposable
+<h1>Compare products</h1>
+<p>Compare up to four products. Prices and availability are snapshots; open product details for current values.</p>
+<form class="search" @onsubmit="Search" @onsubmit:preventDefault>
+    <input type="search" placeholder="Search products" @bind="Query" maxlength="200" aria-label="Search products" />
+    <button type="submit" disabled="@Busy">Search</button>
+</form>
+@if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+@foreach (var product in Choices)
+{
+    <div class="shop-toolbar"><a href="@("/product/" + Uri.EscapeDataString(product.Slug))">@product.Name</a><button class="subtle" disabled="@(Busy || Catalog.Comparison.Length >= 4 || Catalog.Comparison.Any(x => x.Id == product.Id))" @onclick="() => Add(product.Slug)">Add</button></div>
+}
+@if (Busy) { <div class="skeleton detail-lines" role="status" aria-label="Loading"></div> }
+@{ var items = Catalog.Comparison; }
+@if (items.Length == 0) { <p>No products selected.</p> }
+else
+{
+    <button class="subtle" @onclick="Catalog.ClearComparison">Clear all</button>
+    <div class="compare-grid">
+        @foreach (var product in items)
+        {
+            <article class="panel" @key="product.Id">
+                <a href="@("/product/" + Uri.EscapeDataString(product.Slug))">
+                    @if (Configuration.ImageUrl(product.Images.FirstOrDefault()?.ImageUrl) is { } image) { <img class="compare-image" src="@image" alt="" /> }
+                    <strong>@product.Name</strong>
+                </a>
+                <p>@product.Brand</p>
+                <p>Price from: @(product.Variants.Count == 0 ? "—" : "₹" + product.Variants.Min(x => x.SellingPrice).ToString("0.00"))</p>
+                <p>In-stock variants: @product.Variants.Count(x => x.AvailableQuantity > 0)</p>
+                <button class="subtle" @onclick="() => Catalog.RemoveComparison(product.Id)">Remove</button>
+            </article>
+        }
+    </div>
+    @foreach (var name in items.SelectMany(x => x.Specifications).Select(x => x.Name).Distinct())
+    {
+        <h2>@name</h2><div class="compare-grid">
+            @foreach (var product in items)
+            {
+                var spec = product.Specifications.FirstOrDefault(x => x.Name == name);
+                <div class="panel"><small>@product.Name</small><p>@(spec?.Value ?? spec?.NumberValue?.ToString() ?? spec?.BooleanValue?.ToString() ?? "—") @spec?.Unit</p></div>
+            }
+        </div>
+    }
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private string Query = ""; private string? Error; private bool Busy;
+    private ProductDto[] Choices = [];
+    private Task Search() => Run(async () => Choices = (await Api.ProductsAsync(new(Query.Trim(), PageSize: 12), lifetime.Token)).Items.ToArray());
+    private Task Add(string slug) => Run(async () =>
+    {
+        var owner = Session.Identity;
+        var product = await Products.GetProductAsync(slug, lifetime.Token);
+        if (!lifetime.IsCancellationRequested && ReferenceEquals(owner, Session.Identity) && !Catalog.AddComparison(product, owner)) Error = "Compare up to four products.";
+    });
+    private async Task Run(Func<Task> action)
+    {
+        if (Busy) return; Busy = true; Error = null;
+        try { await action(); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

@@ -1,0 +1,73 @@
+@page "/categories"
+@page "/brands"
+@implements IDisposable
+@inject CatalogState Catalog
+@inject ApiConfiguration Configuration
+@inject NavigationManager Nav
+<h1>@(IsBrand ? "Shop by brand" : "Shop by category")</h1>
+<button class="subtle" disabled="@Busy" @onclick="Refresh">Refresh</button>
+@if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Refresh">Retry</button></p> }
+@if (Busy && Data is null) { <div class="link-grid">@for (var i = 0; i < 6; i++) { <div class="skeleton master-placeholder"></div> }</div> }
+@if (Data is { } data)
+{
+    @if (IsBrand)
+    {
+        @if (data.Brands.Length == 0) { <p>No brands available.</p> }
+        <div class="link-grid">
+            @foreach (var item in data.Brands) {
+                <a class="master-card" href="@($"/shop?brandId={item.Id:D}")">
+                    @if (Configuration.ImageUrl(item.LogoUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                    else { <div class="master-placeholder">@(item.Name.Length > 0 ? item.Name[..1] : "")</div> }
+                    <strong>@item.Name</strong>
+                </a>
+            }
+        </div>
+    }
+    else
+    {
+        @if (data.Categories.Length == 0) { <p>No categories available.</p> }
+        @foreach (var root in data.Categories.Where(x => x.ParentId is null))
+        {
+            <section>
+                <a class="category-heading" href="@($"/shop?categoryId={root.Id:D}")">
+                    @if (Configuration.ImageUrl(root.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                    <h2>@root.Name</h2><span>Shop all →</span>
+                </a>
+                <div class="link-grid">
+                    @foreach (var child in Descendants(data.Categories, root.Id))
+                    {
+                        <a class="master-card" href="@($"/shop?categoryId={child.Id:D}")">
+                            @if (Configuration.ImageUrl(child.ImageUrl) is { } image) { <img src="@image" alt="" loading="lazy" /> }
+                            else { <div class="master-placeholder">@(child.Name.Length > 0 ? child.Name[..1] : "")</div> }
+                            <strong>@child.Name</strong>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+    }
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private bool IsBrand => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] == "brands";
+    private CatalogMasterSnapshot? Data;
+    private bool Busy; private string? Error;
+    protected override Task OnInitializedAsync() => Load(false);
+    private Task Refresh() => Load(true);
+    private async Task Load(bool force)
+    {
+        if (Busy) return; Busy = true; Error = null;
+        try { Data = await Catalog.MastersAsync(force, lifetime.Token); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
+        finally { Busy = false; }
+    }
+    private static IEnumerable<CategoryDto> Descendants(CategoryDto[] rows, Guid root)
+    {
+        var visited = new HashSet<Guid> { root }; var queue = new Queue<Guid>(); queue.Enqueue(root);
+        while (queue.TryDequeue(out var parent))
+            foreach (var child in rows.Where(x => x.ParentId == parent))
+                if (visited.Add(child.Id)) { queue.Enqueue(child.Id); yield return child; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}
