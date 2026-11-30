@@ -23,6 +23,8 @@ public sealed class AppDelegate : MauiUIApplicationDelegate
         completion(UIBackgroundFetchResult.NoData);
     }
 #endif
+    public override bool ContinueUserActivity(UIApplication application, NSUserActivity userActivity, UIApplicationRestorationHandler completionHandler) =>
+        NativeEvents.Receive(userActivity.WebPageUrl?.AbsoluteString) || base.ContinueUserActivity(application,userActivity,completionHandler);
     public override bool OpenUrl(UIApplication app, NSUrl url, NSDictionary options) =>
         NativeEvents.Receive(url.AbsoluteString) || base.OpenUrl(app, url, options);
 }

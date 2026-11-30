@@ -58,7 +58,7 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
-    if (path == "/robots.txt" || path == "/sitemap.xml" || path.StartsWithSegments("/ui-api")
+    if (path.StartsWithSegments("/.well-known") || path == "/robots.txt" || path == "/sitemap.xml" || path.StartsWithSegments("/ui-api")
         || path.StartsWithSegments("/api/v1/webhooks")
         || path.StartsWithSegments("/uploads")
         || path.StartsWithSegments("/account-avatar")
@@ -76,6 +76,23 @@ app.Use(async (context, next) =>
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapControllers();
+app.MapGet("/.well-known/assetlinks.json", (IConfiguration config) =>
+{
+    var fingerprints=(config.GetSection("MobileLinks:AndroidFingerprints").Get<string[]>()??[])
+        .Select(x=>x.Trim().ToUpperInvariant()).Distinct().ToArray();
+    if(fingerprints.Length==0||fingerprints.Any(x=>!System.Text.RegularExpressions.Regex.IsMatch(x,"^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$")))
+        return Results.NotFound();
+    return Results.Json(new[]{new{relation=new[]{"delegate_permission/common.handle_all_urls"},
+        target=new{ @namespace="android_app",package_name="com.elvorysa.mobile",sha256_cert_fingerprints=fingerprints}}});
+}).AllowAnonymous();
+app.MapGet("/.well-known/apple-app-site-association", (IConfiguration config) =>
+{
+    var team=config["MobileLinks:AppleTeamId"]?.Trim();
+    if(string.IsNullOrEmpty(team)||!System.Text.RegularExpressions.Regex.IsMatch(team,"^[A-Z0-9]{10}$"))
+        return Results.NotFound();
+    return Results.Json(new{applinks=new{apps=Array.Empty<string>(),details=new[]{
+        new{appID=team+".com.elvorysa.mobile",paths=new[]{"/product/*","/collections/*"}}}}});
+}).AllowAnonymous();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.Run();

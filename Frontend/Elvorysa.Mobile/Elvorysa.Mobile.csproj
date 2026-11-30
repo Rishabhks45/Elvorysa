@@ -48,4 +48,7 @@
     <Error Condition="'$(TargetFramework)' == 'net10.0-android' And !Exists('Platforms/Android/Resources/google-services.json')" Text="Firebase Android configuration missing." />
     <Error Condition="'$(TargetFramework)' == 'net10.0-ios' And !Exists('Platforms/iOS/GoogleService-Info.plist')" Text="Firebase iOS configuration missing." />
   </Target>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableVerifiedLinks)' == 'true' And '$(CodesignEntitlements)' == ''">
+    <CodesignEntitlements>Platforms/iOS/AssociatedDomains.entitlements</CodesignEntitlements>
+  </PropertyGroup>
 </Project>
