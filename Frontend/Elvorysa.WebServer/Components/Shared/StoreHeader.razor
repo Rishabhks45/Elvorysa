@@ -92,10 +92,25 @@
         </div>
     </div>
     <div class="nav-border">
-        <nav class="shell elv-category-nav" aria-label="Shop categories">
+        <nav class="shell elv-category-nav" aria-label="Shop categories" aria-busy="@(CategoriesLoading ? "true" : "false")">
             <NavLink href="/shop" Match="NavLinkMatch.All">All beauty</NavLink>
             <NavLink href="/brands">Brands</NavLink>
             <NavLink href="/collections">Collections</NavLink>
+            @if(CategoriesLoading)
+            {
+                <span class="elv-loading-sr" role="status">Loading categories…</span>
+                @foreach(var width in CategoryPlaceholderWidths)
+                {
+                    <span class="elv-category-nav-placeholder" aria-hidden="true">
+                        <span class="elv-skeleton elv-category-nav-label" style="@($"width:{width}px")"></span>
+                        <span class="elv-skeleton elv-category-nav-arrow"></span>
+                    </span>
+                }
+            }
+            else if(CategoriesFailed)
+            {
+                <button type="button" class="elv-category-retry" @onclick="LoadCategories">Retry categories</button>
+            }
             @foreach(var c in Categories.Where(x=>x.ParentId is null))
             {
                 var children=Categories.Where(x=>x.ParentId==c.Id).ToArray();
@@ -135,6 +150,8 @@
 @code
 {
     private CategoryDto[] Categories = [];
+    private bool CategoriesLoading = true, CategoriesFailed;
+    private static readonly int[] CategoryPlaceholderWidths = [66, 32, 32, 76, 88, 30, 140, 83];
     private string Query = "", SignOutError = "";
     private bool SigningOut, HasAvatar, Disposed;
     private long AvatarVersion;
@@ -196,14 +213,22 @@
 
     private async Task LoadCategories()
     {
+        if (Disposed) return;
+        CategoriesLoading = true;
+        CategoriesFailed = false;
         try
         {
             Categories = await Catalog.GetCategoriesAsync();
         }
         catch
         {
+            CategoriesFailed = true;
         }
-        await InvokeAsync(StateHasChanged);
+        finally
+        {
+            CategoriesLoading = false;
+            if (!Disposed) await InvokeAsync(StateHasChanged);
+        }
     }
 
     private void OnSessionChanged() => _ = InvokeAsync(async () =>

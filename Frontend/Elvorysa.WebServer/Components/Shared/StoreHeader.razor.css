@@ -20,3 +20,10 @@
  .elv-header-actions>a.elv-header-action{display:none}
 }
 @media(prefers-reduced-motion:reduce){.elv-search.elv-search-refined{transition:none}}
+
+/* Reserve the category link geometry while the existing catalog request completes. */
+.elv-category-nav-placeholder{display:inline-flex;align-items:center;gap:5px;padding:14px 0;min-height:48px;flex:none;pointer-events:none}
+.elv-category-nav-label{display:block;height:14px;border-radius:4px}
+.elv-category-nav-arrow{display:block;width:9px;height:7px;border-radius:3px}
+.elv-category-retry{font-size:13px;color:#70202d;background:none;border:0;padding:14px 0;text-decoration:underline}
+@media(max-width:760px){.elv-category-nav-placeholder{min-height:40px;padding:10px 0}.elv-category-nav-label{max-width:76px;height:12px}}
