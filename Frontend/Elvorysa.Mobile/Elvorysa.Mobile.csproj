@@ -17,6 +17,10 @@
     <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://api.elvorysa.com/</ElvorysaApiBaseUrl>
     <ElvorysaStoreBaseUrl Condition="'$(ElvorysaStoreBaseUrl)' == ''">https://elvorysa.com/</ElvorysaStoreBaseUrl>
   </PropertyGroup>
+  <!-- Generate an installable APK and preserve AAB support for Google Play releases. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(TargetFramework)' == 'net10.0-android'">
+    <AndroidPackageFormats>apk;aab</AndroidPackageFormats>
+  </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ElvorysaApiBaseUrl" Value="$(ElvorysaApiBaseUrl)" />
     <AssemblyMetadata Include="ElvorysaStoreBaseUrl" Value="$(ElvorysaStoreBaseUrl)" />
