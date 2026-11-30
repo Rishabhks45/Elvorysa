@@ -15,10 +15,12 @@ public sealed class GstInvoiceOptions
 public interface IGstInvoicePdfRenderer
 {
     byte[] Render(GstInvoiceDocument doc);
+    byte[] RenderTestReceipt(TestPaymentReceipt receipt);
 }
 public interface IGstInvoices
 {
     Task<GstInvoiceDocument> Issue(Guid orderId,Guid actor,CancellationToken ct);
+    Task<GstInvoicePdf> TestReceipt(Guid orderId,Guid? customer,CancellationToken ct);
     Task<GstInvoiceDocument> Get(Guid orderId,Guid? customer,CancellationToken ct);
     Task<GstInvoicePdf> Pdf(Guid orderId,Guid? customer,CancellationToken ct);
     Task<GstCreditPreview[]> CreditPreviews(Guid orderId,CancellationToken ct);
@@ -28,6 +30,7 @@ public interface IGstInvoices
 }
 public sealed record IssueGstInvoiceCommand(Guid OrderId,Guid Actor):IRequest<GstInvoiceDocument>;
 public sealed record GstInvoiceQuery(Guid OrderId,Guid? Customer):IRequest<GstInvoiceDocument>;
+public sealed record TestPaymentReceiptQuery(Guid OrderId,Guid? Customer):IRequest<GstInvoicePdf>;
 public sealed record GstInvoicePdfQuery(Guid OrderId,Guid? Customer):IRequest<GstInvoicePdf>;
 public sealed record IssueGstCreditCommand(Guid OrderId,Guid RefundId,Guid Actor):IRequest<GstInvoiceDocument>;
 public sealed record GstIssuedCreditsQuery(Guid OrderId,Guid? Customer):IRequest<GstInvoiceDocument[]>;
@@ -35,11 +38,12 @@ public sealed record GstCreditPdfQuery(Guid OrderId,Guid RefundId,Guid? Customer
 public sealed record GstCreditPreviewsQuery(Guid OrderId):IRequest<GstCreditPreview[]>;
 public sealed class GstInvoiceHandlers(IGstInvoices service):
     IRequestHandler<IssueGstInvoiceCommand,GstInvoiceDocument>,IRequestHandler<GstInvoiceQuery,GstInvoiceDocument>,
-    IRequestHandler<GstInvoicePdfQuery,GstInvoicePdf>,IRequestHandler<GstCreditPreviewsQuery,GstCreditPreview[]>,
+    IRequestHandler<TestPaymentReceiptQuery,GstInvoicePdf>,IRequestHandler<GstInvoicePdfQuery,GstInvoicePdf>,IRequestHandler<GstCreditPreviewsQuery,GstCreditPreview[]>,
     IRequestHandler<IssueGstCreditCommand,GstInvoiceDocument>,IRequestHandler<GstIssuedCreditsQuery,GstInvoiceDocument[]>,IRequestHandler<GstCreditPdfQuery,GstInvoicePdf>
 {
     public Task<GstInvoiceDocument> Handle(IssueGstInvoiceCommand x,CancellationToken ct)=>service.Issue(x.OrderId,x.Actor,ct);
     public Task<GstInvoiceDocument> Handle(GstInvoiceQuery x,CancellationToken ct)=>service.Get(x.OrderId,x.Customer,ct);
+    public Task<GstInvoicePdf> Handle(TestPaymentReceiptQuery x,CancellationToken ct)=>service.TestReceipt(x.OrderId,x.Customer,ct);
     public Task<GstInvoicePdf> Handle(GstInvoicePdfQuery x,CancellationToken ct)=>service.Pdf(x.OrderId,x.Customer,ct);
     public Task<GstInvoiceDocument> Handle(IssueGstCreditCommand x,CancellationToken ct)=>service.IssueCredit(x.OrderId,x.RefundId,x.Actor,ct);
     public Task<GstInvoiceDocument[]> Handle(GstIssuedCreditsQuery x,CancellationToken ct)=>service.IssuedCredits(x.OrderId,x.Customer,ct);

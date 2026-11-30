@@ -38,6 +38,30 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         var doc=await Get(orderId,customer,ct);
         return new(doc.Number.Replace('/','-')+".pdf",pdf.Render(doc));
     }
+    // Test receipts are read-only, never written to the statutory invoice register.
+    public async Task<GstInvoicePdf> TestReceipt(Guid orderId,Guid? customer,CancellationToken ct)
+    {
+        var order=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==orderId&&(!customer.HasValue||x.UserId==customer),ct)??throw Error("Order not found.",404);
+        if(order.PaymentStatus is not ("Paid" or "PartiallyRefunded" or "Refunded"))throw Error("A verified payment is required.",404);
+        var payments=await db.Payments.AsNoTracking().Where(x=>x.OrderId==orderId&&x.Gateway=="Razorpay"&&x.PaidAt!=null&&x.Currency=="INR"&&x.Amount==order.GrandTotal&&(x.Status=="Paid"||x.Status=="PartiallyRefunded"||x.Status=="Refunded")).Take(2).ToListAsync(ct);
+        if(payments.Count!=1)throw Error("Test payment receipt unavailable.",404);
+        var payment=payments[0];
+        if(string.IsNullOrWhiteSpace(payment.TransactionId)||!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==payment.Id&&x.Type=="RazorpayCaptured"&&x.Amount==payment.Amount&&x.GatewayReference==payment.TransactionId,ct))throw Error("Verified capture record is missing.",404);
+        var intents=await db.PaymentTransactions.AsNoTracking().Where(x=>x.PaymentId==payment.Id&&x.Type=="RazorpayCreateIntent").Select(x=>x.ResponseJson).Take(2).ToListAsync(ct);
+        if(intents.Count!=1)throw Error("Test payment mode not confirmed.",404);
+        try
+        {
+            using var json=JsonDocument.Parse(intents[0]??"{}");
+            if(json.RootElement.ValueKind!=JsonValueKind.Object||!json.RootElement.TryGetProperty("Mode",out var mode)||mode.ValueKind!=JsonValueKind.Number||!mode.TryGetInt32(out var value)||value!=(int)PaymentGatewayMode.Test)
+                throw Error("Test receipt is only available for verified Test payments.",404);
+        }
+        catch(JsonException){throw Error("Invalid payment mode.",404);}
+        var lines=await db.OrderItems.AsNoTracking().Where(x=>x.OrderId==orderId).OrderBy(x=>x.Id)
+            .Select(x=>new TestReceiptLine(x.ProductName,x.Sku,x.Quantity,x.UnitPrice,x.Discount,x.TaxAmount,x.Total)).ToArrayAsync(ct);
+        if(lines.Length==0||lines.Sum(x=>x.Total)+order.Shipping!=order.GrandTotal+order.Wallet+order.GiftCardAmount+order.Loyalty)throw Error("Order totals require reconciliation.");
+        var receipt=new TestPaymentReceipt(order.OrderNumber,payment.PaidAt!.Value,payment.TransactionId!,lines,order.Subtotal,order.Discount,order.Tax,order.Shipping,order.Wallet,order.GiftCardAmount,order.Loyalty,payment.Amount);
+        return new("TEST-"+order.Id.ToString("N")+".pdf",pdf.RenderTestReceipt(receipt));
+    }
     public async Task<GstInvoiceDocument> Issue(Guid orderId,Guid actor,CancellationToken ct)
     {
         if(!options.Value.Enabled)throw Error("GST invoice issuance is disabled.",503);

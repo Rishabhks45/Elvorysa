@@ -8,3 +8,6 @@ public sealed record GstInvoiceDocument(Guid Id,string Number,DateTimeOffset Iss
 public sealed record GstInvoicePdf(string FileName,byte[] Content);
 public sealed record GstCreditPreview(Guid RefundId,string InvoiceNumber,DateTimeOffset RefundedAt,decimal RefundAmount,string Status,decimal? Taxable=null,decimal? Cgst=null,decimal? Sgst=null,decimal? Igst=null,string? CreditNoteNumber=null,bool CanIssue=false);
 public sealed record IssueGstInvoiceRequest(Guid OrderId);
+
+public sealed record TestReceiptLine(string Name,string Sku,int Quantity,decimal UnitPrice,decimal Discount,decimal Tax,decimal Total);
+public sealed record TestPaymentReceipt(string OrderNumber,DateTimeOffset PaidAt,string PaymentReference,TestReceiptLine[] Items,decimal Subtotal,decimal Discount,decimal Tax,decimal Shipping,decimal Wallet,decimal GiftCard,decimal Loyalty,decimal PaidAmount);

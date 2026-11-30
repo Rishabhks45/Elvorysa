@@ -15,7 +15,12 @@
         Busy=true;Error="";
         try
         {
-            var file=await Api.Get<GstInvoicePdf>("customer/gst-invoices/"+OrderId+"/pdf");
+            GstInvoicePdf file;
+            try{file=await Api.Get<GstInvoicePdf>("customer/gst-invoices/"+OrderId+"/pdf");}
+            catch(UiApiException e)when(e.Status==404)
+            {
+                file=await Api.Get<GstInvoicePdf>("customer/gst-invoices/"+OrderId+"/test-receipt");
+            }
             await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));
         }
         catch(UiApiException e)when(e.Status==404){Error="Invoice not issued yet. Please contact customer care.";}

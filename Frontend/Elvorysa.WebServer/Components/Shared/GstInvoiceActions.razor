@@ -75,6 +75,7 @@
     {
         @if(Error==""){<p class="muted">@(Admin?"No issued invoice available. Test payments are not eligible for statutory GST invoices.":"Your GST invoice has not been issued yet. Contact customer care if you need assistance.")</p>}
         <button type="button" class="outline-btn" disabled="@Busy" @onclick="Load">Refresh invoice</button>
+        @if(InvoiceMissing){<button type="button" class="outline-btn" disabled="@Busy" @onclick="DownloadTest">Download test receipt (Test payments only)</button>}
         @if(Admin&&AllowIssue&&InvoiceMissing)
         {
             @if(!ConfirmIssue)
@@ -170,6 +171,15 @@
         {
             Busy = false;
         }
+    }
+
+    private async Task DownloadTest()
+    {
+        if(Busy)return;Busy=true;Error="";
+        try{var file=await Api.Get<GstInvoicePdf>(Endpoint+"/test-receipt");await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Could not download test receipt.";}
+        finally{Busy=false;}
     }
 
     private async Task Download()

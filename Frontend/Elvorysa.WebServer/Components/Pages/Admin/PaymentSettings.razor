@@ -18,21 +18,40 @@
 {
     <p class="notice">@Message</p>
 }
+<div class="gateway-config-summary">
+    @foreach(var mode in Enum.GetValues<PaymentGatewayMode>())
+    {
+        var saved=Configs.FirstOrDefault(x=>x.Mode==mode);
+        <section class="panel-box form-grid">
+            <div class="action-row"><strong>@mode configuration</strong><span class="status-pill">@(InitialLoading?"Loading…":saved is null?"Not configured":"Saved")</span></div>
+            @if(saved is not null)
+            {
+                <div><small>Key ID</small><p class="gateway-key">@saved.KeyId</p></div>
+                <p>Key secret: @(saved.HasKeySecret?"•••••••• · Saved":"Not configured")</p>
+                <p>Webhook secret: @(saved.HasWebhookSecret?"•••••••• · Saved":"Not configured")</p>
+                <p>Account ID: @(saved.WebhookAccountId??"Not configured")</p>
+                <small>Updated: @saved.UpdatedAt?.ToLocalTime().ToString("g")</small>
+            }
+            <button type="button" class="outline-btn" disabled="@(Busy||InitialLoading)" @onclick="()=>Choose(mode)">Edit @mode</button>
+        </section>
+    }
+</div>
 <section class="panel-box form-grid">
+    <p class="muted">For security, saved secrets are never returned to the browser. Leave a secret blank to keep it unchanged.</p>
     <div class="action-row">
         <button class="outline-btn" disabled="@Busy" @onclick="()=>Choose(PaymentGatewayMode.Test)">Test mode</button>
         <button class="outline-btn" disabled="@Busy" @onclick="()=>Choose(PaymentGatewayMode.Live)">Live mode</button>
         <strong>@Mode</strong>
     </div>
     <form class="form-grid" @onsubmit="Save" @onsubmit:preventDefault>
-        <label>Key ID<input required @bind="KeyId" autocomplete="off"/></label>
+        <label>Key ID<input required @bind="KeyId" disabled="@(Busy||InitialLoading)" autocomplete="off"/></label>
         <label>
-            Key Secret @(Current?.HasKeySecret==true?"(configured; leave blank to keep)":"(required)")<input type="password" autocomplete="new-password" @bind="KeySecret"/>
+            Key Secret @(Current?.HasKeySecret==true?"(configured; leave blank to keep)":"(required)")<input type="password" autocomplete="new-password" @bind="KeySecret" disabled="@(Busy||InitialLoading)" placeholder="@(Current?.HasKeySecret==true?"Saved — enter to replace":"Enter key secret")"/>
         </label>
         <label>
-            Webhook Secret @(Current?.HasWebhookSecret==true?"(configured; leave blank to keep)":"")<input type="password" autocomplete="new-password" @bind="WebhookSecret"/>
+            Webhook Secret @(Current?.HasWebhookSecret==true?"(configured; leave blank to keep)":"")<input type="password" autocomplete="new-password" @bind="WebhookSecret" disabled="@(Busy||InitialLoading)" placeholder="@(Current?.HasWebhookSecret==true?"Saved — enter to replace":"Enter webhook secret")"/>
         </label>
-        <label>Razorpay Account ID (optional)<input @bind="AccountId"/></label>
+        <label>Razorpay Account ID (optional)<input @bind="AccountId" disabled="@(Busy||InitialLoading)"/></label>
         @if(Current?.PreviousWebhookSecretExpiresAt is {} expiry)
         {
             <p class="muted">Previous secret grace period until @expiry.ToLocalTime().ToString("g")</p>
@@ -56,7 +75,7 @@
         <h2>Webhook inbox · @Mode</h2>
         <button class="outline-btn" disabled="@Busy" @onclick="LoadEvents">Refresh</button>
     </div>
-    <p class="muted">Pending means received, not reconciled. Payments are not activated yet.</p>
+    <p class="muted">Pending means received, not reconciled. Checkout activation depends on backend configuration.</p>
     <div class="table-wrap">
         <table>
             <thead>
@@ -146,11 +165,10 @@
 
     private async Task Choose(PaymentGatewayMode mode)
     {
-        Mode = mode;
-        Page = 1;
-        Error = Message = "";
-        Fill();
-        await LoadEvents();
+        if(Busy||InitialLoading)return;
+        Busy=true;
+        try{Mode=mode;Page=1;Error=Message="";Fill();Events=new([],0,1,50);await LoadEvents();}
+        finally{Busy=false;}
     }
 
     private async Task Move(int by)
@@ -183,8 +201,10 @@
         Error = Message = "";
         try
         {
-            await Api.Save<RazorpayConfigurationDto>("PUT", Path + "/" + Mode, new SaveRazorpayConfigurationRequest { KeyId = KeyId, KeySecret = string.IsNullOrEmpty(KeySecret) ? null : KeySecret, WebhookSecret = string.IsNullOrEmpty(WebhookSecret) ? null : WebhookSecret, WebhookAccountId = string.IsNullOrWhiteSpace(AccountId) ? null : AccountId });
-            Message = "Configuration saved.";
+            var saved = await Api.Save<RazorpayConfigurationDto>("PUT", Path + "/" + Mode, new SaveRazorpayConfigurationRequest { KeyId = KeyId, KeySecret = string.IsNullOrEmpty(KeySecret) ? null : KeySecret, WebhookSecret = string.IsNullOrEmpty(WebhookSecret) ? null : WebhookSecret, WebhookAccountId = string.IsNullOrWhiteSpace(AccountId) ? null : AccountId });
+            Configs=Configs.Where(x=>x.Mode!=saved.Mode).Append(saved).ToArray();
+            Fill();
+            Message = $"{saved.Mode} configuration saved.";
             await Load();
         }
         catch (UiApiException e)

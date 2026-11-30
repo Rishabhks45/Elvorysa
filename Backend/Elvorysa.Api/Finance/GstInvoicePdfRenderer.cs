@@ -11,6 +11,53 @@ public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):I
 {
     private static readonly object Gate=new();
     private static string Money(decimal amount)=>amount.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);
+    public byte[] RenderTestReceipt(TestPaymentReceipt r)
+    {
+        lock(Gate)
+        {
+            QuestPDF.Settings.License=options.Value.PdfLicense switch
+            {
+                "Community"=>LicenseType.Community,"Professional"=>LicenseType.Professional,"Enterprise"=>LicenseType.Enterprise,
+                _=>throw new GatewayConfigurationException("Configure the appropriate PDF library license before generating receipts.",503)
+            };
+            return Document.Create(root=>root.Page(page=>
+            {
+                page.Size(PageSizes.A4);page.Margin(30);page.DefaultTextStyle(x=>x.FontSize(10));
+                page.Header().Column(c=>
+                {
+                    c.Item().Text("ELVORYSA").FontSize(22).Bold().FontColor("#70202D");
+                    c.Item().Text("TEST - NOT A TAX INVOICE").FontSize(18).Bold().FontColor("#B42318");
+                    c.Item().Text("Simulated payment receipt | No real payment or tax invoice");
+                    c.Item().Text("Order: "+r.OrderNumber+" | "+FinanceDates.IndiaDate(r.PaidAt).ToString("dd MMM yyyy"));
+                    c.Item().Text("Test payment reference: "+r.PaymentReference);
+                });
+                page.Content().PaddingVertical(12).Column(c=>
+                {
+                    c.Spacing(8);
+                    c.Item().Table(t=>
+                    {
+                        t.ColumnsDefinition(cols=>{cols.RelativeColumn(3);cols.RelativeColumn();cols.RelativeColumn();cols.RelativeColumn();});
+                        t.Header(h=>{foreach(var label in new[]{"Product / SKU","Qty","Unit price","Total"})h.Cell().Background("#70202D").Padding(5).Text(label).FontColor(Colors.White).Bold();});
+                        foreach(var line in r.Items)
+                        {
+                            t.Cell().Padding(4).Text(line.Name+" / "+line.Sku);
+                            t.Cell().Padding(4).Text(line.Quantity.ToString());
+                            t.Cell().Padding(4).Text(Money(line.UnitPrice));
+                            t.Cell().Padding(4).Text(Money(line.Total));
+                        }
+                    });
+                    c.Item().Text("Subtotal INR "+Money(r.Subtotal));
+                    c.Item().Text("Discount INR "+Money(r.Discount));
+                    c.Item().Text("Order tax calculation INR "+Money(r.Tax));
+                    c.Item().Text("Shipping INR "+Money(r.Shipping));
+                    c.Item().Text("Credits INR "+Money(r.Wallet+r.GiftCard+r.Loyalty));
+                    c.Item().Text("Simulated payment INR "+Money(r.PaidAmount)).Bold().FontSize(15);
+                    c.Item().Text("For testing only. Not valid for tax reporting, accounting or input tax credit.");
+                });
+                page.Footer().AlignCenter().Text("TEST - NOT A TAX INVOICE");
+            })).GeneratePdf();
+        }
+    }
     public byte[] Render(GstInvoiceDocument d)
     {
         lock(Gate)

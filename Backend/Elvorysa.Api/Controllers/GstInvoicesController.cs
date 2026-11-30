@@ -13,6 +13,8 @@ public sealed class GstInvoicesController(ISender sender):ApiControllerBase
     public async Task<ActionResult<ApiResponse<GstInvoiceDocument>>> Issue([FromBody]IssueGstInvoiceRequest input,CancellationToken ct)=>ApiOk(await sender.Send(new IssueGstInvoiceCommand(input.OrderId,Actor),ct));
     [HttpGet("{orderId:guid}")]
     public async Task<ActionResult<ApiResponse<GstInvoiceDocument>>> Get(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoiceQuery(orderId,null),ct));
+    [HttpGet("{orderId:guid}/test-receipt")]
+    public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> TestReceipt(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new TestPaymentReceiptQuery(orderId,null),ct));
     [HttpGet("{orderId:guid}/pdf")]
     public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> Pdf(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoicePdfQuery(orderId,null),ct));
     [HttpPost("{orderId:guid}/credits/{refundId:guid}")]
@@ -32,6 +34,8 @@ public sealed class CustomerGstInvoicesController(ISender sender):ApiControllerB
     public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> CreditPdf(Guid orderId,Guid refundId,CancellationToken ct)=>ApiOk(await sender.Send(new GstCreditPdfQuery(orderId,refundId,Actor),ct));
     [HttpGet("{orderId:guid}")]
     public async Task<ActionResult<ApiResponse<GstInvoiceDocument>>> Get(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoiceQuery(orderId,Actor),ct));
+    [HttpGet("{orderId:guid}/test-receipt")]
+    public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> TestReceipt(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new TestPaymentReceiptQuery(orderId,Actor),ct));
     [HttpGet("{orderId:guid}/pdf")]
     public async Task<ActionResult<ApiResponse<GstInvoicePdf>>> Pdf(Guid orderId,CancellationToken ct)=>ApiOk(await sender.Send(new GstInvoicePdfQuery(orderId,Actor),ct));
 }
