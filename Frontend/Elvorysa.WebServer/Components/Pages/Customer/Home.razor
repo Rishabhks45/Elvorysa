@@ -21,7 +21,24 @@
 </HeadContent>
 <StoreHeader/>
 <main class="shell elv-home">
-    @if(Slides.Length>0)
+    @if(!CmsLoaded)
+    {
+        <section class="hero-section elv-editorial-hero elv-home-hero-loading" role="status">
+            <span class="elv-loading-sr">Loading featured beauty collections…</span>
+            <div class="hero elv-hero elv-hero-skeleton" aria-hidden="true">
+                <div class="hero-copy">
+                    <span class="elv-skeleton elv-home-kicker-placeholder"></span>
+                    <div class="elv-home-title-placeholder"><span class="elv-skeleton"></span><span class="elv-skeleton"></span></div>
+                    <div class="hero-sub elv-home-sub-placeholder"><span class="elv-skeleton"></span><span class="elv-skeleton"></span></div>
+                    <div class="elv-hero-actions"><span class="elv-skeleton elv-home-cta-placeholder"></span><span class="elv-skeleton elv-home-cta-placeholder"></span></div>
+                    <div class="elv-hero-index"><span class="elv-skeleton elv-home-index-placeholder"></span><span class="elv-skeleton elv-home-track-placeholder"></span></div>
+                </div>
+                <div class="elv-hero-visual elv-skeleton"></div>
+            </div>
+            <div class="dots elv-hero-dots" aria-hidden="true">@for(var i=0;i<4;i++){<span class="elv-skeleton elv-home-dot-placeholder"></span>}</div>
+        </section>
+    }
+    else if(Slides.Length>0)
     {
         <section class="hero-section elv-editorial-hero" aria-label="Explore beauty"
                  @onmouseenter="PauseAutoSlide" @onmouseleave="ResumeAutoSlide"
@@ -49,7 +66,7 @@
                     {
                         <source media="(max-width: 640px)" srcset="@Hero.MobileImage"/>
                     }
-                    <img class="hero-image" src="@Hero.Image" alt="@Hero.Title" fetchpriority="high"/></picture>
+                    <img data-elv-home-image="true" class="hero-image" src="@Hero.Image" alt="@Hero.Title" fetchpriority="high"/></picture>
                     <div class="elv-hero-caption">
                         THE BEAUTY COLLECTION
                     </div>
@@ -96,7 +113,7 @@
         <p class="catalog-error" role="alert">@Error</p>
         <button class="outline-btn" @onclick="Load">Retry</button>
     }
-    @if(Cms is {Configured:true})
+    @if(CmsLoaded && Cms is {Configured:true})
     {
         @foreach(var section in Cms.Sections.Where(x=>!x.Type.Equals("hero",StringComparison.OrdinalIgnoreCase)))
         {
@@ -122,7 +139,7 @@
                                 <div class="category-circle">
                                     @if(!string.IsNullOrWhiteSpace(item.ImageUrl))
                                     {
-                                        <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
+                                        <img data-elv-home-image="true" src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
                                     }
                                     else
                                     {
@@ -155,7 +172,7 @@
                             <a class="elv-brand-card cms-store-link" href="@CmsLink(section.Type,item)" @key="item.Id">
                                 @if(!string.IsNullOrWhiteSpace(item.ImageUrl))
                                 {
-                                    <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
+                                    <img data-elv-home-image="true" src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
                                 }
                                 else
                                 {
@@ -187,7 +204,7 @@
                         <div class="cms-collection-media">
                             @if(!string.IsNullOrWhiteSpace(item.ImageUrl))
                             {
-                                <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
+                                <img data-elv-home-image="true" src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
                             }
                             else
                             {
@@ -232,7 +249,7 @@
                                 <a class="elv-brand-card cms-store-link" href="@CmsLink(section.Type,item)" @key="item.Id">
                                     @if(!string.IsNullOrWhiteSpace(item.ImageUrl))
                                     {
-                                        <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
+                                        <img data-elv-home-image="true" src="@item.ImageUrl" alt="@item.Name" loading="lazy"/>
                                     }
                                     else
                                     {
@@ -259,8 +276,8 @@
                 </div>
                 <a class="elv-section-link" href="/shop">All beauty <Icon Name="arrow-right" Size="16"/></a>
             </div>
-            <div class="elv-category-grid">
-                @if(!CategoriesLoaded)
+            <div class="elv-category-grid" aria-busy="@(!CmsLoaded || !CategoriesLoaded)">
+                @if(!CmsLoaded || !CategoriesLoaded)
                 {
                     @for(int i=0;i<8;i++)
                     {
@@ -279,7 +296,7 @@
                             <div class="category-circle">
                                 @if(!string.IsNullOrWhiteSpace(c.ImageUrl))
                                 {
-                                    <img src="@c.ImageUrl" alt="" loading="lazy"/>
+                                    <img data-elv-home-image="true" src="@c.ImageUrl" alt="" loading="lazy"/>
                                 }
                                 else
                                 {
@@ -291,7 +308,7 @@
                     }
                 }
             </div>
-            @if(CategoriesLoaded&&Categories.Length==0)
+            @if(CmsLoaded&&CategoriesLoaded&&Categories.Length==0)
             {
                 <p>No categories available yet.</p>
             }
@@ -308,17 +325,21 @@
                 </div>
                 <a class="elv-section-link" href="/shop">View collection <Icon Name="arrow-right" Size="16"/></a>
             </div>
-            <div class="product-grid elv-product-grid">
-                @if(!ProductsLoaded)
+            <div class="product-grid elv-product-grid" aria-busy="@(!CmsLoaded || !ProductsLoaded)">
+                @if(!CmsLoaded || !ProductsLoaded)
                 {
                     @for(int i=0;i<4;i++)
                     {
-                        <div class="elv-product-loading">
-                            <div class="elv-skeleton">
+                        <article class="product-card elv-product-card elv-home-product-placeholder" aria-hidden="true">
+                            <div class="product-photo elv-skeleton"></div>
+                            <div class="elv-product-body">
+                                <span class="elv-skeleton elv-home-product-brand-placeholder"></span>
+                                <span class="elv-skeleton elv-home-product-title-placeholder"></span>
+                                <span class="elv-skeleton elv-home-product-price-placeholder"></span>
+                                <span class="elv-skeleton elv-home-product-stock-placeholder"></span>
+                                <span class="elv-skeleton elv-home-product-action-placeholder"></span>
                             </div>
-                            <span class="elv-skeleton"></span>
-                            <span class="elv-skeleton"></span>
-                        </div>
+                        </article>
                     }
                 }
                 else
@@ -329,7 +350,7 @@
                     }
                 }
             </div>
-            @if(ProductsLoaded&&Products.Count==0)
+            @if(CmsLoaded&&ProductsLoaded&&Products.Count==0)
             {
                 <div class="empty-state">
                     No products available yet.
@@ -348,12 +369,15 @@
                 </div>
                 <a class="elv-section-link" href="/brands">All brands <Icon Name="arrow-right" Size="16"/></a>
             </div>
-            <div class="elv-brand-grid">
-                @if(!BrandsLoaded)
+            <div class="elv-brand-grid" aria-busy="@(!CmsLoaded || !BrandsLoaded)">
+                @if(!CmsLoaded || !BrandsLoaded)
                 {
                     @for(int i=0;i<6;i++)
                     {
-                        <div class="elv-brand-card elv-skeleton">
+                        <div class="elv-brand-card elv-home-brand-placeholder" aria-hidden="true">
+                            <span class="elv-skeleton elv-home-brand-logo-placeholder"></span>
+                            <span class="elv-skeleton elv-home-brand-name-placeholder"></span>
+                            <span class="elv-skeleton elv-home-brand-link-placeholder"></span>
                         </div>
                     }
                 }
@@ -364,7 +388,7 @@
                         <a class="elv-brand-card" href="@("/shop?brandId="+brand.Id)" @key="brand.Id">
                             @if(!string.IsNullOrWhiteSpace(brand.LogoUrl))
                             {
-                                <img src="@brand.LogoUrl" alt="@brand.Name" loading="lazy"/>
+                                <img data-elv-home-image="true" src="@brand.LogoUrl" alt="@brand.Name" loading="lazy"/>
                             }
                             else
                             {
@@ -376,7 +400,7 @@
                     }
                 }
             </div>
-            @if(BrandsLoaded&&Brands.Length==0)
+            @if(CmsLoaded&&BrandsLoaded&&Brands.Length==0)
             {
                 <p>No brands available yet.</p>
             }
@@ -401,7 +425,7 @@
             }
         </div>
     </section>
-    @if(!HasCmsSection("products") && Products.Count>4)
+    @if(CmsLoaded && ProductsLoaded && !HasCmsSection("products") && Products.Count>4)
     {
         <section class="section" id="new">
             <div class="section-head">
@@ -430,7 +454,7 @@
         </div>
         <div class="look-grid elv-look-grid">
             <a class="look-art" href="@CategoryLink("Makeup")">
-                <img src="/images/editorial/makeup.webp" alt="" loading="lazy"/>
+                <img data-elv-home-image="true" src="/images/editorial/makeup.webp" alt="" loading="lazy"/>
                 <div>
                     <p class="eyebrow">THE EVERYDAY EDIT</p>
                     <h3>Soft glam.<br/>Big confidence.</h3>
@@ -438,7 +462,7 @@
                 </div>
             </a>
             <a class="look-art" href="@CategoryLink("Skin")">
-                <img src="/images/editorial/skincare.webp" alt="" loading="lazy"/>
+                <img data-elv-home-image="true" src="/images/editorial/skincare.webp" alt="" loading="lazy"/>
                 <div>
                     <p class="eyebrow">DAILY RITUALS</p>
                     <h3>Meet your glow.</h3>
@@ -492,7 +516,7 @@
         }
     }
     private HeroSlide Hero => Slides[Math.Clamp(Slide, 0, Slides.Length - 1)];
-    private bool HasCmsSection(string type) => Cms is { Configured: true } && Cms.Sections.Any(x => x.Type.Equals(type, StringComparison.OrdinalIgnoreCase));
+    private bool HasCmsSection(string type) => CmsLoaded && Cms is { Configured: true } && Cms.Sections.Any(x => x.Type.Equals(type, StringComparison.OrdinalIgnoreCase));
 
     private static string CmsLink(string type, CmsOption item) => type.Trim().ToLowerInvariant() switch
     {
@@ -544,7 +568,7 @@
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
-                if (Paused || Slides.Length <= 1)
+                if (!CmsLoaded || Paused || Slides.Length <= 1)
                     continue;
                 if (DateTime.UtcNow - LastSlideChangeUtc < AutoSlideInterval)
                     continue;
@@ -587,7 +611,7 @@
     private CategoryDto[] Categories = [];
     private BrandDto[] Brands = [];
     private IReadOnlyList<ProductDto> Products = [];
-    private bool CategoriesLoaded, BrandsLoaded, ProductsLoaded, Loading;
+    private bool CmsLoaded, CategoriesLoaded, BrandsLoaded, ProductsLoaded, Loading;
     private string Error = "";
     protected override Task OnInitializedAsync() => Load();
 
@@ -613,14 +637,19 @@
         if (Loading)
             return;
         Loading = true;
+        CmsLoaded = CategoriesLoaded = ProductsLoaded = BrandsLoaded = false;
         Error = "";
         try
         {
             await Task.WhenAll(ReadSeo(), Read(async () =>
             {
-                Cms = await PublicStore.Get<CmsHomepage>("cms/homepage");
-                Slide = 0;
-                LastSlideChangeUtc = DateTime.UtcNow;
+                try
+                {
+                    Cms = await PublicStore.Get<CmsHomepage>("cms/homepage");
+                    Slide = 0;
+                    LastSlideChangeUtc = DateTime.UtcNow;
+                }
+                finally { CmsLoaded = true; }
             }), Read(async () =>
             {
                 try { Categories = await PublicStore.Get<CategoryDto[]>("categories"); }

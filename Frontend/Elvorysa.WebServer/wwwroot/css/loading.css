@@ -34,3 +34,36 @@
 @media(max-width:1050px){.catalog-layout .elv-loading-content .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.elv-loading-content .product-grid,.catalog-layout .elv-loading-content .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.elv-skeleton{animation:none!important}}
+
+/* Homepage skeletons use the storefront's real responsive grid, hero and card geometry. */
+.elv-home .elv-hero.elv-hero-skeleton{background:#f4e9e2!important}
+.elv-home .elv-hero-skeleton .hero-copy{animation:none;gap:0}
+.elv-home .elv-hero-skeleton .elv-hero-visual{border-color:#e6d6ca}
+.elv-home-kicker-placeholder{display:block;width:42%;height:12px;margin-bottom:20px}
+.elv-home-title-placeholder{display:grid;gap:10px;width:100%}
+.elv-home-title-placeholder>span{display:block;width:92%;height:clamp(34px,4.1vw,68px)}
+.elv-home-title-placeholder>span:last-child{width:70%}
+.elv-home-sub-placeholder{display:grid;gap:9px;width:100%}
+.elv-home-sub-placeholder>span{height:14px;width:93%}
+.elv-home-sub-placeholder>span:last-child{width:70%}
+.elv-home-cta-placeholder{width:min(42%,160px);height:48px;border-radius:10px}
+.elv-home-index-placeholder{width:35px;height:12px}
+.elv-home-track-placeholder{width:clamp(90px,14vw,220px);height:5px}
+.elv-home-dot-placeholder{width:8px;height:8px;border-radius:50%}
+.elv-home .elv-category-loading>div{max-width:146px}
+.elv-home .elv-home-product-placeholder .product-photo{background:linear-gradient(100deg,#ebe0da 25%,#f8f3ef 50%,#ebe0da 75%);background-size:200% 100%;animation:elv-shimmer 1.4s infinite linear}
+.elv-home-product-placeholder,.elv-home-brand-placeholder{pointer-events:none}
+.elv-home-product-placeholder .elv-skeleton{display:block}
+.elv-home-product-brand-placeholder{height:10px;width:44%}
+.elv-home-product-title-placeholder{height:17px;width:90%}
+.elv-home-product-price-placeholder{height:17px;width:50%}
+.elv-home-product-stock-placeholder{height:11px;width:35%}
+.elv-home-product-action-placeholder{height:42px;width:100%;margin-top:auto;border-radius:5px}
+.elv-home-brand-logo-placeholder{height:50px;width:76%}
+.elv-home-brand-name-placeholder{height:14px;width:65%}
+.elv-home-brand-link-placeholder{height:12px;width:50%}
+/* Native lazy-loaded photos retain the real image element and layout; shimmer only while pending. */
+.elv-home img[data-elv-home-state="loading"]{background:linear-gradient(100deg,#ebe0da 25%,#f8f3ef 50%,#ebe0da 75%);background-size:200% 100%;animation:elv-shimmer 1.4s infinite linear}
+.elv-home .elv-hero-visual:has(img[data-elv-home-state="loading"]),.elv-home .category-circle:has(img[data-elv-home-state="loading"]),.elv-home .product-photo:has(img[data-elv-home-state="loading"]){background:linear-gradient(100deg,#ebe0da 25%,#f8f3ef 50%,#ebe0da 75%);background-size:200% 100%;animation:elv-shimmer 1.4s infinite linear}
+@media(max-width:760px){.elv-home-title-placeholder>span{height:clamp(32px,8vw,44px);margin-inline:auto}.elv-home-sub-placeholder>span{margin-inline:auto}.elv-home-cta-placeholder{height:42px}.elv-home .elv-hero-skeleton .hero-copy{min-height:0}}
+@media(prefers-reduced-motion:reduce){.elv-home .elv-skeleton,.elv-home img[data-elv-home-state="loading"],.elv-home .elv-hero-visual:has(img[data-elv-home-state="loading"]),.elv-home .category-circle:has(img[data-elv-home-state="loading"]),.elv-home .product-photo:has(img[data-elv-home-state="loading"]){animation:none!important}}

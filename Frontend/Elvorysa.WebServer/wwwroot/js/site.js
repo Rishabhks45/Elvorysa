@@ -216,3 +216,34 @@ window.elvorysaDownloadInvoice = function (name, base64) {
   document.addEventListener('error', e => { if(e.target instanceof HTMLImageElement) settle(e.target); }, true);
   document.querySelectorAll(selector).forEach(settle);
 })();
+
+// Track actual homepage image loads, including CMS streaming and interactive renders.
+(() => {
+  const selector = '.elv-home img[data-elv-home-image], .elv-home img[data-elv-progressive]';
+  const update = image => {
+    if (!image.matches?.(selector)) return;
+    image.dataset.elvHomeState = !image.complete ? 'loading' : image.naturalWidth > 0 ? 'ready' : 'error';
+  };
+  const scan = root => {
+    if (!(root instanceof Element)) return;
+    update(root);
+    root.querySelectorAll(selector).forEach(update);
+  };
+  document.addEventListener('load', e => { if(e.target instanceof HTMLImageElement) update(e.target); }, true);
+  document.addEventListener('error', e => { if(e.target instanceof HTMLImageElement) update(e.target); }, true);
+  document.querySelectorAll(selector).forEach(update);
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        const target = record.target;
+        if (target instanceof HTMLImageElement) update(target);
+        else if (target instanceof HTMLSourceElement) {
+          const image = target.parentElement?.querySelector('img');
+          if (image) update(image);
+        }
+      } else {
+        record.addedNodes.forEach(scan);
+      }
+    }
+  }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['src','srcset']});
+})();
