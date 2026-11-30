@@ -9,6 +9,8 @@ namespace Elvorysa.Api.Controllers;
 [Route("api/v1/admin/email-notifications")]
 public sealed class EmailNotificationsController(ISender sender):ApiControllerBase
 {
+    [HttpPost("logs/{id:guid}/retry")]
+    public async Task<ActionResult<ApiResponse<bool>>> Retry(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new RetryEmailDeliveryCommand(id,Actor),ct));
     [HttpGet("logs")]
     public async Task<ActionResult<ApiResponse<EmailDeliveryOverview>>> Logs(int page=1,CancellationToken ct=default)
         =>ApiOk(await sender.Send(new EmailDeliveryLogsQuery(page),ct));

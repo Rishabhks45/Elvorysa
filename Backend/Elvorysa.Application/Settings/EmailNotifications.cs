@@ -47,6 +47,7 @@ public static class EmailTemplates
 public interface IEmailNotificationAdmin
 {
     Task<EmailDeliveryOverview> Logs(int page,CancellationToken ct);
+    Task<bool> Retry(Guid id,Guid actor,CancellationToken ct);
     Task<CartReminderPreference> Preference(Guid userId,CancellationToken ct);
     Task<CartReminderPreference> SavePreference(Guid userId,bool enabled,CancellationToken ct);
 }
@@ -61,4 +62,10 @@ public sealed class EmailNotificationHandlers(IEmailNotificationAdmin service):
     public Task<EmailDeliveryOverview> Handle(EmailDeliveryLogsQuery x,CancellationToken ct)=>service.Logs(x.Page,ct);
     public Task<CartReminderPreference> Handle(CartReminderPreferenceQuery x,CancellationToken ct)=>service.Preference(x.Actor,ct);
     public Task<CartReminderPreference> Handle(SaveCartReminderPreferenceCommand x,CancellationToken ct)=>service.SavePreference(x.Actor,x.Enabled,ct);
+}
+
+public sealed record RetryEmailDeliveryCommand(Guid Id,Guid Actor):IRequest<bool>;
+public sealed class RetryEmailDeliveryHandler(IEmailNotificationAdmin service):IRequestHandler<RetryEmailDeliveryCommand,bool>
+{
+    public Task<bool> Handle(RetryEmailDeliveryCommand x,CancellationToken ct)=>service.Retry(x.Id,x.Actor,ct);
 }

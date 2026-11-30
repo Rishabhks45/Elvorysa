@@ -8,6 +8,7 @@
         </div>
         <button type="button" class="outline-btn" disabled="@Busy" @onclick="Refresh">Refresh</button>
     </div>
+    @if(Message!=""){<p class="notice" role="status">@Message</p>}
     @if(Error!="")
     {
         <p class="catalog-error" role="alert">@Error</p>
@@ -48,6 +49,7 @@
                         <th>Attempts</th>
                         <th>Next attempt / completed</th>
                         <th>Last result</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -62,6 +64,7 @@
                             <td>@row.Attempts</td>
                             <td>@Date(row.CompletedAt??row.NextAttemptAt)</td>
                             <td>@row.LastResult</td>
+                            <td>@if(row.CanRetry){<button class="outline-btn" disabled="@Busy" @onclick="()=>Retry(row.Id)">Retry failed email</button>}</td>
                         </tr>
                     }
                 </tbody>
@@ -80,7 +83,16 @@
     private bool InitialLoading = true;
     private EmailDeliveryOverview? Data;
     private bool Busy;
-    private string Error = "";
+    private string Error = "",Message="";
+    private async Task Retry(Guid id)
+    {
+        if(Busy)return;Busy=true;Error=Message="";
+        try{await Api.Save<bool>("POST","admin/email-notifications/logs/"+id+"/retry",new{});Message="Email requeued. Recipient and consent will be checked again.";}
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error="Unable to requeue email.";}
+        finally{Busy=false;}
+        if(Error=="")await Refresh();
+    }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)

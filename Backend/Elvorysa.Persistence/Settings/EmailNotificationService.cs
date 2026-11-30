@@ -18,14 +18,34 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
 {
     private EmailNotificationOptions Config=>options.Value;
     private DateTimeOffset Now=>clock.GetUtcNow();
+    private static readonly string[] RetryableResults=["RetryLimit","PreparationRetryLimit","SmtpPermanentReject","InvalidActiveTemplate","InvalidRenderedTemplate"];
     public async Task<EmailDeliveryOverview> Logs(int page,CancellationToken ct)
     {
         if(page is <1 or >10000)throw new CatalogException("Invalid page.");
         var q=db.EmailOutbox.AsNoTracking();
         var count=await q.CountAsync(ct);
+        var now=Now;var oldest=now.AddDays(-7);var cutoff=Config.DeliverEventsAfterUtc??DateTimeOffset.MaxValue;
+        var configured=Config.Enabled&&Config.Configured;
         var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenBy(x=>x.Id).Skip((page-1)*24).Take(24)
-            .Select(x=>new EmailDeliveryDto(x.Id,x.Code,x.Status,x.Attempts,x.CreatedAt,x.NextAttemptAt,x.CompletedAt,x.LastResult)).ToListAsync(ct);
+            .Select(x=>new EmailDeliveryDto(x.Id,x.Code,x.Status,x.Attempts,x.CreatedAt,x.NextAttemptAt,x.CompletedAt,x.LastResult,
+                configured&&x.Status=="Failed"&&x.LastResult!=null&&RetryableResults.Contains(x.LastResult)&&x.CreatedAt>=oldest&&x.CreatedAt>=cutoff&&
+                !db.UserActivityLogs.Any(l=>l.EntityName=="EmailOutbox"&&l.EntityId==x.Id&&l.Action=="EmailDeliveryManuallyRequeued"))).ToListAsync(ct);
         return new(Config.Enabled,Config.Configured,Config.RecoveryEnabled,new(rows,count,page,24));
+    }
+    public async Task<bool> Retry(Guid id,Guid actor,CancellationToken ct)
+    {
+        if(!Config.Enabled||!Config.Configured)throw new CatalogException("Email delivery is disabled or not configured.",503);
+        var now=Now;var oldest=now.AddDays(-7);var cutoff=Config.DeliverEventsAfterUtc!.Value;
+        await using var tx=await db.Database.BeginTransactionAsync(ct);
+        var row=await db.EmailOutbox.FromSqlInterpolated($"SELECT * FROM email_outbox WHERE id={id} FOR UPDATE").SingleOrDefaultAsync(ct)
+            ??throw new CatalogException("Email event not found.",404);
+        if(row.Status!="Failed"||row.LastResult is null||!RetryableResults.Contains(row.LastResult)||row.CreatedAt<oldest||row.CreatedAt<cutoff)
+            throw new CatalogException("Only definitively failed, recent deliveries may be retried. Investigate uncertain outcomes separately.",409);
+        if(await db.UserActivityLogs.AnyAsync(l=>l.EntityName=="EmailOutbox"&&l.EntityId==row.Id&&l.Action=="EmailDeliveryManuallyRequeued",ct))
+            throw new CatalogException("This event has already received a manual retry.",409);
+        db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityName="EmailOutbox",EntityId=row.Id,Action="EmailDeliveryManuallyRequeued",CreatedAt=now,OldValues=JsonSerializer.Serialize(new{row.Attempts,row.LastResult})});
+        row.Status="Retry";row.Attempts=0;row.NextAttemptAt=now;row.CompletedAt=null;row.LastResult="ManualRetryRequested";
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return true;
     }
     public async Task<CartReminderPreference> Preference(Guid userId,CancellationToken ct)
     {
