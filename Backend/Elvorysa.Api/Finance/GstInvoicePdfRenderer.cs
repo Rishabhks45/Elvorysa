@@ -10,16 +10,25 @@ namespace Elvorysa.Api.Finance;
 public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):IGstInvoicePdfRenderer
 {
     private static readonly object Gate=new();
+    // Match Vargshala's Community default for eligible deployments.
+    // Operators must choose Professional or Enterprise when required.
+    internal static LicenseType ResolveLicense(string? configured)
+    {
+        if(string.IsNullOrWhiteSpace(configured))return LicenseType.Community;
+        return configured.Trim().ToUpperInvariant() switch
+        {
+            "COMMUNITY"=>LicenseType.Community,
+            "PROFESSIONAL"=>LicenseType.Professional,
+            "ENTERPRISE"=>LicenseType.Enterprise,
+            _=>throw new GatewayConfigurationException("Unsupported PDF license setting. Use Community, Professional or Enterprise as appropriate.",503)
+        };
+    }
     private static string Money(decimal amount)=>amount.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);
     public byte[] RenderTestReceipt(TestPaymentReceipt r)
     {
         lock(Gate)
         {
-            QuestPDF.Settings.License=options.Value.PdfLicense switch
-            {
-                "Community"=>LicenseType.Community,"Professional"=>LicenseType.Professional,"Enterprise"=>LicenseType.Enterprise,
-                _=>throw new GatewayConfigurationException("Configure the appropriate PDF library license before generating receipts.",503)
-            };
+            QuestPDF.Settings.License=ResolveLicense(options.Value.PdfLicense);
             return Document.Create(root=>root.Page(page=>
             {
                 page.Size(PageSizes.A4);page.Margin(30);page.DefaultTextStyle(x=>x.FontSize(10));
@@ -62,12 +71,7 @@ public sealed class GstInvoicePdfRenderer(IOptions<GstInvoiceOptions> options):I
     {
         lock(Gate)
         {
-            // Require the operator to explicitly select a license they are entitled to use.
-            QuestPDF.Settings.License=options.Value.PdfLicense switch
-            {
-                "Community"=>LicenseType.Community,"Professional"=>LicenseType.Professional,"Enterprise"=>LicenseType.Enterprise,
-                _=>throw new GatewayConfigurationException("Configure the appropriate PDF library license before generating invoices.",503)
-            };
+            QuestPDF.Settings.License=ResolveLicense(options.Value.PdfLicense);
             QuestPDF.Settings.ThrowOnMissingTextGlyphs=true;
             return Document.Create(root=>root.Page(page=>
             {

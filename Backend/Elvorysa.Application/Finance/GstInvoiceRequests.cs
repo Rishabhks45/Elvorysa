@@ -10,7 +10,7 @@ public sealed class GstInvoiceOptions
     public bool MixedTenderEnabled {get;set;}
     public bool CreditNotesEnabled {get;set;}
     public string? CreditNotePrefix {get;set;}
-    public string? PdfLicense {get;set;}
+    public string? PdfLicense {get;set;} = "Community";
 }
 public interface IGstInvoicePdfRenderer
 {
