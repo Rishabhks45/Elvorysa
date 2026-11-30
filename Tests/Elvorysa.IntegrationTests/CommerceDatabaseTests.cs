@@ -332,5 +332,36 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(0m,sale.Captured);Assert.Equal(110m,sale.StoreCreditsApplied);Assert.Equal(110m,sale.WalletRefunded);
         Assert.Equal(0m,sale.LifetimeRefunded);
 
+        // Isolated CI fixture only: Live-mode intent with fake provider, synthetic GSTIN,
+        // historical HSN and seller, no external payment or statutory issuance.
+        var storedProduct=await db.Products.SingleAsync(x=>x.Id==product,ct);
+        storedProduct.HsnCode="33049990";
+        var settings=new Elvorysa.Persistence.Settings.StoreSettingsService(db,clock);
+        await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        await settings.SaveBusiness(new BusinessSettingsInput{LegalName="CI fixture seller",TradeName="CI fixture",
+            Gstin="07ABCDE1234F1Z2",StateCode="07",PostalCode="110001",City="Delhi",Address="CI address",InvoicePrefix="CI"},admin.Id,ct);
+        db.ChangeTracker.Clear();
+        options.Value.Mode="Live";
+        var liveOrder=await checkout.Place(customer.Id,new(Guid.NewGuid(),[new(variant.Id,1)],shipping.Id,address,110m),ct);db.ChangeTracker.Clear();
+        var fakeLiveGateway=new TestGateway{Captured=true};
+        var livePayments=new RazorpayPayments(db,creds,fakeLiveGateway,options,clock);
+        var liveSession=await livePayments.CreateAsync(liveOrder.OrderId,customer.Id,ct);db.ChangeTracker.Clear();
+        var liveRemote=Assert.Single(await fakeLiveGateway.GetOrderPaymentsAsync(await creds.ReadAsync(PaymentGatewayMode.Live,ct),liveSession.GatewayOrderId,ct));
+        var liveSig=Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes("fixture-api-secret"),Encoding.UTF8.GetBytes(liveSession.GatewayOrderId+"|"+liveRemote.Id)));
+        Assert.Equal("Paid",(await livePayments.VerifyAsync(liveOrder.OrderId,customer.Id,new(liveSession.GatewayOrderId,liveRemote.Id,liveSig),ct)).Status);db.ChangeTracker.Clear();
+        var automaticOptions=Options.Create(new Elvorysa.Application.Finance.GstInvoiceOptions{
+            Enabled=true,AutomaticIssuanceEnabled=true,AutomaticIssuanceAfterUtc=clock.GetUtcNow().AddMinutes(-10),PdfLicense="Community"});
+        var automatic=new Elvorysa.Persistence.Finance.GstInvoiceService(db,automaticOptions,new Elvorysa.Api.Finance.GstInvoicePdfRenderer(automaticOptions),clock);
+        var guardedFulfillment=new FulfillmentService(db,stock,clock,invoices:automaticOptions);
+        await guardedFulfillment.Transition(liveOrder.OrderId,admin.Id,new("Processing"),ct);db.ChangeTracker.Clear();
+        await guardedFulfillment.Transition(liveOrder.OrderId,admin.Id,new("Packed"),ct);db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<GatewayConfigurationException>(()=>guardedFulfillment.Transition(liveOrder.OrderId,admin.Id,new("Shipped","CI courier","CI-live-"+suffix),ct));db.ChangeTracker.Clear();
+        Assert.Contains(liveOrder.OrderId,await automatic.AutomaticCandidates(automaticOptions.Value.AutomaticIssuanceAfterUtc!.Value,0,100,ct));
+        var issued=await automatic.IssueAutomatically(liveOrder.OrderId,ct);db.ChangeTracker.Clear();
+        Assert.Equal(110m,issued.Data.Total);
+        Assert.Equal(issued.Id,(await automatic.IssueAutomatically(liveOrder.OrderId,ct)).Id);db.ChangeTracker.Clear();
+        Assert.Single(await db.Invoices.AsNoTracking().Where(x=>x.OrderId==liveOrder.OrderId).ToListAsync(ct));
+        await guardedFulfillment.Transition(liveOrder.OrderId,admin.Id,new("Shipped","CI courier","CI-live-"+suffix),ct);db.ChangeTracker.Clear();
+
     }
 }

@@ -64,10 +64,10 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
     }
     public Task<GstInvoiceDocument> Issue(Guid orderId,Guid actor,CancellationToken ct)=>IssueCore(orderId,actor,ct);
 
-    public async Task<IReadOnlyList<Guid>> AutomaticCandidates(DateTimeOffset cutoff,int offset,int limit,CancellationToken ct)
+    internal static IQueryable<Guid> LivePaidOrders(ElvorysaDbContext db,DateTimeOffset cutoff)
     {
         var live="{\"Mode\":2}";
-        var paid=db.Payments.FromSqlInterpolated($"""
+        return db.Payments.FromSqlInterpolated($"""
             SELECT p.* FROM payments p
             WHERE p.status='Paid' AND p.currency='INR' AND p.paid_at >= {cutoff}
               AND EXISTS (SELECT 1 FROM payment_transactions t WHERE t.payment_id=p.id
@@ -75,6 +75,11 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
                       (p.gateway='StoreCredits' AND t.type='StoreCreditsCaptured'))
                  AND t.response_json @> CAST({live} AS jsonb))
             """).AsNoTracking().Select(p=>p.OrderId);
+    }
+
+    public async Task<IReadOnlyList<Guid>> AutomaticCandidates(DateTimeOffset cutoff,int offset,int limit,CancellationToken ct)
+    {
+        var paid=LivePaidOrders(db,cutoff);
         return await db.Orders.AsNoTracking().Where(o=>paid.Contains(o.Id)&&o.PaymentStatus=="Paid"&&
             (o.OrderStatus=="Confirmed"||o.OrderStatus=="Processing"||o.OrderStatus=="Packed")&&
             o.CancellationRequestedAt==null&&!db.Invoices.Any(i=>i.OrderId==o.Id))

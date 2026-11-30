@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elvorysa.Persistence.Payments;
 
 // Single complete shipment and one order line per return request.
-public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService stock,TimeProvider clock,Microsoft.Extensions.Options.IOptions<RewardsEngineOptions>? rewards=null):IFulfillmentService
+public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService stock,TimeProvider clock,Microsoft.Extensions.Options.IOptions<RewardsEngineOptions>? rewards=null,Microsoft.Extensions.Options.IOptions<Elvorysa.Application.Finance.GstInvoiceOptions>? invoices=null):IFulfillmentService
 {
     private DateTimeOffset Now=>clock.GetUtcNow();
     private static GatewayConfigurationException Error(string message,int status=409)=>new(message,status);
@@ -103,6 +103,10 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
         if(!allowed)throw Error("Invalid order status transition.");
         if(request.Status=="Shipped")
         {
+            if(invoices?.Value is {Enabled:true,AutomaticIssuanceEnabled:true,AutomaticIssuanceAfterUtc:{} cutoff}
+                &&await Elvorysa.Persistence.Finance.GstInvoiceService.LivePaidOrders(db,cutoff).AnyAsync(id=>id==o.Id,ct)
+                &&!await db.Invoices.AnyAsync(i=>i.OrderId==o.Id,ct))
+                throw Error("GST invoice is pending. Issue or reconcile the invoice before dispatch.");
             var courier=Required(request.Courier,100);var tracking=Required(request.TrackingNumber,120);
             if(await db.Shipments.AnyAsync(x=>x.OrderId==o.Id,ct))throw Error("Order already has a shipment.");
             if(await db.Shipments.AnyAsync(x=>x.Courier==courier&&x.Awb==tracking,ct))throw Error("Tracking number already assigned.");
