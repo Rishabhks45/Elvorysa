@@ -26,9 +26,9 @@
         </div>
         <span class="muted">@Visible.Count() records</span>
     </div>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(!Visible.Any()))
     {
-        <p>Loading…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -42,6 +42,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&!Visible.Any())
+                {
+                    <TableSkeletonRows Columns="@(Columns.Length+1)" Rows="5"/>
+                }
                 @foreach(var row in Visible)
                 {
                     <tr @key="row.Id">
@@ -59,7 +63,7 @@
                 }
             </tbody>
         </table>
-        @if(!Visible.Any()&&!Busy)
+        @if(!InitialLoading&&!Visible.Any()&&!Busy)
         {
             <p class="empty-state">No matching records.</p>
         }
@@ -148,6 +152,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     [Parameter]
     public string Kind { get; set; } = "";
     private string Singular => Kind switch
@@ -219,6 +224,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }

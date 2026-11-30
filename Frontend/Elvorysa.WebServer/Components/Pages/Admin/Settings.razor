@@ -20,8 +20,8 @@
 @if(!Ready)
 {
     <section class="panel-box">
-        <p>@(Busy?"Loading business settings…":"Settings unavailable.")</p>
-        <button class="outline-btn" disabled="@Busy" @onclick="Load">Retry</button>
+        @if(InitialLoading||Busy){<LoadingContent Kind="checkout" Label="Loading business settings…"/>}
+        else{<p>Settings unavailable.</p><button class="outline-btn" @onclick="Load">Retry</button>}
     </section>
 }
 else
@@ -84,6 +84,7 @@ else
 
 @code
 {
+    private bool InitialLoading = true;
     private void Unapprove() => Input.PoliciesApproved = false;
 
     private const string Endpoint = "admin/store-settings/business";
@@ -95,6 +96,7 @@ else
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

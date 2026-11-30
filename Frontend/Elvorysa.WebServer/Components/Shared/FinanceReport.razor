@@ -24,9 +24,9 @@
     {
         <p class="catalog-error" role="alert">@Error</p>
     }
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Rows.Count==0))
     {
-        <p role="status">Loading report…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     @if(LoadedMode==PaymentGatewayMode.Test)
     {
@@ -51,6 +51,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Rows.Count==0)
+                {
+                    <TableSkeletonRows Columns="@(Headers.Length+((Kind=="sales"||Kind=="invoices")?1:0))" Rows="5"/>
+                }
                 @foreach(var row in Rows)
                 {
                     <tr>
@@ -68,7 +72,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&TotalCount==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&TotalCount==0&&Error=="")
     {
         <div class="empty-state">
             No records in this date range and payment mode.
@@ -121,6 +125,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     [Parameter]
     public string Kind { get; set; } = "sales";
     private string Heading => Kind switch
@@ -169,6 +174,7 @@
         if (firstRender)
         {
             await Search();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

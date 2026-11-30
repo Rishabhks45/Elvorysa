@@ -23,6 +23,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&(Tax?Taxes.Length==0:Shipping.Length==0))
+                {
+                    <TableSkeletonRows Columns="4" Rows="5"/>
+                }
                 @if(Tax)
                 {
                     @foreach(var x in Taxes)
@@ -52,7 +56,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&(Tax?Taxes.Length==0:Shipping.Length==0))
+    @if(!InitialLoading&&!Busy&&(Tax?Taxes.Length==0:Shipping.Length==0))
     {
         <p>No configured records.</p>
     }
@@ -88,6 +92,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     [Parameter]
     public bool Tax { get; set; }
     private TaxRateDto[] Taxes = [];
@@ -104,6 +109,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }

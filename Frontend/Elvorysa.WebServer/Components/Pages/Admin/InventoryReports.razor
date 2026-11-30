@@ -10,7 +10,11 @@
 {
     <p class="catalog-error">@Error</p>
 }
-@if(Report is {} r)
+@if(InitialLoading)
+{
+    <div class="metric-grid">@for(var i=0;i<3;i++){<article class="panel-box metric"><span class="elv-skeleton elv-loading-line"></span><span class="elv-skeleton elv-loading-metric"></span></article>}</div>
+}
+else if(Report is {} r)
 {
     <div class="metric-grid">
         <article class="panel-box metric">
@@ -31,6 +35,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private InventoryReportDto? Report;
     private string Error = "";
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -49,6 +54,7 @@
             {
                 Error = "Unable to load valuation.";
             }
+            InitialLoading = false;
             StateHasChanged();
         }
     }

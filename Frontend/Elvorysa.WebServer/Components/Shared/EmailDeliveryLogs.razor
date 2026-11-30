@@ -12,9 +12,14 @@
     {
         <p class="catalog-error" role="alert">@Error</p>
     }
-    @if(Busy)
+    @if((InitialLoading||Busy)&&Data is null)
     {
-        <p role="status">Loading delivery logs…</p>
+        <div class="finance-metrics">@for(var i=0;i<4;i++){<div class="finance-metric"><span class="elv-skeleton elv-loading-line"></span><span class="elv-skeleton elv-loading-metric"></span></div>}</div>
+        <LoadingContent Kind="rows" Count="4" Label="Loading delivery logs…"/>
+    }
+    else if(Busy)
+    {
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     @if(Data is {} data)
     {
@@ -72,6 +77,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private EmailDeliveryOverview? Data;
     private bool Busy;
     private string Error = "";
@@ -80,6 +86,7 @@
         if (firstRender)
         {
             await Load(1);
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

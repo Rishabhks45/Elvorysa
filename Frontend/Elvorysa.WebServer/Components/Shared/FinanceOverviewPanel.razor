@@ -22,9 +22,14 @@
         </label>
         <button class="outline-btn" type="submit" disabled="@Busy">Apply</button>
     </form>
-    @if(Busy)
+    @if((InitialLoading||Busy)&&Data is null)
     {
-        <p role="status">Loading finance data…</p>
+        <div class="finance-metrics">@for(var i=0;i<6;i++){<div class="finance-metric"><span class="elv-skeleton elv-loading-line"></span><span class="elv-skeleton elv-loading-metric"></span></div>}</div>
+        <LoadingContent Kind="rows" Count="4" Label="Loading finance data…"/>
+    }
+    else if(Busy)
+    {
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     @if(Error!="")
     {
@@ -101,6 +106,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private FinanceOverview? Data;
     private bool Busy;
     private string Error = "";
@@ -111,6 +117,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

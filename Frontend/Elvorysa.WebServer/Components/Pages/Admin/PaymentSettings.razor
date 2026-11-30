@@ -69,6 +69,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Events.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="5" Rows="5"/>
+                }
                 @foreach(var e in Events.Items)
                 {
                     <tr>
@@ -91,6 +95,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private const string Path = "admin/payment-gateways/razorpay";
     private RazorpayConfigurationDto[] Configs = [];
     private PaymentGatewayMode Mode = PaymentGatewayMode.Test;
@@ -104,6 +109,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }
