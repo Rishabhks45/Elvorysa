@@ -121,7 +121,11 @@
             foreach(var row in rows){ItemsById[row.Id]=row;Missing.Remove(row.Id);}
             foreach(var id in ids)if(!ItemsById.ContainsKey(id))Missing.Add(id);
         }
-        catch(UiApiException ex){if(!Disposed&&version==Version&&request==ResolveVersion)SelectedError=ex.Message;}
+        catch(UiApiException ex)
+        {
+            if(!Disposed&&version==Version&&request==ResolveVersion)
+                SelectedError=ex.Status>=500?$"Unable to load saved {Kind} (HTTP {ex.Status}). Your selections are preserved. Retry or check the Backend API logs.":ex.Message;
+        }
         catch{if(!Disposed&&version==Version&&request==ResolveVersion)SelectedError="Unable to load selected items.";}
         finally{if(!Disposed&&version==Version&&request==ResolveVersion)Resolving=false;}
     }
