@@ -23,6 +23,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Audit mobile routes and literal links
+        run: python3 Tests/mobile-route-audit.py
       - name: Restore MAUI Android workload
         run: dotnet workload install maui-android
       - name: Restore Android project

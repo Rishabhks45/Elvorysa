@@ -15,6 +15,11 @@ public static class MauiProgram
         builder.Services.AddMauiBlazorWebView();
         var settings = ApiConfiguration.Load();
         builder.Services.AddSingleton(settings);
+        builder.Services.AddSingleton(sp => new PublicCatalogCache(
+            Path.Combine(Microsoft.Maui.Storage.FileSystem.CacheDirectory, "elvorysa-public-v1"),
+            settings.BaseAddress.AbsoluteUri,
+            () => Microsoft.Maui.Networking.Connectivity.Current.NetworkAccess == Microsoft.Maui.Networking.NetworkAccess.Internet,
+            sp.GetRequiredService<TimeProvider>()));
         void Configure(HttpClient client)
         {
             client.BaseAddress = settings.BaseAddress;

@@ -6,14 +6,14 @@ using Elvorysa.Mobile.Authentication;
 
 namespace Elvorysa.Mobile.Services;
 
-public sealed class CustomerApi(HttpClient http, CustomerSession session) : ICustomerApi
+public sealed class CustomerApi(HttpClient http, CustomerSession session, PublicCatalogCache cache) : ICustomerApi
 {
     public Task<CmsHomepage> GetHomepageAsync(CancellationToken ct = default) =>
-        http.GetDataAsync<CmsHomepage>("api/v1/cms/homepage", ct);
+        Public<CmsHomepage>("api/v1/cms/homepage", ct);
     public Task<PageResult<ProductDto>> GetProductsAsync(string? query, int page, CancellationToken ct = default) =>
-        http.GetDataAsync<PageResult<ProductDto>>($"api/v1/products?page={page}&pageSize=20&q={Uri.EscapeDataString(query ?? "")}", ct);
+        Public<PageResult<ProductDto>>($"api/v1/products?page={page}&pageSize=20&q={Uri.EscapeDataString(query ?? "")}", ct);
     public Task<PublicProductDetail> GetProductAsync(string slug, CancellationToken ct = default) =>
-        http.GetDataAsync<PublicProductDetail>("api/v1/products/" + Uri.EscapeDataString(slug), ct);
+        Public<PublicProductDetail>("api/v1/products/" + Uri.EscapeDataString(slug), ct);
     public Task<CustomerCartDto> GetCartAsync(SessionIdentity owner, CancellationToken ct = default) =>
         SendCustomerAsync<CustomerCartDto>(HttpMethod.Get, "api/v1/shopping/cart", owner, null, ct);
     public Task<WishlistItemDto[]> GetWishlistAsync(SessionIdentity owner, CancellationToken ct = default) =>
@@ -22,6 +22,9 @@ public sealed class CustomerApi(HttpClient http, CustomerSession session) : ICus
         SendCustomerAsync<CustomerCartDto>(HttpMethod.Put, $"api/v1/shopping/cart/items/{variantId:D}", owner, new SetCartItemRequest(quantity), ct);
     public Task<WishlistItemDto[]> SetWishlistAsync(SessionIdentity owner, Guid productId, bool saved, CancellationToken ct = default) =>
         SendCustomerAsync<WishlistItemDto[]>(saved ? HttpMethod.Put : HttpMethod.Delete, $"api/v1/shopping/wishlist/{productId:D}", owner, null, ct);
+
+    private Task<T> Public<T>(string route, CancellationToken ct) where T : class =>
+        cache.ReadAsync(route, token => http.GetDataAsync<T>(route, token), ct);
 
     private async Task<T> SendCustomerAsync<T>(HttpMethod method, string path, SessionIdentity owner, object? body, CancellationToken ct)
     {

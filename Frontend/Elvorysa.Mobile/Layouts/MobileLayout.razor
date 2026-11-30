@@ -4,10 +4,12 @@
 @inject CustomerSession Session
 @inject ShoppingState Shopping
 @inject GuestBag Guest
+@inject PublicCatalogCache CatalogCache
 
 <header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
 <main class="content">
-    @if (Offline) { <section class="offline-notice" role="status"><strong>You’re offline</strong><p>Previously loaded information may be stale. Reconnect before checkout or payment.</p><button class="subtle" @onclick="Reconnect">Check connection</button></section> }
+    @if (Offline) { <section class="offline-notice" role="status"><strong>You’re offline</strong><p>Previously loaded catalog snapshots may be available. Prices, stock and offers must be checked online before checkout.</p><button class="subtle" @onclick="Reconnect">Check connection</button></section> }
+    @if (!Offline && CatalogCache.UsedOfflineData) { <p class="notice" role="status">Some catalog screens used offline snapshots in this session. Refresh the page for current information.</p> }
     @if (!Ready)
     {
         <div class="skeleton hero" aria-label="Restoring session" role="status"></div>
