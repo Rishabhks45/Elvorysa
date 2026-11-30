@@ -12,6 +12,7 @@
     <Compile Include="../../Frontend/Elvorysa.Mobile/Services/ICustomerApi.cs" Link="Mobile/ICustomerApi.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/State/ShoppingState.cs" Link="Mobile/ShoppingState.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/Services/CatalogRequests.cs" Link="Mobile/CatalogRequests.cs" />
+    <Compile Include="../../Frontend/Elvorysa.Mobile/Configuration/DeepLinks.cs" Link="Mobile/DeepLinks.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />

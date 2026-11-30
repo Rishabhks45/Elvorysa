@@ -1,11 +1,13 @@
 @inherits LayoutComponentBase
 @implements IDisposable
+@using Microsoft.Maui.Networking
 @inject CustomerSession Session
 @inject ShoppingState Shopping
 @inject GuestBag Guest
 
 <header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
 <main class="content">
+    @if (Offline) { <section class="offline-notice" role="status"><strong>You’re offline</strong><p>Previously loaded information may be stale. Reconnect before checkout or payment.</p><button class="subtle" @onclick="Reconnect">Check connection</button></section> }
     @if (!Ready)
     {
         <div class="skeleton hero" aria-label="Restoring session" role="status"></div>
@@ -30,7 +32,8 @@
     private readonly CancellationTokenSource lifetime = new();
     private bool Ready, restoring;
     private string? RestoreError;
-    private bool disposed;
+    private bool disposed, refreshing;
+    private bool Offline => Connectivity.Default.NetworkAccess != NetworkAccess.Internet;
     private int BagCount => Session.Identity is null ? Guest.Items.Sum(x => x.Quantity) : Shopping.Current.BagCount;
     protected override async Task OnInitializedAsync()
     {
@@ -38,6 +41,8 @@
         Shopping.Changed += OnShoppingChanged;
         Guest.Changed += OnShoppingChanged;
         Session.Changed += OnSessionChanged;
+        Connectivity.Default.ConnectivityChanged += NetworkChanged;
+        NativeEvents.Resumed += Resumed;
         await Restore();
     }
     private void OnShoppingChanged()
@@ -50,10 +55,25 @@
     }
     private async Task RefreshShopping()
     {
-        if (disposed) return;
-        try { await Guest.MergeAsync(lifetime.Token); await Shopping.EnsureAsync(ct: lifetime.Token); }
+        if (disposed || refreshing || Offline) return;
+        refreshing = true;
+        try { await Guest.MergeAsync(lifetime.Token); await Shopping.EnsureAsync(true, lifetime.Token); }
         catch (Exception) { /* Shopping pages expose errors and retry. */ }
+        finally { refreshing = false; }
         if (!disposed) StateHasChanged();
+    }
+    private void NetworkChanged(object? sender, ConnectivityChangedEventArgs e) => Resumed();
+    private void Resumed()
+    {
+        if (!disposed) _ = InvokeAsync(Reconnect);
+    }
+    private async Task Reconnect()
+    {
+        if (disposed) return;
+        StateHasChanged();
+        if (Offline) return;
+        if (RestoreError is not null) await Restore();
+        await RefreshShopping();
     }
     private async Task Restore()
     {
@@ -69,6 +89,8 @@
     {
         disposed = true;
         Session.Changed -= OnSessionChanged;
+        Connectivity.Default.ConnectivityChanged -= NetworkChanged;
+        NativeEvents.Resumed -= Resumed;
         Shopping.Changed -= OnShoppingChanged;
         Guest.Changed -= OnShoppingChanged;
         lifetime.Cancel(); lifetime.Dispose();

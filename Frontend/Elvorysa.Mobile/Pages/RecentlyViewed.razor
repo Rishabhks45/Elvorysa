@@ -1,8 +1,9 @@
 @page "/recently-viewed"
 @inject CatalogState Catalog
 <h1>Recently viewed</h1>
-<p>Products viewed during this app session.</p>
+<p>Recently viewed on this device. Prices and stock may have changed.</p>
 @if (Catalog.Recent.Length == 0) { <p>No recently viewed products.</p><a href="/shop">Explore beauty</a> }
+<button class="subtle" @onclick="Catalog.ClearRecent">Clear history</button>
 <div class="products">
     @foreach (var product in Catalog.Recent) { <ProductTile @key="product.Id" Product="@product" /> }
 </div>

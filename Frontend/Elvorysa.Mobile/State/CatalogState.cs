@@ -6,8 +6,8 @@ namespace Elvorysa.Mobile.State;
 
 public sealed record CatalogMasterSnapshot(CategoryDto[] Categories, BrandDto[] Brands);
 
-// Public masters can be reused across accounts. Browsing history is kept only in memory
-// and cleared on every account change, including guest-to-customer transitions.
+// Public masters can be reused. Recent views are device-local and isolated by customer.
+// Explicit account transitions clear the previous customer cache; comparison remains in memory.
 public sealed class CatalogState : IDisposable
 {
     private readonly ICatalogApi api;
@@ -22,13 +22,17 @@ public sealed class CatalogState : IDisposable
     public CatalogState(ICatalogApi api, ISessionIdentitySource session)
     {
         this.api = api; this.session = session; owner = session.Identity;
+        recent.AddRange(LocalCatalogCache.Read<ProductDto>(RecentKey(owner), 20).Where(x => x is not null && x.Id != Guid.Empty).DistinctBy(x => x.Id));
         session.Changed += Reset;
     }
+    private static string RecentKey(SessionIdentity? who) => "elvorysa.recent.v1." + (who?.UserId.ToString("N") ?? "guest");
     private void EnsureOwner()
     {
         if (!ReferenceEquals(owner, session.Identity))
         {
+            if (owner is not null) LocalCatalogCache.Remove(RecentKey(owner));
             owner = session.Identity; recent.Clear(); comparison.Clear();
+            recent.AddRange(LocalCatalogCache.Read<ProductDto>(RecentKey(owner), 20).Where(x => x is not null && x.Id != Guid.Empty).DistinctBy(x => x.Id));
         }
     }
     private void Reset() { lock (sync) EnsureOwner(); }
@@ -45,8 +49,10 @@ public sealed class CatalogState : IDisposable
                 product.Variants.Select(v => new ProductVariantDto(v.Id, v.Sku, v.Mrp, v.SellingPrice, v.AvailableQuantity)).ToArray(),
                 product.Images.FirstOrDefault(x => x.IsPrimary)?.ImageUrl ?? product.Images.FirstOrDefault()?.ImageUrl));
             if (recent.Count > 20) recent.RemoveAt(20);
+            LocalCatalogCache.Write(RecentKey(owner), recent);
         }
     }
+    public void ClearRecent() { lock (sync) { EnsureOwner(); recent.Clear(); LocalCatalogCache.Remove(RecentKey(owner)); } }
     public bool AddComparison(PublicProductDetail product, SessionIdentity? expectedOwner)
     {
         lock (sync)

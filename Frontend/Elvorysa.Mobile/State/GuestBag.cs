@@ -14,12 +14,14 @@ public sealed class GuestBag : IDisposable
     private readonly ShoppingState shopping;
     private readonly object sync = new();
     private readonly SemaphoreSlim gate = new(1, 1);
+    private const string CacheKey = "elvorysa.guest.bag.v1";
     private readonly List<GuestLine> items = [];
     private SessionIdentity? owner;
     public event Action? Changed;
     public GuestBag(ISessionIdentitySource session, CheckoutApi api, ShoppingState shopping)
     {
         this.session = session; this.api = api; this.shopping = shopping; owner = session.Identity;
+        if (owner is null) items.AddRange(LocalCatalogCache.Read<GuestLine>(CacheKey, 50).Where(x => x is not null && x.VariantId != Guid.Empty && x.Quantity is >= 1 and <= 20).DistinctBy(x => x.VariantId));
         session.Changed += SessionChanged;
     }
     private void SessionChanged()
@@ -28,6 +30,7 @@ public sealed class GuestBag : IDisposable
         {
             if (owner is not null && !ReferenceEquals(owner, session.Identity)) items.Clear();
             owner = session.Identity;
+            if (owner is not null) LocalCatalogCache.Remove(CacheKey);
         }
         Changed?.Invoke();
     }
@@ -45,6 +48,7 @@ public sealed class GuestBag : IDisposable
                 product.Images.FirstOrDefault(x => x.VariantSku == variant.Sku)?.ImageUrl ?? product.Images.FirstOrDefault(x => x.IsPrimary)?.ImageUrl ?? product.Images.FirstOrDefault()?.ImageUrl,
                 variant.SellingPrice, quantity, variant.AvailableQuantity);
             if (existing < 0) items.Add(line); else items[existing] = line;
+            LocalCatalogCache.Write(CacheKey, items);
         }
         Changed?.Invoke();
     }
@@ -61,6 +65,7 @@ public sealed class GuestBag : IDisposable
                 if (owner is not null || quantity < 1 || quantity > Math.Min(20, items[index].Available)) return;
                 items[index] = items[index] with { Quantity = quantity };
             }
+            if (owner is null) LocalCatalogCache.Write(CacheKey, items);
         }
         Changed?.Invoke();
     }

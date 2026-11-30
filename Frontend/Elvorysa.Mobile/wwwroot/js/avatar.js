@@ -14,6 +14,13 @@ window.elvAvatar = (() => {
     async function load(inputId, canvasId) {
         const file = document.getElementById(inputId)?.files?.[0];
         if (!file || file.size > 8 * 1024 * 1024 || !["image/png","image/jpeg","image/webp"].includes(file.type)) throw Error("Unsupported image");
+        await decode(file, canvasId);
+    }
+    async function loadBytes(canvasId, bytes) {
+        if (!(bytes instanceof Uint8Array) || bytes.length > 8 * 1024 * 1024) throw Error("Invalid image");
+        await decode(new Blob([bytes]), canvasId);
+    }
+    async function decode(file, canvasId) {
         const url = URL.createObjectURL(file);
         try {
             const image = new Image(); image.src = url; await image.decode();
@@ -23,5 +30,5 @@ window.elvAvatar = (() => {
     }
     function png(id) { const el = canvas(id); if (!images.has(el)) throw Error("No crop"); return el.toDataURL("image/png").split(",")[1]; }
     function clear(id,inputId) { const el = document.getElementById(id); if (el) images.delete(el); const input = document.getElementById(inputId); if(input) input.value = ""; }
-    return {load,draw,png,clear};
+    return {load,loadBytes,draw,png,clear};
 })();

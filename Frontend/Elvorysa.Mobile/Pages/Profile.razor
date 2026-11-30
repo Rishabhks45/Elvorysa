@@ -19,6 +19,7 @@ else
                 @if (AvatarUrl is not null) { <img src="@AvatarUrl" alt="Profile photo" /> }
                 else { <span>@(data.Profile.FirstName.Length > 0 ? data.Profile.FirstName[..1] : "?")</span> }
             </div>
+            <div class="shop-links"><button class="subtle outline" disabled="@Busy" @onclick="() => PickNative(true)">Camera</button><button class="subtle outline" disabled="@Busy" @onclick="() => PickNative(false)">Gallery</button></div>
             <label>Choose profile photo<InputFile id="@InputId" accept="image/png,image/jpeg,image/webp" OnChange="Choose" disabled="@Busy" /></label>
             @if (CropOpen)
             {
@@ -52,9 +53,10 @@ else
     private string First = "", Last = "", Mobile = "";
     private string? AvatarUrl, Error, Notice;
     private bool Busy, CropOpen, PendingPreview, disposed;
+    private byte[]? nativePhoto;
     private int X = 50, Y = 50, Zoom = 100;
     protected override Task OnInitializedAsync() { owner = Session.Identity; Session.Changed += SessionChanged; return Load(); }
-    private void SessionChanged() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Data = null; AvatarUrl = null; First = Last = Mobile = ""; CropOpen = false; } StateHasChanged(); }); }
+    private void SessionChanged() { if (!disposed) _ = InvokeAsync(() => { if (!Owns) { Data = null; AvatarUrl = null; First = Last = Mobile = ""; CropOpen = false; nativePhoto = null; PendingPreview = false; } StateHasChanged(); }); }
     private void Apply(CustomerAccountDto data) { Data = data; First = data.Profile.FirstName; Last = data.Profile.LastName; Mobile = data.Profile.Mobile ?? ""; }
     private async Task ReadAvatar(SessionIdentity who)
     {
@@ -68,8 +70,15 @@ else
         await Session.UpdateProfileAsync(who, data.Profile, lifetime.Token);
         if (Owns) { Apply(data); Notice = "Profile saved."; }
     });
+    private Task PickNative(bool camera) => Run(async who =>
+    {
+        var bytes = await NativePhoto.ChooseAsync(camera, lifetime.Token);
+        if (bytes is null || !Owns) return;
+        nativePhoto = bytes; X = Y = 50; Zoom = 100; CropOpen = true; PendingPreview = true;
+    });
     private void Choose(InputFileChangeEventArgs e)
     {
+        nativePhoto = null;
         Error = Notice = null;
         if (e.File.Size > 8 * 1024 * 1024) { Error = "Choose an image smaller than 8 MB."; return; }
         X = Y = 50; Zoom = 100; CropOpen = true; PendingPreview = true;
@@ -78,8 +87,13 @@ else
     {
         if (!PendingPreview || disposed || !Owns) return;
         PendingPreview = false;
-        try { await JS.InvokeVoidAsync("elvAvatar.load", lifetime.Token, InputId, CanvasId); }
+        try
+        {
+            if (nativePhoto is { } photo) await JS.InvokeVoidAsync("elvAvatar.loadBytes", lifetime.Token, CanvasId, photo);
+            else await JS.InvokeVoidAsync("elvAvatar.load", lifetime.Token, InputId, CanvasId);
+        }
         catch (Exception) when (!disposed) { CropOpen = false; Error = "Unable to open image. Choose a PNG, JPEG or WebP photo."; StateHasChanged(); }
+        finally { nativePhoto = null; }
     }
     private Task PanX(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var n)) X = n; return Draw(); }
     private Task PanY(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var n)) Y = n; return Draw(); }
@@ -89,7 +103,7 @@ else
         try { await JS.InvokeVoidAsync("elvAvatar.draw", lifetime.Token, CanvasId, X, Y, Zoom); }
         catch (Exception) when (!disposed) { Error = "Unable to preview crop."; }
     }
-    private async Task CancelCrop() { CropOpen = false; PendingPreview = false; try { await JS.InvokeVoidAsync("elvAvatar.clear", CanvasId, InputId); } catch { } }
+    private async Task CancelCrop() { CropOpen = false; PendingPreview = false; nativePhoto = null; try { await JS.InvokeVoidAsync("elvAvatar.clear", CanvasId, InputId); } catch { } }
     private Task Upload() => Run(async who =>
     {
         var base64 = await JS.InvokeAsync<string>("elvAvatar.png", lifetime.Token, CanvasId);
@@ -108,5 +122,5 @@ else
         catch (Exception) when (disposed || !Owns) { }
         finally { Busy = false; }
     }
-    public void Dispose() { disposed = true; Session.Changed -= SessionChanged; lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { disposed = true; nativePhoto = null; Session.Changed -= SessionChanged; lifetime.Cancel(); lifetime.Dispose(); }
 }

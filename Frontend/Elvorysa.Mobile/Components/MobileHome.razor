@@ -1,6 +1,11 @@
+@using Microsoft.JSInterop
+@using Microsoft.Maui.Networking
+@implements IAsyncDisposable
+@inject NavigationManager Nav
+@inject IJSRuntime JS
 <Router AppAssembly="@typeof(MobileHome).Assembly">
     <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MobileLayout)" />
+        <RouteView @key="refreshVersion" RouteData="@routeData" DefaultLayout="@typeof(MobileLayout)" />
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
     <NotFound>
@@ -10,3 +15,71 @@
         </LayoutView>
     </NotFound>
 </Router>
+@code {
+    private DotNetObjectReference<MobileHome>? reference;
+    private readonly List<string> history = [];
+    private bool disposed, backPending;
+    private int refreshVersion;
+    private string Current => Nav.ToBaseRelativePath(Nav.Uri);
+    protected override void OnInitialized()
+    {
+        history.Add(Current);
+        Nav.LocationChanged += LocationChanged;
+        NativeEvents.LinkReceived += LinkReceived;
+        NativeEvents.Back = Back;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        reference = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("elvNative.attach", reference); } catch (JSException) { }
+        LinkReceived();
+    }
+    private void LocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var route = Nav.ToBaseRelativePath(e.Location);
+        if (history.Count > 1 && history[^2] == route) history.RemoveAt(history.Count - 1);
+        else if (history.Count == 0 || history[^1] != route) history.Add(route);
+        if (history.Count > 50) history.RemoveAt(0);
+        backPending = false;
+    }
+    private bool Back()
+    {
+        if (disposed || backPending || history.Count < 2) return false;
+        backPending = true;
+        _ = InvokeAsync(() =>
+        {
+            if (disposed || history.Count < 2) { backPending = false; return; }
+            var target = history[^2];
+            Nav.NavigateTo("/" + target, replace: true);
+            backPending = false;
+        });
+        return true;
+    }
+    private void LinkReceived()
+    {
+        if (disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (!disposed && NativeEvents.TakeLink() is { } route) Nav.NavigateTo(route);
+        });
+    }
+    [JSInvokable]
+    public Task PullRefresh() => InvokeAsync(() =>
+    {
+        // Only read-only browsing screens. Never discard a checkout, return, or profile form.
+        var route = Current.Split('?')[0];
+        if (!disposed && Connectivity.Default.NetworkAccess == NetworkAccess.Internet &&
+            route is "" or "categories" or "brands" or "collections" or "offers")
+        { refreshVersion++; StateHasChanged(); }
+    });
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        Nav.LocationChanged -= LocationChanged;
+        NativeEvents.LinkReceived -= LinkReceived;
+        NativeEvents.Back = null;
+        try { await JS.InvokeVoidAsync("elvNative.detach"); } catch (Exception) { }
+        reference?.Dispose();
+    }
+}
