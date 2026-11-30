@@ -155,7 +155,12 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
         var p=await db.Payments.SingleAsync(x=>x.Id==paymentId,ct);var order=await LoadOrder(p.OrderId,null,ct);
         if(p.GatewayOrderId!=before.GatewayOrderId||p.Amount!=before.Amount||p.Amount!=order.GrandTotal||p.Currency!="INR")throw Conflict("Local payment changed.");
         var alreadyPaid=p.Status=="Paid"&&p.TransactionId==remote.Id&&remote.Status=="captured"&&remote.Captured;
-        if(!alreadyPaid)
+        // An older failed attempt can arrive after a different attempt settled the order.
+        // Record only the verified failed attempt; never regress a settled payment or release stock.
+        var settledFailedAttempt=p.Status is ("Paid" or "PartiallyRefunded" or "Refunded") &&
+            order.PaymentStatus==p.Status && p.TransactionId is not null && p.TransactionId!=remote.Id &&
+            remote.Status=="failed" && !remote.Captured;
+        if(!alreadyPaid&&!settledFailedAttempt)
         {
             if(p.Status is not ("Pending" or "Authorized"))throw Conflict("Payment is already settled or requires manual review.");
             await AssertPayable(order,ct);
@@ -177,7 +182,7 @@ public sealed partial class RazorpayPayments : IRazorpayPayments
         else throw Conflict("Gateway payment is not in a recognized payable state.");
         if(!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==p.Id&&x.Type==type&&x.GatewayReference==remote.Id,ct))
             db.PaymentTransactions.Add(new PaymentTransaction{PaymentId=p.Id,Type=type,GatewayReference=remote.Id,Amount=p.Amount,Status=remote.Status,CreatedAt=Now});
-        if(!alreadyPaid)p.UpdatedAt=order.UpdatedAt=Now;
+        if(!alreadyPaid&&!settledFailedAttempt)p.UpdatedAt=order.UpdatedAt=Now;
         // Mark only matching payment events whose authoritative current state has been handled.
         var name=intent.Mode.ToString();
         var events=await db.PaymentWebhookEvents.Where(x=>x.Mode==name&&x.Provider==Provider&&x.Status=="Pending"&&x.GatewayPaymentId==remote.Id&&x.GatewayOrderId==p.GatewayOrderId).ToListAsync(ct);

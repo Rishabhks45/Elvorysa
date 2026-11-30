@@ -36,11 +36,14 @@ public sealed class CommerceDatabaseTests
         private GatewayRefund? refund;
         private readonly string paymentId="pay_"+Guid.NewGuid().ToString("N");
         public bool Captured{get;set;}
+        public string FailedAttemptId{get;}="pay_"+Guid.NewGuid().ToString("N");
         public int OrderCreates,RefundCreates;
         public Task<GatewayOrder> CreateOrderAsync(RazorpayCredentials keys,long amount,string receipt,CancellationToken ct)
         {OrderCreates++;order=new("order_"+Guid.NewGuid().ToString("N"),amount,"INR",receipt,"created");return Task.FromResult(order);}
         public Task<GatewayOrder> GetOrderAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(order! with{Status=Captured?"paid":"created"});
-        public Task<GatewayPayment> GetPaymentAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(new GatewayPayment(paymentId,order!.Id,order.Amount,"INR",Captured?"captured":"authorized",Captured,refund?.Status=="processed"?refund.Amount:0));
+        public Task<GatewayPayment> GetPaymentAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(id==FailedAttemptId
+            ? new GatewayPayment(FailedAttemptId,order!.Id,order.Amount,"INR","failed",false,0)
+            : new GatewayPayment(paymentId,order!.Id,order.Amount,"INR",Captured?"captured":"authorized",Captured,refund?.Status=="processed"?refund.Amount:0));
         public async Task<IReadOnlyList<GatewayPayment>> GetOrderPaymentsAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>[await GetPaymentAsync(keys,paymentId,ct)];
         public Task<GatewayRefund> CreateRefundAsync(RazorpayCredentials keys,string id,long amount,string receipt,CancellationToken ct)
         {RefundCreates++;refund=new("rfnd_"+Guid.NewGuid().ToString("N"),paymentId,amount,"INR",receipt,"pending");return Task.FromResult(refund);}
@@ -233,6 +236,12 @@ public sealed class CommerceDatabaseTests
         db.PaymentWebhookEvents.Add(evt);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
         await payments.ReconcilePaymentEvent(evt.Id,ct);db.ChangeTracker.Clear();
         Assert.Equal("Processed",(await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==evt.Id,ct)).Status);
+        var lateFailure=new PaymentWebhookEvent{Provider="Razorpay",Mode="Test",EventId="late-failure-"+suffix,EventType="payment.failed",PayloadHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("late-failure-"+suffix))),GatewayOrderId=session.GatewayOrderId,GatewayPaymentId=gateway.FailedAttemptId,AmountMinor=22000,Currency="INR",ReceivedAt=clock.GetUtcNow(),Status="Pending"};
+        db.PaymentWebhookEvents.Add(lateFailure);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
+        await payments.ReconcilePaymentEvent(lateFailure.Id,ct);db.ChangeTracker.Clear();
+        Assert.Equal("Processed",(await db.PaymentWebhookEvents.AsNoTracking().SingleAsync(x=>x.Id==lateFailure.Id,ct)).Status);
+        Assert.Equal("Paid",(await payments.StatusAsync(order.OrderId,customer.Id,ct)).Status);
+        Assert.Equal("Paid",(await db.Orders.AsNoTracking().SingleAsync(x=>x.Id==order.OrderId,ct)).PaymentStatus);
         // Failed retries cannot mutate payment or release stock. The admin requeue only restores inbox eligibility.
         var orphan=new PaymentWebhookEvent{Provider="Razorpay",Mode="Test",EventId="orphan-"+suffix,EventType="payment.failed",PayloadHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("orphan-"+suffix))),ReceivedAt=clock.GetUtcNow(),Status="Pending",AttemptCount=7};
         db.PaymentWebhookEvents.Add(orphan);await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
