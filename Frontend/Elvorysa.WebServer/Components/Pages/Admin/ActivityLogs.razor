@@ -20,9 +20,9 @@
         <input aria-label="Actor ID" placeholder="Actor ID (optional)" @bind="ActorFilter"/>
         <button type="submit" class="outline-btn" disabled="@Busy">Search</button>
     </form>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
-        <p role="status">Loading activity…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -36,6 +36,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="5" Rows="6"/>
+                }
                 @foreach(var log in Data.Items)
                 {
                     <tr @key="log.Id">
@@ -50,7 +54,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy && Error=="" && Data.TotalCount==0)
+    @if(!InitialLoading&&!Busy && Error=="" && Data.TotalCount==0)
     {
         <div class="empty-state">
             <p>No matching activity records.</p>
@@ -61,6 +65,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private PageResult<AdminActivityLogDto> Data = new([], 0, 1, 24);
     private string Query = "", ActorFilter = "", Error = "";
     private int Page = 1;
@@ -70,6 +75,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

@@ -37,6 +37,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="8" Rows="6"/>
+                }
                 @foreach(var row in Data.Items)
                 {
                     <tr @key="row.Id">
@@ -61,7 +65,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&Data.TotalCount==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&Data.TotalCount==0&&Error=="")
     {
         <div class="empty-state">
             No bundle drafts found.
@@ -137,6 +141,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private const string Endpoint = "admin/marketing/bundles";
     private PageResult<BundleDto> Data = new([], 0, 1, 24);
     private PageResult<BundleOption> Options = new([], 0, 1, 12);
@@ -159,6 +164,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

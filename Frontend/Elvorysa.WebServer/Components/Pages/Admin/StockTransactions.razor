@@ -37,6 +37,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="7" Rows="6"/>
+                }
                 @foreach(var x in Data.Items)
                 {
                     <tr>
@@ -61,6 +65,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private PageResult<StockMovementDto> Data = new([], 0, 1, 50);
     private string Type = "", Error = "";
     private int Page = 1;
@@ -70,6 +75,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }

@@ -28,9 +28,9 @@
         </select>
         <button class="outline-btn" type="submit" disabled="@Busy">Search</button>
     </form>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
-        <p role="status">Loading accounts…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -46,6 +46,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="7" Rows="6"/>
+                }
                 @foreach(var u in Data.Items)
                 {
                     <tr @key="u.Id">
@@ -66,7 +70,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy && Error=="" && Data.TotalCount==0)
+    @if(!InitialLoading&&!Busy && Error=="" && Data.TotalCount==0)
     {
         <div class="empty-state">
             <p>No matching accounts found.</p>
@@ -114,6 +118,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     [Parameter]
     public bool Backoffice { get; set; }
     private string Title => Backoffice ? "Backoffice users" : "Customers";
@@ -129,6 +134,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

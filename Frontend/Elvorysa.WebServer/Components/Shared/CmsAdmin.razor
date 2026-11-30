@@ -22,9 +22,9 @@
         <input aria-label="Search records" placeholder="Search @Title.ToLowerInvariant()" maxlength="200" @bind="Query"/>
         <button class="outline-btn" type="submit" disabled="@Busy">Search</button>
     </form>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Rows.Count==0))
     {
-        <p role="status">Loading…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -37,6 +37,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Rows.Count==0)
+                {
+                    <TableSkeletonRows Columns="4" Rows="6"/>
+                }
                 @foreach(var row in Rows)
                 {
                     <tr @key="row.Id">
@@ -70,7 +74,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&Rows.Count==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&Rows.Count==0&&Error=="")
     {
         <div class="empty-state">
             <h2>No records yet</h2>
@@ -160,6 +164,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     [Parameter]
     public string Kind { get; set; } = "media";
     private string Title => Kind switch
@@ -202,6 +207,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

@@ -23,9 +23,9 @@
         <input placeholder="Search product, review or status" maxlength="200" @bind="Query"/>
         <button class="outline-btn" type="submit" disabled="@Busy">Search</button>
     </form>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
-        <p role="status">Loading…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -40,6 +40,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="6" Rows="6"/>
+                }
                 @foreach(var row in Data.Items)
                 {
                     <tr @key="row.Id">
@@ -67,7 +71,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&Data.TotalCount==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&Data.TotalCount==0&&Error=="")
     {
         <div class="empty-state">
             No matching reviews.
@@ -78,6 +82,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private PageResult<ReviewDto> Data = new([], 0, 1, 24);
     private int Page = 1;
     private bool Busy;
@@ -87,6 +92,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }

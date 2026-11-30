@@ -31,6 +31,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="5" Rows="6"/>
+                }
                 @foreach(var r in Data.Items)
                 {
                     <tr>
@@ -57,7 +61,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&Data.Items.Count==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&Data.Items.Count==0&&Error=="")
     {
         <p>No inspected returns available.</p>
     }
@@ -100,6 +104,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private const string Path = "admin/refunds/razorpay";
     private PageResult<RefundEligibleReturn> Data = new([], 0, 1, 24);
     private RefundEligibleReturn? Selected;
@@ -111,6 +116,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }

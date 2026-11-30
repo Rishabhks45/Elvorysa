@@ -22,9 +22,9 @@
         <input placeholder="Search SKU, product or brand" @bind="Query"/>
         <button class="outline-btn" @onclick="Search" disabled="@Busy">Search</button>
     </div>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
-        <p>Loading…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -40,6 +40,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="7" Rows="6"/>
+                }
                 @foreach(var r in Data.Items)
                 {
                     <tr>
@@ -160,6 +164,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     [Parameter]
     public bool LowOnly { get; set; }
     private PageResult<InventoryItemDto> Data = new([], 0, 1, 24);
@@ -175,6 +180,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }

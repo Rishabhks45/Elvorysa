@@ -1,0 +1,13 @@
+@for(var row=0;row<Rows;row++)
+{
+    <tr aria-hidden="true">
+        @for(var col=0;col<Columns;col++)
+        {
+            <td><span class="elv-skeleton elv-loading-cell"></span></td>
+        }
+    </tr>
+}
+@code {
+    [Parameter] public int Columns {get;set;}=5;
+    [Parameter] public int Rows {get;set;}=6;
+}

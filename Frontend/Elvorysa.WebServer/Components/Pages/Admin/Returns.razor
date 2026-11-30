@@ -29,6 +29,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="6" Rows="6"/>
+                }
                 @foreach(var row in Data.Items)
                 {
                     <tr>
@@ -54,7 +58,7 @@
             </tbody>
         </table>
     </div>
-    @if(Data.Items.Count==0&&!Busy)
+    @if(!InitialLoading&&Data.Items.Count==0&&!Busy)
     {
         <p>No return requests.</p>
     }
@@ -91,6 +95,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private PageResult<ReturnRecordDto> Data = new([], 0, 1, 24);
     private ReturnRecordDto? Selected;
     private int Page = 1;
@@ -101,6 +106,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             StateHasChanged();
         }
     }

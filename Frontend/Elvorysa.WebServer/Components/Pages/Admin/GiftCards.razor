@@ -22,9 +22,9 @@
         <input placeholder="Search status" maxlength="200" @bind="Query"/>
         <button class="outline-btn" type="submit" disabled="@Busy">Search</button>
     </form>
-    @if(Busy)
+    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
-        <p role="status">Loading…</p>
+        <LoadingIndicator Label="Refreshing data…"/>
     }
     <div class="table-wrap">
         <table>
@@ -39,6 +39,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                {
+                    <TableSkeletonRows Columns="6" Rows="6"/>
+                }
                 @foreach(var row in Data.Items)
                 {
                     <tr @key="row.Id">
@@ -54,7 +58,7 @@
             </tbody>
         </table>
     </div>
-    @if(!Busy&&Error==""&&Data.TotalCount==0)
+    @if(!InitialLoading&&!Busy&&Error==""&&Data.TotalCount==0)
     {
         <p class="empty-state">No gift cards found.</p>
     }
@@ -82,7 +86,7 @@
                     <small>@t.ReferenceId</small>
                 </div>
             }
-            @if(!Busy&&History.TotalCount==0&&HistoryError=="")
+            @if(!InitialLoading&&!Busy&&History.TotalCount==0&&HistoryError=="")
             {
                 <p>No transactions found.</p>
             }
@@ -93,6 +97,7 @@
 
 @code
 {
+    private bool InitialLoading = true;
     private const string Endpoint = "admin/rewards/gift-cards";
     private PageResult<GiftCardAdminDto> Data = new([], 0, 1, 24);
     private PageResult<RewardHistoryDto> History = new([], 0, 1, 24);
@@ -105,6 +110,7 @@
         if (firstRender)
         {
             await Load();
+            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }
