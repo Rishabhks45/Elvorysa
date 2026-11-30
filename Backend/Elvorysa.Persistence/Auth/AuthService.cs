@@ -147,6 +147,8 @@ public sealed class AuthService(ElvorysaDbContext db, IPasswordService passwords
         var next = NewSession(user, ip, now, old.ExpiresAt);
         Revoke(old, now, ip);
         old.ReplacedByTokenId = next.Row.Id;
+        await db.PushDevices.Where(x=>x.UserId==user.Id&&x.SessionId==old.Id)
+            .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.SessionId,next.Row.Id),ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Success(next.Response);

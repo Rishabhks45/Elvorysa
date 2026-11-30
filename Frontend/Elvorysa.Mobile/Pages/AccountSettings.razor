@@ -30,7 +30,7 @@ else
         @if (!Push.Configured) { <p>Firebase is not configured for this build.</p> }
         else
         {
-            <p>Opt in to general store announcements on this device. Private account and order alerts are not enabled.</p>
+            <p>Opt in to generic order and payment update alerts. Open your signed-in account to see details.</p>
             <button class="subtle outline" disabled="@Busy" @onclick="TogglePush">@(Push.Consented ? "Disable device notifications" : "Enable device notifications")</button>
         }
     </section>
@@ -54,8 +54,8 @@ else
     });
     private Task TogglePush() => Run(async who =>
     {
-        if (Push.Consented) { await Push.DisableAsync(); Notice = "Device notification registration removed."; }
-        else Notice = await Push.EnableAsync() ? "Device registered for general notifications." : "Device registration not confirmed.";
+        if (Push.Consented) { await Push.DisableAsync(lifetime.Token); Notice = "Device notification registration removed."; }
+        else Notice = await Push.EnableAsync(lifetime.Token) ? "Device registered for store updates." : "Device registration not confirmed.";
     });
     private Task Save() => Run(async who => { Enabled = (await Api.SaveReminders(who, Enabled, lifetime.Token)).Enabled; Notice = "Preference saved."; });
     private async Task Run(Func<SessionIdentity, Task> action)

@@ -67,6 +67,7 @@ public sealed class Startup(IConfiguration configuration)
     private void ConfigureOptions(IServiceCollection services)
     {
         services.Configure<EmailNotificationOptions>(Configuration.GetSection("EmailNotifications"));
+        services.Configure<FirebasePushOptions>(Configuration.GetSection("PushNotifications"));
         services.PostConfigure<EmailNotificationOptions>(o =>
         {
             if (string.IsNullOrWhiteSpace(o.StoreOrigin))
@@ -113,6 +114,10 @@ public sealed class Startup(IConfiguration configuration)
         services.AddScoped<EmailNotificationService>();
         services.AddScoped<IEmailNotificationAdmin>(sp => sp.GetRequiredService<EmailNotificationService>());
         services.AddHostedService<EmailNotificationWorker>();
+        services.AddScoped<IPushDevices, PushDeviceService>();
+        services.AddHttpClient("ElvorysaFirebase",c=>c.Timeout=TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
+        services.AddHostedService<FirebasePushWorker>();
 
         services.AddScoped<LoyaltyLots>();
         services.AddHostedService<LoyaltyExpiryWorker>();

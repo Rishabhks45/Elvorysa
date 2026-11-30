@@ -1,6 +1,7 @@
 @page "/account"
 @implements IDisposable
 @inject CustomerSession Session
+@inject DevicePushNotifications Push
 <h1>Your account</h1>
 @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
 @if (Notice is not null) { <p role="status">@Notice</p> }
@@ -78,6 +79,7 @@ else
         Busy = true; Error = null;
         try
         {
+            try { await Push.DisableAsync(lifetime.Token, localOnly: local); } catch (Exception) { /* Server session revocation also invalidates registrations. */ }
             if (local) { await Session.ForgetDeviceSessionAsync(); Notice = "Signed out locally. Remote session revocation was not confirmed."; }
             else { await Session.LogoutAsync(lifetime.Token); Notice = "Signed out."; }
             Mode = "login";

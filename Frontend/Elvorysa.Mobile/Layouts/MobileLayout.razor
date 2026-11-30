@@ -4,6 +4,7 @@
 @inject CustomerSession Session
 @inject ShoppingState Shopping
 @inject GuestBag Guest
+@inject DevicePushNotifications Push
 @inject PublicCatalogCache CatalogCache
 
 <header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
@@ -78,6 +79,7 @@
         if (Offline) return;
         if (RestoreError is not null && !biometricPending) await Restore();
         await RefreshShopping();
+        try { await Push.SyncAsync(lifetime.Token); } catch (Exception) { /* Explicit preferences UI reports registration errors. */ }
     }
     private async Task Restore()
     {

@@ -76,6 +76,8 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
 
     public DbSet<Elvorysa.Domain.Rewards.LoyaltyPointLot> LoyaltyPointLots => Set<Elvorysa.Domain.Rewards.LoyaltyPointLot>();
     public DbSet<Elvorysa.Domain.Fulfillment.GstCreditNote> GstCreditNotes => Set<Elvorysa.Domain.Fulfillment.GstCreditNote>();
+    public DbSet<Elvorysa.Domain.Settings.PushDevice> PushDevices => Set<Elvorysa.Domain.Settings.PushDevice>();
+    public DbSet<Elvorysa.Domain.Settings.PushDelivery> PushDeliveries => Set<Elvorysa.Domain.Settings.PushDelivery>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         ElvorysaModel.Configure(b);
@@ -91,5 +93,6 @@ public sealed class ElvorysaDbContext(DbContextOptions<ElvorysaDbContext> option
         Migrations.CreditNoteSchemaModel.Configure(b);
         Migrations.ReturnWindowSchemaModel.Configure(b);
         Migrations.CancellationReviewSchemaModel.Configure(b);
+        Migrations.PushSchemaModel.Configure(b);
     }
 }
