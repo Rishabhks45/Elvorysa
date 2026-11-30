@@ -49,8 +49,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Inspect Xcode
-        run: xcodebuild -version
+      # The installed .NET 10 iOS SDK targets Xcode 26.0, not the runner default.
+      - name: Select compatible Xcode 26.0.1
+        run: |
+          test -d /Applications/Xcode_26.0.1.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
       - name: Restore MAUI workloads
         run: dotnet workload install maui-android maui-ios
       - name: Build iOS simulator
