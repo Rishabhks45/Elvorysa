@@ -2,7 +2,7 @@
 @implements IDisposable
 @inject CheckoutApi Api
 @inject CustomerSession Session
-<h1>My orders</h1><div class="shop-links"><a href="/account">← Account</a><a href="/returns">My returns</a></div>
+<PageHeading Title="My orders" Icon="package" BackHref="/account" BackLabel="Account" /><div class="shop-links"><a href="/returns"><UiIcon Name="return" Size="17" /> My returns</a></div>
 @if (!Owns) { <p>Sign in to view orders.</p><a href="/account" class="primary">Sign in</a> }
 else
 {
@@ -10,16 +10,16 @@ else
     @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading orders"></div> }
     @if (Data is { } result)
     {
-        @if (result.TotalCount == 0) { <p>No orders yet.</p> }
+        @if (result.TotalCount == 0) { <EmptyState Icon="package" Title="No orders yet" Description="Your orders will appear here." ActionHref="/shop" /> }
         @foreach (var order in result.Items)
         {
-            <article class="panel" @key="order.OrderId">
-                <div class="shop-toolbar"><strong>@order.OrderNumber</strong><small class="pill">@order.OrderStatus</small></div>
+            <article class="panel order-card" @key="order.OrderId">
+                <div class="shop-toolbar"><strong class="icon-label"><UiIcon Name="package" Size="19" /> @order.OrderNumber</strong><small class="pill">@order.OrderStatus</small></div>
                 <p>@(order.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy") ?? "Date unavailable") · @order.Items.Sum(x => x.Quantity) units</p>
                 <p>Payment: @order.PaymentStatus · Online amount ₹@order.Total.ToString("0.00")</p>
                 @foreach (var item in order.Items.Take(2)) { <p>@item.ProductName × @item.Quantity</p> }
                 @if (order.Items.Count > 2) { <small>+ @(order.Items.Count - 2) more products</small> }
-                <div class="shop-links"><a href="@($"/account/orders/{order.OrderId:D}")">View order</a><a href="@($"/track-order/{order.OrderId:D}")">Track order</a></div>
+                <div class="shop-links"><a href="@($"/account/orders/{order.OrderId:D}")">View order</a><a href="@($"/track-order/{order.OrderId:D}")"><UiIcon Name="truck" Size="17" /> Track order</a></div>
             </article>
         }
         <div class="shop-toolbar"><button class="subtle" disabled="@(Busy || result.Page <= 1)" @onclick="() => Load(result.Page - 1)">Previous</button><span>Page @result.Page</span><button class="subtle" disabled="@(Busy || (long)result.Page * result.PageSize >= result.TotalCount)" @onclick="() => Load(result.Page + 1)">Next</button></div>

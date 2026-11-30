@@ -1,19 +1,19 @@
 @page "/offers"
 @implements IDisposable
 @inject CheckoutApi Api
-<h1>Offers &amp; bundles</h1>
+<PageHeading Title="Offers &amp; bundles" Icon="tag" Eyebrow="THE BEAUTY EDIT" Description="Discover currently available store offers." />
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Load">Retry</button></p> }
 @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading offers"></div> }
 @if (Data is { } data)
 {
-    @if (data.Offers.Length == 0 && data.Bundles.Length == 0) { <p>No active offers.</p><a href="/shop">Explore products</a> }
+    @if (data.Offers.Length == 0 && data.Bundles.Length == 0) { <EmptyState Icon="tag" Title="No active offers" Description="Explore our current catalog." ActionHref="/shop" /> }
     @foreach (var offer in data.Offers)
     {
-        <article class="panel"><h2>@Title(offer)</h2><p>Automatic offer · @(offer.Scoped ? "Selected products" : "Store-wide")</p><p>Minimum quantity: @offer.MinQuantity · Minimum subtotal: ₹@offer.MinOrder.ToString("0.00")</p><p>Eligibility confirmed at checkout.</p><a href="/shop">Shop products</a></article>
+        <article class="panel offer-card"><span class="offer-icon"><UiIcon Name="tag" Size="25" /></span><span class="eyebrow">AUTOMATIC OFFER</span><h2>@Title(offer)</h2><p>Automatic offer · @(offer.Scoped ? "Selected products" : "Store-wide")</p><p>Minimum quantity: @offer.MinQuantity · Minimum subtotal: ₹@offer.MinOrder.ToString("0.00")</p><p>Eligibility confirmed at checkout.</p><a href="/shop">Shop products</a></article>
     }
     @foreach (var bundle in data.Bundles)
     {
-        <article class="panel"><h2>@bundle.Name</h2>@foreach (var component in bundle.Components) { <p>@component</p> }<strong>₹@bundle.Price.ToString("0.00") before tax</strong><p>Available sets: @bundle.Capacity</p>@if (bundle.Capacity > 0) { <a class="primary" href="@($"/checkout?bundleId={bundle.Id:D}")">Buy bundle</a> }</article>
+        <article class="panel offer-card"><span class="offer-icon"><UiIcon Name="gift" Size="25" /></span><span class="eyebrow">BEAUTY BUNDLE</span><h2>@bundle.Name</h2>@foreach (var component in bundle.Components) { <p>@component</p> }<strong>₹@bundle.Price.ToString("0.00") before tax</strong><p>Available sets: @bundle.Capacity</p>@if (bundle.Capacity > 0) { <a class="primary" href="@($"/checkout?bundleId={bundle.Id:D}")">Buy bundle</a> }</article>
     }
 }
 @code {

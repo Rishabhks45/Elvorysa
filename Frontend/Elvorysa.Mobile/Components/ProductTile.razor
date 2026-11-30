@@ -1,15 +1,16 @@
 @inject ApiConfiguration Configuration
 <article class="product"><a class="product-link" href="@("/product/" + Uri.EscapeDataString(Product.Slug))">
-    <div class="product-image">
-        @if (Configuration.ImageUrl(Product.ImageUrl) is { } image)
-        { <CatalogImage Path="@image" Alt="@Product.Name" /> }
-        else { <span>No image</span> }
-    </div>
-    <div class="product-info">
-        <small>@Product.Brand</small>
-        <strong>@Product.Name</strong>
-        @if (Product.Variants.Count > 0)
-        { <span>From ₹@Product.Variants.Min(v => v.SellingPrice).ToString("0.00")</span> }
-    </div>
+<div class="product-image">
+@if(Configuration.ImageUrl(Product.ImageUrl) is { } image){<CatalogImage Path="@image" Alt="@Product.Name" />}
+else{<span class="image-unavailable"><UiIcon Name="image" Size="28" /></span>}
+@if(Product.Variants.Count>0 && Product.Variants.All(v=>v.AvailableQuantity<=0)){<span class="product-badge sold-out">Sold out</span>}
+else if(OfferPercent>0){<span class="product-badge">-@OfferPercent%</span>}
+</div>
+<div class="product-info"><small class="product-brand">@Product.Brand</small><strong class="product-name">@Product.Name</strong>
+@if(Product.Variants.OrderBy(v=>v.SellingPrice).FirstOrDefault() is { } variant){
+<div class="product-prices"><strong>₹@variant.SellingPrice.ToString("0.##")</strong>@if(variant.Mrp>variant.SellingPrice){<del>₹@variant.Mrp.ToString("0.##")</del>}</div>
+@if(Product.Variants.Count>1){<small>From price · @Product.Variants.Count variants</small>}}
+<span class="product-cta">View product <UiIcon Name="arrow" Size="15" /></span></div>
 </a></article>
-@code { [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!; }
+@code {
+private int OfferPercent=>Product.Variants.OrderBy(v=>v.SellingPrice).FirstOrDefault() is { } v && v.Mrp>v.SellingPrice && v.Mrp>0 ? (int)Math.Floor((v.Mrp-v.SellingPrice)*100/v.Mrp) : 0; [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!; }

@@ -5,13 +5,13 @@
 @inject CustomerSession Session
 @inject BiometricRestore Biometrics
 @inject DevicePushNotifications Push
-<h1>Settings &amp; notifications</h1><a href="/account">← Account</a>
+<PageHeading Title="Settings &amp; notifications" Icon="settings" BackHref="/account" BackLabel="Account" />
 @if (!Owns) { <p>Sign in to manage your preferences.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
     @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
     @if (Notice is not null) { <p role="status">@Notice</p> }
-    <section class="panel form"><h2>Shopping bag reminders</h2><p>Optional email reminders about items left in your bag.</p>
+    <section class="panel form"><h2 class="icon-label"><UiIcon Name="mail" /> Shopping bag reminders</h2><p>Optional email reminders about items left in your bag.</p>
         @if (Loaded)
         {
             <label class="check-row"><input type="checkbox" @bind="Enabled" disabled="@Busy" /> Allow email reminders</label>
@@ -21,7 +21,7 @@ else
         <button class="subtle" disabled="@Busy" @onclick="Load">Reload preferences</button>
     </section>
     <section class="panel form">
-        <h2>Biometric session unlock</h2>
+        <h2 class="icon-label"><UiIcon Name="fingerprint" /> Biometric session unlock</h2>
         <p>Require your enrolled fingerprint or Face ID before restoring a saved session after restarting the app. Password sign-in remains available.</p>
         @if (OperatingSystem.IsIOS()) { <p>On iOS the saved refresh credential is stored with device-only biometric Keychain access.</p> }
         else if (OperatingSystem.IsAndroidVersionAtLeast(30)) { <p>New biometric enrollment on Android 11+ uses a biometric-bound Keystore key. Existing prompt-only enrollment can be disabled and enabled again to migrate.</p> }
@@ -29,7 +29,7 @@ else
         <button class="subtle outline" disabled="@Busy" @onclick="ToggleBiometrics">@(Biometrics.Enabled ? "Disable biometric unlock" : "Enable biometric unlock")</button>
     </section>
     <section class="panel form">
-        <h2>Device notifications</h2>
+        <h2 class="icon-label"><UiIcon Name="bell" /> Device notifications</h2>
         @if (!Push.Configured) { <p>Firebase is not configured for this build.</p> }
         else
         {
@@ -37,7 +37,7 @@ else
             <button class="subtle outline" disabled="@Busy" @onclick="TogglePush">@(Push.Consented ? "Disable device notifications" : "Enable device notifications")</button>
         }
     </section>
-    <div class="account-menu"><a href="/account/profile">Profile settings <span>›</span></a><a href="/account">Sign out or manage account <span>›</span></a><a href="/privacy">Privacy policy <span>›</span></a><a href="/terms">Terms &amp; conditions <span>›</span></a></div>
+    <div class="account-menu"><a href="/account/profile">Profile settings <UiIcon Name="chevron" Size="17" /></a><a href="/account">Sign out or manage account <UiIcon Name="chevron" Size="17" /></a><a href="/privacy">Privacy policy <UiIcon Name="chevron" Size="17" /></a><a href="/terms">Terms &amp; conditions <UiIcon Name="chevron" Size="17" /></a></div>
 }
 @code {
     private readonly CancellationTokenSource lifetime = new();

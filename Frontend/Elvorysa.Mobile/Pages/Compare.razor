@@ -5,10 +5,10 @@
 @inject ICustomerApi Products
 @inject ApiConfiguration Configuration
 @implements IDisposable
-<h1>Compare products</h1>
+<PageHeading Title="Compare products" Icon="compare" BackHref="/shop" BackLabel="Shop" />
 <p>Compare up to four products. Prices and availability are snapshots; open product details for current values.</p>
 <form class="search" @onsubmit="Search" @onsubmit:preventDefault>
-    <input type="search" placeholder="Search products" @bind="Query" maxlength="200" aria-label="Search products" />
+    <UiIcon Name="search" Size="21" /><input type="search" placeholder="Search products" @bind="Query" maxlength="200" aria-label="Search products" />
     <button type="submit" disabled="@Busy">Search</button>
 </form>
 @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
@@ -18,10 +18,10 @@
 }
 @if (Busy) { <div class="skeleton detail-lines" role="status" aria-label="Loading"></div> }
 @{ var items = Catalog.Comparison; }
-@if (items.Length == 0) { <p>No products selected.</p> }
+@if (items.Length == 0) { <EmptyState Icon="compare" Title="Start comparing" Description="Search and add products to compare their details." /> }
 else
 {
-    <button class="subtle" @onclick="Catalog.ClearComparison">Clear all</button>
+    <button class="subtle" @onclick="Catalog.ClearComparison"><UiIcon Name="trash" Size="17" /> Clear all</button>
     <div class="compare-grid">
         @foreach (var product in items)
         {
@@ -33,7 +33,7 @@ else
                 <p>@product.Brand</p>
                 <p>Price from: @(product.Variants.Count == 0 ? "—" : "₹" + product.Variants.Min(x => x.SellingPrice).ToString("0.00"))</p>
                 <p>In-stock variants: @product.Variants.Count(x => x.AvailableQuantity > 0)</p>
-                <button class="subtle" @onclick="() => Catalog.RemoveComparison(product.Id)">Remove</button>
+                <button class="subtle" @onclick="() => Catalog.RemoveComparison(product.Id)"><UiIcon Name="trash" Size="17" /> Remove</button>
             </article>
         }
     </div>

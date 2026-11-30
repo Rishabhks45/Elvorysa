@@ -3,7 +3,7 @@
 @inject NavigationManager Nav
 @implements IDisposable
 <section class="reviews">
-    <h2>Customer reviews</h2>
+    <h2 class="icon-label"><UiIcon Name="star" /> Customer reviews</h2>
     <p>Verified purchases · Published after moderation.</p>
     <button class="subtle outline" disabled="@Busy" @onclick="Open">Write a review</button>
     @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
@@ -25,7 +25,7 @@
         @foreach (var review in data.Items)
         {
             <article class="review" @key="review.Id">
-                <strong aria-label="@($"{review.Rating} of 5 stars")">@(new string('★', Math.Clamp(review.Rating, 0, 5)))</strong>
+                <span class="rating-stars" role="img" aria-label="@($"{review.Rating} of 5 stars")">@for(var i=1;i<=5;i++){<UiIcon Name="star" Size="17" Filled="@(i<=review.Rating)" />}</span>
                 <small>Verified purchase · @review.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</small>
                 <h3>@review.Title</h3><p>@review.Comment</p>
             </article>

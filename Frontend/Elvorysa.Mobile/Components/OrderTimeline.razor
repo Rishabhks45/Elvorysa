@@ -1,5 +1,5 @@
 <section class="panel">
-    <h2>Delivery progress</h2>
+    <h2 class="icon-label"><UiIcon Name="truck" /> Delivery progress</h2>
     @if (Order.OrderStatus is "Cancelled" or "Returned" or "PartiallyReturned")
     {
         <p>Current status: @Order.OrderStatus</p>

@@ -2,7 +2,7 @@
 @inject CustomerSession Session
 @implements IDisposable
 <section class="panel form">
-    <h2>GST invoice &amp; credit notes</h2>
+    <h2 class="icon-label"><UiIcon Name="file" /> GST invoice &amp; credit notes</h2>
     @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
     @if (Busy && Invoice is null) { <div class="skeleton detail-lines" role="status" aria-label="Loading GST documents"></div> }
     @if (Owns && Invoice is { } doc)
@@ -19,7 +19,7 @@
                 <GstAmounts Data="@doc.Data" />
             </section>
         }
-        <button class="primary" disabled="@Busy" @onclick="() => Download(null)">Save / share invoice PDF</button>
+        <button class="primary" disabled="@Busy" @onclick="() => Download(null)"><UiIcon Name="download" Size="18" /> Save / share invoice PDF</button>
         <h3>Issued credit notes</h3>
         @if (Credits is { Length: 0 }) { <p>No issued credit notes.</p> }
         @if (Credits is { } credits)
@@ -29,7 +29,7 @@
                 <article class="document-preview" @key="credit.Id">
                     <strong>@credit.Number</strong><p>Original invoice: @credit.OriginalInvoiceNumber</p><p>@credit.IssuedAt.ToLocalTime().ToString("dd MMM yyyy")</p>
                     <GstAmounts Data="@credit.Data" IsCredit="true" />
-                    @if (credit.RefundId.HasValue) { <button class="subtle outline" disabled="@Busy" @onclick="() => Download(credit.RefundId)">Save / share credit note PDF</button> }
+                    @if (credit.RefundId.HasValue) { <button class="subtle outline" disabled="@Busy" @onclick="() => Download(credit.RefundId)"><UiIcon Name="download" Size="18" /> Save / share credit note PDF</button> }
                 </article>
             }
         }

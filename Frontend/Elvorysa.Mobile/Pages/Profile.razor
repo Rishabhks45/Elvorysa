@@ -5,7 +5,7 @@
 @inject AccountApi Api
 @inject CustomerSession Session
 @inject IJSRuntime JS
-<h1>My profile</h1><a href="/account">← Account</a>
+<PageHeading Title="My profile" Icon="user" BackHref="/account" BackLabel="Account" Description="Manage your personal information." />
 @if (!Owns) { <p>Sign in to manage your profile.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
@@ -19,7 +19,7 @@ else
                 @if (AvatarUrl is not null) { <img src="@AvatarUrl" alt="Profile photo" /> }
                 else { <span>@(data.Profile.FirstName.Length > 0 ? data.Profile.FirstName[..1] : "?")</span> }
             </div>
-            <div class="shop-links"><button class="subtle outline" disabled="@Busy" @onclick="() => PickNative(true)">Camera</button><button class="subtle outline" disabled="@Busy" @onclick="() => PickNative(false)">Gallery</button></div>
+            <div class="shop-links"><button class="subtle outline" disabled="@Busy" @onclick="() => PickNative(true)"><UiIcon Name="camera" Size="19" /> Camera</button><button class="subtle outline" disabled="@Busy" @onclick="() => PickNative(false)"><UiIcon Name="image" Size="19" /> Gallery</button></div>
             <label>Choose profile photo<InputFile id="@InputId" accept="image/png,image/jpeg,image/webp" OnChange="Choose" disabled="@Busy" /></label>
             @if (CropOpen)
             {
@@ -30,7 +30,7 @@ else
                 <button class="primary" disabled="@Busy" @onclick="Upload">Save cropped photo</button>
                 <button class="subtle" disabled="@Busy" @onclick="CancelCrop">Cancel crop</button>
             }
-            @if (data.HasAvatar) { <button class="subtle" disabled="@Busy" @onclick="Remove">Remove photo</button> }
+            @if (data.HasAvatar) { <button class="subtle" disabled="@Busy" @onclick="Remove"><UiIcon Name="trash" Size="17" /> Remove photo</button> }
         </section>
         <form class="panel form" @onsubmit="Save" @onsubmit:preventDefault>
             <label>First name<input required maxlength="100" @bind="First" /></label>
@@ -39,7 +39,7 @@ else
             <small>@(data.Profile.EmailVerified ? "Email verified" : "Email not verified")</small>
             <label>Mobile<input type="tel" maxlength="10" pattern="[0-9]{10}" @bind="Mobile" /></label>
             <small>@(data.Profile.MobileVerified ? "Mobile verified" : "Mobile not verified")</small>
-            <button class="primary" type="submit" disabled="@Busy">Save profile</button>
+            <button class="primary" type="submit" disabled="@Busy"><UiIcon Name="check" Size="18" /> Save profile</button>
         </form>
     }
     <button class="subtle" disabled="@Busy" @onclick="Load">Refresh profile</button>

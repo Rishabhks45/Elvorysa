@@ -1,0 +1,12 @@
+<div class="page-heading">
+@if (!string.IsNullOrWhiteSpace(BackHref)) { <a class="back-link" href="@BackHref"><UiIcon Name="back" Size="18" /> @BackLabel</a> }
+<div class="heading-row"><div class="heading-copy"><span class="eyebrow">@Eyebrow</span><h1>@Title</h1>@if(!string.IsNullOrWhiteSpace(Description)){<p>@Description</p>}</div><div class="heading-icon"><UiIcon Name="@Icon" Size="25" /></div></div>
+</div>
+@code {
+[Parameter,EditorRequired] public string Title {get;set;}="";
+[Parameter] public string Icon {get;set;}="sparkles";
+[Parameter] public string Eyebrow {get;set;}="ELVORYSA";
+[Parameter] public string? Description {get;set;}
+[Parameter] public string? BackHref {get;set;}
+[Parameter] public string BackLabel {get;set;}="Back";
+}

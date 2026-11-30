@@ -1,0 +1,11 @@
+<div class="empty-state"><div class="empty-icon"><UiIcon Name="@Icon" Size="35" /></div><h2>@Title</h2>
+@if(!string.IsNullOrWhiteSpace(Description)){<p>@Description</p>}
+@if(!string.IsNullOrWhiteSpace(ActionHref)){<a class="primary" href="@ActionHref">@ActionText <UiIcon Name="arrow" Size="17" /></a>}
+</div>
+@code {
+[Parameter,EditorRequired] public string Title {get;set;}="";
+[Parameter] public string Icon {get;set;}="bag";
+[Parameter] public string? Description {get;set;}
+[Parameter] public string? ActionHref {get;set;}
+[Parameter] public string ActionText {get;set;}="Explore beauty";
+}

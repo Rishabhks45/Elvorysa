@@ -5,7 +5,7 @@
 @implements IDisposable
 @inject AccountApi Api
 @inject NavigationManager Nav
-<h1>@Heading</h1><a href="/account">← Account</a>
+<PageHeading Title="@Heading" Icon="@(Path == "help" ? "help" : "shield")" BackHref="/account" BackLabel="Account" />
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Load">Retry</button></p> }
 @if (Busy) { <div class="skeleton hero" role="status" aria-label="Loading store information"></div> }
 @if (Data is { } data)
@@ -14,8 +14,8 @@
     {
         <section class="panel"><h2>@data.TradeName support</h2>
             @if (string.IsNullOrWhiteSpace(data.SupportEmail) && string.IsNullOrWhiteSpace(data.SupportPhone)) { <p>Support contact details are not published yet.</p> }
-            @if (!string.IsNullOrWhiteSpace(data.SupportEmail)) { <p>Email: @data.SupportEmail</p> }
-            @if (!string.IsNullOrWhiteSpace(data.SupportPhone)) { <p>Phone: @data.SupportPhone</p> }
+            @if (!string.IsNullOrWhiteSpace(data.SupportEmail)) { <p class="icon-label"><UiIcon Name="mail" Size="18" /> @data.SupportEmail</p> }
+            @if (!string.IsNullOrWhiteSpace(data.SupportPhone)) { <p class="icon-label"><UiIcon Name="phone" Size="18" /> @data.SupportPhone</p> }
             <div class="shop-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/returns-policy">Returns policy</a></div>
         </section>
     }

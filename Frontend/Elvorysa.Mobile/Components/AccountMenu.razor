@@ -1,15 +1,14 @@
 <nav class="account-menu" aria-label="Account navigation">
-    <a href="/account/orders">My orders <span>›</span></a>
-    <a href="/returns">My returns <span>›</span></a>
-    <a href="/account/profile">My profile <span>›</span></a>
-    <a href="/account/addresses">Saved addresses <span>›</span></a>
-    <a href="/account/wallet">Wallet <span>›</span></a>
-    <a href="/account/loyalty">Loyalty points <span>›</span></a>
-    <a href="/account/gift-cards">Gift cards <span>›</span></a>
-    <a href="/account/transactions">Transaction history <span>›</span></a>
-    <a href="/account/notifications">Notification preferences <span>›</span></a>
-    <a href="/account/settings">Settings <span>›</span></a>
-    <a href="/help">Help &amp; support <span>›</span></a>
-    <a href="/privacy">Privacy policy <span>›</span></a>
-    <a href="/terms">Terms &amp; conditions <span>›</span></a>
+@foreach(var group in Groups){<div class="menu-group"><h2>@group.Title</h2>
+@foreach(var item in group.Items){<a href="@item.Href"><span class="menu-icon"><UiIcon Name="@item.Icon" Size="21" /></span><span class="menu-text"><strong>@item.Label</strong><small>@item.Description</small></span><UiIcon Name="chevron" Size="17" CssClass="menu-arrow" /></a>}
+</div>}
 </nav>
+@code {
+private sealed record Entry(string Href,string Icon,string Label,string Description);
+private sealed record Group(string Title,Entry[] Items);
+private static readonly Group[] Groups=[
+new("Orders & delivery",[new("/account/orders","package","My orders","Track and manage orders"),new("/returns","return","My returns","Returns and refund updates"),new("/account/addresses","pin","Saved addresses","Manage delivery locations")]),
+new("Beauty rewards",[new("/account/wallet","wallet","Wallet","View your store balance"),new("/account/loyalty","star","Loyalty points","Your beauty rewards"),new("/account/gift-cards","gift","Gift cards","Gift card activity"),new("/account/transactions","receipt","Transaction history","View credits and activity")]),
+new("Your account",[new("/account/profile","user","My profile","Personal information"),new("/account/notifications","bell","Notifications","Manage preferences"),new("/account/settings","settings","Settings","Security and account settings")]),
+new("Support & information",[new("/help","help","Help & support","Contact the store"),new("/privacy","shield","Privacy policy","How information is handled"),new("/terms","file","Terms & conditions","Store terms")])];
+}

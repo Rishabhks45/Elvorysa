@@ -4,7 +4,7 @@
 @inject CatalogState Catalog
 @inject ApiConfiguration Configuration
 @inject NavigationManager Nav
-<h1>@(IsBrand ? "Shop by brand" : "Shop by category")</h1>
+<PageHeading Title="@(IsBrand ? "Shop by brand" : "Shop by category")" Icon="@(IsBrand ? "sparkles" : "grid")" Eyebrow="EXPLORE BEAUTY" BackHref="/shop" BackLabel="Shop" />
 <button class="subtle" disabled="@Busy" @onclick="Refresh">Refresh</button>
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Refresh">Retry</button></p> }
 @if (Busy && Data is null) { <div class="link-grid">@for (var i = 0; i < 6; i++) { <div class="skeleton master-placeholder"></div> }</div> }
@@ -12,7 +12,7 @@
 {
     @if (IsBrand)
     {
-        @if (data.Brands.Length == 0) { <p>No brands available.</p> }
+        @if (data.Brands.Length == 0) { <EmptyState Icon="sparkles" Title="No brands available" ActionHref="/shop" /> }
         <div class="link-grid">
             @foreach (var item in data.Brands) {
                 <a class="master-card" href="@($"/shop?brandId={item.Id:D}")">
@@ -25,13 +25,13 @@
     }
     else
     {
-        @if (data.Categories.Length == 0) { <p>No categories available.</p> }
+        @if (data.Categories.Length == 0) { <EmptyState Icon="grid" Title="No categories available" ActionHref="/shop" /> }
         @foreach (var root in data.Categories.Where(x => x.ParentId is null))
         {
             <section>
                 <a class="category-heading" href="@($"/shop?categoryId={root.Id:D}")">
                     @if (Configuration.ImageUrl(root.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
-                    <h2>@root.Name</h2><span>Shop all →</span>
+                    <h2>@root.Name</h2><span>Shop all <UiIcon Name="chevron" Size="15" /></span>
                 </a>
                 <div class="link-grid">
                     @foreach (var child in Descendants(data.Categories, root.Id))

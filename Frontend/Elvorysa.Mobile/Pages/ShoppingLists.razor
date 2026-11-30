@@ -6,25 +6,25 @@
 @inject ShoppingState Shopping
 @inject GuestBag Guest
 @inject ApiConfiguration Configuration
-<h1>@(Bag ? "Shopping bag" : "Wishlist")</h1>
+<PageHeading Title="@(Bag ? "Shopping bag" : "Wishlist")" Icon="@(Bag ? "bag" : "heart")" Eyebrow="YOUR BEAUTY PICKS" Description="@(Bag ? "Review your favourites before checkout." : "Save the products you love.")" />
 @if (Session.Identity is null)
 {
     @if (Bag)
     {
-        @if (Guest.Items.Length == 0) { <p>Your bag is empty.</p><a href="/shop">Explore products</a> }
+        @if (Guest.Items.Length == 0) { <EmptyState Icon="bag" Title="Your bag is empty" Description="Discover products you love and add them to your bag." ActionHref="/shop" /> }
         @foreach (var line in Guest.Items)
         {
             <article class="line" @key="line.VariantId">
                 @if (Configuration.ImageUrl(line.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
                 <div class="line-info"><a href="@ProductUrl(line.Slug)"><strong>@line.Name</strong></a><p>₹@line.Price.ToString("0.00")</p>
-                    <div class="quantity"><button disabled="@(line.Quantity <= 1)" @onclick="() => Guest.Set(line.VariantId, line.Quantity - 1)">−</button><span>@line.Quantity</span><button disabled="@(line.Quantity >= Math.Min(20, line.Available))" @onclick="() => Guest.Set(line.VariantId, line.Quantity + 1)">+</button></div>
-                    <button class="subtle" @onclick="() => Guest.Set(line.VariantId, 0)">Remove</button>
+                    <div class="quantity"><button disabled="@(line.Quantity <= 1)" @onclick="() => Guest.Set(line.VariantId, line.Quantity - 1)"><UiIcon Name="minus" Size="17" /></button><span>@line.Quantity</span><button disabled="@(line.Quantity >= Math.Min(20, line.Available))" @onclick="() => Guest.Set(line.VariantId, line.Quantity + 1)"><UiIcon Name="plus" Size="17" /></button></div>
+                    <button class="subtle" @onclick="() => Guest.Set(line.VariantId, 0)"><UiIcon Name="trash" Size="17" /> Remove</button>
                 </div>
             </article>
         }
-        <p>Estimated subtotal: ₹@Guest.Items.Sum(x => x.Price * x.Quantity).ToString("0.00")</p><p>Sign in to merge this bag and confirm current prices and stock.</p>
+        <div class="bag-summary"><div><span class="eyebrow">ESTIMATED SUBTOTAL</span><strong>₹@Guest.Items.Sum(x => x.Price * x.Quantity).ToString("0.00")</strong></div></div><p>Sign in to merge this bag and confirm current prices and stock.</p>
     }
-    else { <p>Sign in to view your saved items.</p> }
+    else { <EmptyState Icon="heart" Title="Save your favourites" Description="Sign in to keep your wishlist with your account." /> }
     <a class="primary" href="/account">Sign in</a>
 }
 else
@@ -33,7 +33,7 @@ else
     @if (Bag && Guest.Items.Length > 0)
     {
         <section class="panel"><p>Some guest items have not been merged. Retry or remove them before checkout.</p>
-            @foreach (var pending in Guest.Items) { <div class="shop-toolbar"><span>@pending.Name × @pending.Quantity</span><button class="subtle" @onclick="() => Guest.Set(pending.VariantId, 0)">Remove</button></div> }
+            @foreach (var pending in Guest.Items) { <div class="shop-toolbar"><span>@pending.Name × @pending.Quantity</span><button class="subtle" @onclick="() => Guest.Set(pending.VariantId, 0)"><UiIcon Name="trash" Size="17" /> Remove</button></div> }
             <button class="primary" disabled="@Busy" @onclick="Merge">Retry merge</button>
         </section>
     }
@@ -42,7 +42,7 @@ else
     { <div class="skeleton tile" role="status" aria-label="Loading items"></div> }
     @if (Bag && Shopping.Current.Cart is { } cart)
     {
-        @if (cart.Items.Count == 0) { <p>Your bag is empty.</p><a href="/shop">Explore products</a> }
+        @if (cart.Items.Count == 0) { <EmptyState Icon="bag" Title="Your bag is empty" Description="Discover products you love and add them to your bag." ActionHref="/shop" /> }
         @foreach (var item in cart.Items)
         {
             <article class="line" @key="item.VariantId">
@@ -53,20 +53,20 @@ else
                     @if (item.UnitPrice is { } price) { <p>₹@price.ToString("0.00")</p> }
                     @if (!item.IsAvailable) { <p>Requested quantity unavailable.</p> }
                     <div class="quantity">
-                        <button disabled="@(Busy || item.Quantity <= 1 || item.Quantity - 1 > item.AvailableQuantity)" @onclick="() => Set(item.VariantId, item.Quantity - 1)" aria-label="Decrease quantity">−</button>
+                        <button disabled="@(Busy || item.Quantity <= 1 || item.Quantity - 1 > item.AvailableQuantity)" @onclick="() => Set(item.VariantId, item.Quantity - 1)" aria-label="Decrease quantity"><UiIcon Name="minus" Size="17" /></button>
                         <span>@item.Quantity</span>
-                        <button disabled="@(Busy || item.Quantity >= Math.Min(20, item.AvailableQuantity))" @onclick="() => Set(item.VariantId, item.Quantity + 1)" aria-label="Increase quantity">+</button>
+                        <button disabled="@(Busy || item.Quantity >= Math.Min(20, item.AvailableQuantity))" @onclick="() => Set(item.VariantId, item.Quantity + 1)" aria-label="Increase quantity"><UiIcon Name="plus" Size="17" /></button>
                     </div>
-                    <button class="subtle" disabled="@Busy" @onclick="() => Set(item.VariantId, 0)">Remove</button>
+                    <button class="subtle" disabled="@Busy" @onclick="() => Set(item.VariantId, 0)"><UiIcon Name="trash" Size="17" /> Remove</button>
                 </div>
             </article>
         }
-        <p><strong>Subtotal: ₹@cart.Subtotal.ToString("0.00")</strong></p>
-        @if (cart.Items.Count > 0 && cart.Items.All(x => x.IsAvailable) && Guest.Items.Length == 0) { <a class="primary" href="/checkout">Continue to checkout</a> }
+        <div class="bag-summary"><div><span class="eyebrow">ORDER SUBTOTAL</span><strong>₹@cart.Subtotal.ToString("0.00")</strong></div><small>Delivery and taxes confirmed at checkout.</small></div>
+        @if (cart.Items.Count > 0 && cart.Items.All(x => x.IsAvailable) && Guest.Items.Length == 0) { <a class="primary" href="/checkout"><UiIcon Name="lock" Size="18" /> Continue to checkout</a> }
     }
     @if (!Bag && Shopping.Current.Wishlist is { } wishlist)
     {
-        @if (wishlist.Length == 0) { <p>No saved products yet.</p><a href="/shop">Explore products</a> }
+        @if (wishlist.Length == 0) { <EmptyState Icon="heart" Title="Your wishlist is empty" Description="Save your favourites as you explore." ActionHref="/shop" /> }
         @foreach (var item in wishlist)
         {
             <article class="line" @key="item.ProductId">
@@ -75,7 +75,7 @@ else
                     @if (!string.IsNullOrWhiteSpace(item.Slug)) { <a href="@ProductUrl(item.Slug)"><strong>@item.Name</strong></a> }
                     else { <strong>@item.Name</strong> }
                     <p>@item.Brand</p>
-                    <button class="subtle" disabled="@Busy" @onclick="() => RemoveWish(item.ProductId)">Remove</button>
+                    <button class="subtle" disabled="@Busy" @onclick="() => RemoveWish(item.ProductId)"><UiIcon Name="trash" Size="17" /> Remove</button>
                 </div>
             </article>
         }

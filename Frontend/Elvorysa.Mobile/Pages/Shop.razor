@@ -2,10 +2,10 @@
 @implements IDisposable
 @inject ICatalogApi Api
 @inject CatalogState Catalog
-<h1>Shop beauty</h1>
+<PageHeading Title="Shop beauty" Icon="grid" Eyebrow="THE BEAUTY EDIT" Description="Find your next favourite." />
 <div class="shop-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/collections">Collections</a><a href="/compare">Compare</a><a href="/recently-viewed">Recently viewed</a></div>
 <form class="search" @onsubmit="Search" @onsubmit:preventDefault>
-    <input type="search" aria-label="Search products" placeholder="Search products" value="@Query" @oninput="Suggest" maxlength="200" />
+    <UiIcon Name="search" Size="21" /><input type="search" aria-label="Search products" placeholder="Search products" value="@Query" @oninput="Suggest" maxlength="200" />
     <button type="submit" disabled="@Busy">Search</button>
 </form>
 @if (Suggestions.Length > 0)
@@ -14,12 +14,12 @@
         @foreach (var item in Suggestions) { <a href="@("/product/" + Uri.EscapeDataString(item.Slug))">@item.Name <small>@item.Brand</small></a> }
     </div>
 }
-<div class="shop-toolbar"><button class="subtle outline" @onclick="OpenFilters" disabled="@Busy">Filters @(ActiveFilters == 0 ? "" : $"({ActiveFilters})")</button><span>@Total products</span></div>
+<div class="shop-toolbar"><button class="subtle outline" @onclick="OpenFilters" disabled="@Busy"><UiIcon Name="sliders" Size="19" /> Filters @(ActiveFilters == 0 ? "" : $"({ActiveFilters})")</button><span>@Total products</span></div>
 @if (FilterOpen)
 {
     <div class="sheet-backdrop" @onclick="CloseFilters"></div>
     <section class="filter-sheet form" role="dialog" aria-modal="true" aria-label="Filters and sorting">
-        <div class="shop-toolbar"><h2>Filters &amp; sorting</h2><button class="subtle" @onclick="CloseFilters">Close</button></div>
+        <div class="shop-toolbar"><h2>Filters &amp; sorting</h2><button class="subtle" @onclick="CloseFilters" aria-label="Close filters"><UiIcon Name="close" Size="22" /></button></div>
         @if (FilterError is not null) { <p class="notice" role="alert">@FilterError <button @onclick="LoadMetadata">Retry</button></p> }
         <label>Category<select value="@(Category?.ToString() ?? "")" @onchange="ChangeCategory" disabled="@MetadataBusy">
             <option value="">All categories</option>
@@ -46,8 +46,8 @@
     </section>
 }
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Retry" disabled="@Busy">Retry</button></p> }
-@if (Busy && Items.Count == 0) { <div class="products"><div class="skeleton tile"></div><div class="skeleton tile"></div></div> }
-else if (!Busy && Error is null && Items.Count == 0) { <p>No products found.</p> }
+@if (Busy && Items.Count == 0) { <ProductSkeleton Count="4" /> }
+else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search" Title="No products found" Description="Try a different search or adjust your filters." /> }
 <div class="products" aria-busy="@Busy">
     @foreach (var product in Items) { <ProductTile @key="product.Id" Product="@product" /> }
 </div>

@@ -7,7 +7,7 @@
 @inject GuestBag Guest
 @inject CatalogState Catalog
 @inject NavigationManager Nav
-<a href="/shop">← Shop</a>
+<a class="back-link" href="/shop"><UiIcon Name="back" Size="18" /> Shop beauty</a>
 @if (Loading && Product is null)
 {
     <div class="skeleton detail-image" role="status" aria-label="Loading product"></div>
@@ -20,7 +20,7 @@
         <div>
             <div class="detail-image">
                 @if (Configuration.ImageUrl(Image) is { } image) { <CatalogImage Path="@image" Alt="@product.Name" Loading="eager" /> }
-                else { <span>No image</span> }
+                else { <span class="image-unavailable"><UiIcon Name="image" Size="40" /></span> }
             </div>
             <div class="thumbnails">
                 @foreach (var photo in product.Images)
@@ -31,11 +31,11 @@
             </div>
         </div>
         <div>
-            <p>@product.Brand</p><h1>@product.Name</h1>
+            <span class="eyebrow">@product.Brand</span><h1>@product.Name</h1>
             @if (Selected is { } variant)
             {
                 <p class="detail-price">₹@variant.SellingPrice.ToString("0.00") @if (variant.Mrp > variant.SellingPrice) { <del>₹@variant.Mrp.ToString("0.00")</del> }</p>
-                <p>@(variant.AvailableQuantity > 0 ? "In stock" : "Out of stock")</p>
+                <span class="stock-badge @(variant.AvailableQuantity > 0 ? "in-stock" : "out-stock")"><UiIcon Name="@(variant.AvailableQuantity > 0 ? "check" : "alert")" Size="16" /> @(variant.AvailableQuantity > 0 ? "In stock" : "Out of stock")</span>
             }
             @if (product.Variants.Count > 0)
             {
@@ -48,11 +48,11 @@
                 </div>
             }
             <div class="detail-actions">
-                <button class="primary" disabled="@(Busy || Selected is null || Selected.AvailableQuantity <= 0)" @onclick="Add">Add to bag</button>
-                <button class="subtle outline" disabled="@Busy" @onclick="ToggleWish">@(Saved ? "♥ Saved" : "♡ Wishlist")</button>
+                <button class="primary" disabled="@(Busy || Selected is null || Selected.AvailableQuantity <= 0)" @onclick="Add"><UiIcon Name="bag" Size="20" /> Add to bag</button>
+                <button class="subtle outline" disabled="@Busy" @onclick="ToggleWish"><UiIcon Name="heart" Filled="@Saved" Size="21" /> @(Saved ? "Saved" : "Wishlist")</button>
             </div>
-            <button class="subtle outline" @onclick="ShareProduct">Share product</button>
-            <button class="subtle outline" @onclick="Compare">Add to compare</button> <a href="/compare">View comparison</a>
+            <button class="subtle outline" @onclick="ShareProduct"><UiIcon Name="share" Size="18" /> Share</button>
+            <button class="subtle outline" @onclick="Compare"><UiIcon Name="compare" Size="18" /> Compare</button> <a href="/compare">View comparison</a>
             @if (Message is not null) { <p class="notice" role="status">@Message</p> }
             @if (Session.Identity is null) { <p>Sign in to save your wishlist or complete checkout.</p> }
             <details open><summary>Product details</summary><p>@product.Description</p></details>

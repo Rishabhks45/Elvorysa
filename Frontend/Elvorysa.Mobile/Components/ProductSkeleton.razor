@@ -1,0 +1,4 @@
+<div class="products" role="status" aria-label="Loading products">
+@for(var i=0;i<Count;i++){<div class="product product-skeleton"><div class="skeleton product-image"></div><div class="product-info"><div class="skeleton sk-brand"></div><div class="skeleton sk-name"></div><div class="skeleton sk-name short"></div><div class="skeleton sk-price"></div></div></div>}
+</div>
+@code { [Parameter] public int Count {get;set;}=4; }

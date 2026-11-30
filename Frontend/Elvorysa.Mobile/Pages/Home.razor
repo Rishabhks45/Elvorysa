@@ -2,24 +2,31 @@
 @implements IDisposable
 @inject ICustomerApi Api
 @inject ApiConfiguration Configuration
-<h1>Beauty begins with you.</h1>
-<div class="shop-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/collections">Collections</a><a href="/offers">Offers</a><a href="/recently-viewed">Recently viewed</a></div>
+<div class="home-welcome"><div><span class="eyebrow">YOUR BEAUTY EDIT</span><h1>Beauty begins<br />with you.</h1><p>Discover your everyday favourites.</p></div><div class="welcome-decoration"><UiIcon Name="sparkles" Size="54" /></div></div>
+<a class="search-entry" href="/shop"><UiIcon Name="search" Size="22" /><span>Search makeup, skincare &amp; more</span><UiIcon Name="arrow" Size="19" /></a>
+<nav class="quick-links" aria-label="Explore beauty">
+<a href="/categories"><span><UiIcon Name="grid" Size="24" /></span>Categories</a>
+<a href="/brands"><span><UiIcon Name="sparkles" Size="24" /></span>Brands</a>
+<a href="/collections"><span><UiIcon Name="layers" Size="24" /></span>Collections</a>
+<a href="/offers"><span><UiIcon Name="tag" Size="24" /></span>Offers</a>
+<a href="/recently-viewed"><span><UiIcon Name="clock" Size="24" /></span>Recent</a>
+</nav>
 @if (Busy && Data is null)
 {
     <div class="skeleton hero" role="status" aria-label="Loading homepage"></div>
-    <div class="products"><div class="skeleton tile"></div><div class="skeleton tile"></div></div>
+    <ProductSkeleton Count="4" />
 }
 else
 {
-    <button class="subtle" @onclick="Load" disabled="@Busy">Refresh</button>
+    <div class="section-kicker"><span>Discover ELVORYSA</span><button class="icon-button" aria-label="Refresh homepage" @onclick="Load" disabled="@Busy"><UiIcon Name="refresh" Size="19" /></button></div>
     @if (Error is not null) { <div class="notice" role="alert">@Error</div> }
     @if (Data is not null)
     {
-        @if (Data.Sections.Length == 0) { <p>No featured collections are available right now.</p><a href="/shop">Browse products</a> }
+        @if (Data.Sections.Length == 0) { <EmptyState Icon="sparkles" Title="Explore your beauty routine" Description="No featured collections are published right now." ActionHref="/shop" ActionText="Shop beauty" /> }
         @foreach (var section in Data.Sections)
         {
-            <section>
-                <h2>@section.Title</h2>
+            <section class="home-section">
+<div class="section-heading"><h2>@section.Title</h2>@if(section.Products.Length>0){<a href="/shop">View all <UiIcon Name="chevron" Size="15" /></a>}</div>
                 @if (!string.IsNullOrWhiteSpace(section.Subtitle)) { <p>@section.Subtitle</p> }
                 @foreach (var banner in section.Banners)
                 {

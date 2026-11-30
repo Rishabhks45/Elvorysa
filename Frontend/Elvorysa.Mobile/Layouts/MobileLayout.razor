@@ -7,9 +7,9 @@
 @inject DevicePushNotifications Push
 @inject PublicCatalogCache CatalogCache
 
-<header class="topbar"><a href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><a href="/shop" aria-label="Search products"><span aria-hidden="true">⌕</span> Search</a></header>
+<header class="topbar"><a class="brand-mark" href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><div class="header-actions"><a class="icon-button" href="/offers" aria-label="Offers"><UiIcon Name="tag" Size="22" /></a><a class="icon-button" href="/shop" aria-label="Search products"><UiIcon Name="search" Size="23" /></a></div></header>
 <main class="content">
-    @if (Offline) { <section class="offline-notice" role="status"><strong>You’re offline</strong><p>Previously loaded catalog snapshots may be available. Prices, stock and offers must be checked online before checkout.</p><button class="subtle" @onclick="Reconnect">Check connection</button></section> }
+    @if (Offline) { <section class="offline-notice" role="status"><strong class="icon-label"><UiIcon Name="wifiOff" /> You’re offline</strong><p>Previously loaded catalog snapshots may be available. Prices, stock and offers must be checked online before checkout.</p><button class="subtle" @onclick="Reconnect">Check connection</button></section> }
     @if (!Offline && CatalogCache.UsedOfflineData) { <p class="notice" role="status">Some catalog screens used offline snapshots in this session. Refresh the page for current information.</p> }
     @if (!Ready)
     {
@@ -26,11 +26,11 @@
     }
 </main>
 <nav class="tabs" aria-label="Main navigation">
-    <NavLink href="" Match="NavLinkMatch.All"><span aria-hidden="true">⌂</span>Home</NavLink>
-    <NavLink href="shop"><span aria-hidden="true">▦</span>Shop</NavLink>
-    <NavLink href="wishlist"><span class="tab-icon" aria-hidden="true">♡ @if (Shopping.Current.WishlistCount > 0) { <sup class="count">@Shopping.Current.WishlistCount</sup> }</span>Wishlist</NavLink>
-    <NavLink href="bag"><span class="tab-icon" aria-hidden="true">▢ @if (BagCount > 0) { <sup class="count">@BagCount</sup> }</span>Bag</NavLink>
-    <NavLink href="account"><span aria-hidden="true">◎</span>Account</NavLink>
+<NavLink href="" Match="NavLinkMatch.All"><span class="tab-icon"><UiIcon Name="home" Size="23" /></span><span class="tab-label">Home</span></NavLink>
+<NavLink href="shop"><span class="tab-icon"><UiIcon Name="grid" Size="22" /></span><span class="tab-label">Shop</span></NavLink>
+<NavLink href="wishlist"><span class="tab-icon"><UiIcon Name="heart" Size="23" />@if(Shopping.Current.WishlistCount>0){<sup class="count">@Shopping.Current.WishlistCount</sup>}</span><span class="tab-label">Wishlist</span></NavLink>
+<NavLink href="bag"><span class="tab-icon"><UiIcon Name="bag" Size="23" />@if(BagCount>0){<sup class="count">@BagCount</sup>}</span><span class="tab-label">Bag</span></NavLink>
+<NavLink href="account"><span class="tab-icon"><UiIcon Name="user" Size="23" /></span><span class="tab-label">Account</span></NavLink>
 </nav>
 @code {
     private readonly CancellationTokenSource lifetime = new();

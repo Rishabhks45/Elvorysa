@@ -2,22 +2,22 @@
 @implements IDisposable
 @inject CustomerSession Session
 @inject DevicePushNotifications Push
-<h1>Your account</h1>
+<PageHeading Title="Your account" Icon="user" Eyebrow="MY ELVORYSA" />
 @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
 @if (Notice is not null) { <p role="status">@Notice</p> }
 @if (Session.User is { } user)
 {
-    <section class="panel">
-        <h2>Hello, @user.FirstName</h2><p>@user.Email</p>
-        <AccountMenu />
-        <button class="primary" disabled="@Busy" @onclick="Logout">Sign out</button>
+    <section class="account-hero"><div class="account-avatar"><UiIcon Name="user" Size="31" /></div><div><span class="eyebrow">WELCOME BACK</span><h2>Hello, @user.FirstName</h2><p>@user.Email</p></div><a class="icon-button" href="/account/profile" aria-label="Edit profile"><UiIcon Name="edit" /></a></section>
+<section class="account-body"><AccountMenu />
+        <button class="primary" disabled="@Busy" @onclick="Logout"><UiIcon Name="logout" Size="19" /> Sign out</button>
         @if (Error is not null) { <button class="subtle" disabled="@Busy" @onclick="Forget">Sign out on this device only</button> }
     </section>
 }
 else
 {
-    <form class="panel form" @onsubmit="Submit" @onsubmit:preventDefault>
-        <h2>@Title</h2>
+    <div class="auth-intro"><div class="empty-icon"><UiIcon Name="user" Size="32" /></div><p>Your favourites, orders and rewards, all in one place.</p></div>
+<form class="panel form auth-form" @onsubmit="Submit" @onsubmit:preventDefault>
+        <span class="eyebrow">MY ELVORYSA</span><h2>@Title</h2>
         @if (Mode == "register")
         {
             <label>First name<input required maxlength="100" autocomplete="given-name" @bind="FirstName" /></label>

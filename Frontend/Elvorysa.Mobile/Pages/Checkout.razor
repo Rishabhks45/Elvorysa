@@ -7,7 +7,7 @@
 @inject ShoppingState Shopping
 @inject GuestBag Guest
 @inject NavigationManager Nav
-<h1>Secure checkout</h1><a href="/bag">← Shopping bag</a>
+<PageHeading Title="Secure checkout" Icon="lock" BackHref="/bag" BackLabel="Shopping bag" Eyebrow="YOUR ORDER" />
 @if (!Owns) { <p>Sign in to complete checkout.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
@@ -28,7 +28,7 @@ else
                 @if (order.CancellationRequestedAt.HasValue) { <p>Cancellation requested; reconciliation is pending.</p><button class="subtle" disabled="@Busy" @onclick="Withdraw">Withdraw cancellation</button> }
                 else if (order.PaymentStatus == "Pending" && Availability?.Enabled == true)
                 {
-                    <button class="primary" disabled="@Busy" @onclick="Pay">Pay ₹@order.Total.ToString("0.00") securely</button>
+                    <button class="primary" disabled="@Busy" @onclick="Pay"><UiIcon Name="lock" Size="18" /> Pay ₹@order.Total.ToString("0.00") securely</button>
                     @if (!(NativePayment.Available && Availability?.Mode == PaymentGatewayMode.Test)) { <p>Opens the ELVORYSA website in your browser. Sign in to the same account, complete Razorpay payment, then return and refresh.</p> }
                     else { <p>Experimental native test checkout. No live payment. Check confirmed order status afterward.</p> }
                 }
@@ -52,7 +52,7 @@ else
         @if (Availability.Mode == PaymentGatewayMode.Test) { <p class="notice">Razorpay test mode — no real payment.</p> }
         @if (RecoveryId.HasValue) { <p class="notice">Previous order request is retained. Check its status before retrying; retry uses the same order identifier.</p> }
         <form class="panel form" @onsubmit="Review" @onsubmit:preventDefault>
-            <h2>Delivery and offers</h2>
+            <h2 class="icon-label"><UiIcon Name="truck" /> Delivery and offers</h2>
             @if (BundleId.HasValue) { <label>Bundle quantity<input type="number" min="1" max="20" @bind="BundleQuantity" @bind:after="Invalidate" disabled="@Busy" /></label> }
             <label>Shipping method<select @bind="ShippingId" @bind:after="Invalidate" disabled="@Busy">
                 <option value="">Choose delivery</option>
@@ -66,14 +66,14 @@ else
                 @if (Gift > 0) { <label>Gift card code<input type="password" maxlength="64" autocomplete="off" @bind="GiftCode" @bind:after="Invalidate" disabled="@Busy" /></label> }
             }
             @if (Availability.LoyaltyRedemptionEnabled) { <label>Loyalty points<input type="number" min="0" max="1000000" @bind="Points" @bind:after="Invalidate" disabled="@Busy" /></label><small>Available: @(Rewards?.AvailablePoints.ToString() ?? "—") · ₹@(Availability.LoyaltyRupeesPerPoint?.ToString("0.00")) per point</small> }
-            <button class="primary" type="submit" disabled="@(Busy || ShippingId is null)">Review price</button>
+            <button class="primary" type="submit" disabled="@(Busy || ShippingId is null)"><UiIcon Name="receipt" Size="19" /> Review price</button>
         </form>
         @if (Quote is { } quote)
         {
             <CheckoutTotals Items="@quote.Items" Subtotal="@quote.Subtotal" Tax="@quote.Tax" Shipping="@quote.Shipping" Discount="@quote.Discount" Wallet="@quote.WalletAmount" Gift="@quote.GiftCardAmount" Loyalty="@quote.LoyaltyAmount" Total="@quote.Total" />
             @if (quote.AutomaticPromotion) { <p>Automatic promotion applied.</p> }
             <form class="panel form" @onsubmit="Place" @onsubmit:preventDefault>
-                <h2>Delivery address</h2>
+                <h2 class="icon-label"><UiIcon Name="pin" /> Delivery address</h2>
                 <label>Saved address<select @onchange="ChooseAddress" disabled="@Busy"><option value="">Enter manually</option>@foreach (var a in Addresses.Where(x => x.Type == "Shipping" || x.Type == "Other")) { <option value="@a.Id">@a.FullName · @a.AddressLine1 · @a.PostalCode</option> }</select></label>
                 <label>Full name<input required maxlength="160" @bind="FullName" disabled="@Busy" /></label>
                 <label>Mobile<input required type="tel" maxlength="10" pattern="[0-9]{10}" @bind="Mobile" disabled="@Busy" /></label>

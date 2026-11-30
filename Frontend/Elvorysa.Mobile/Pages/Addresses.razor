@@ -2,13 +2,13 @@
 @implements IDisposable
 @inject AccountApi Api
 @inject CustomerSession Session
-<h1>Saved addresses</h1><a href="/account">← Account</a>
+<PageHeading Title="Saved addresses" Icon="pin" BackHref="/account" BackLabel="Account" Description="Manage your delivery and billing addresses." />
 @if (!Owns) { <p>Sign in to manage your addresses.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
     @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
     @if (Notice is not null) { <p role="status">@Notice</p> }
-    <button class="primary" disabled="@(Busy || Rows is null || Rows.Length >= 20)" @onclick="Add">Add address</button>
+    <button class="primary" disabled="@(Busy || Rows is null || Rows.Length >= 20)" @onclick="Add"><UiIcon Name="plus" Size="18" /> Add address</button>
     @if (Busy && Rows is null) { <div class="skeleton hero" role="status" aria-label="Loading addresses"></div> }
     @if (Editing)
     {
@@ -29,15 +29,15 @@ else
     }
     @if (Rows is { } rows)
     {
-        @if (rows.Length == 0) { <p>No saved addresses.</p> }
+        @if (rows.Length == 0) { <EmptyState Icon="pin" Title="No saved addresses" Description="Add an address for faster checkout." /> }
         @foreach (var row in rows)
         {
             <article class="panel address-card" @key="row.Id">
-                <div class="shop-toolbar"><strong>@row.Type</strong>@if (row.IsDefault) { <small class="pill">Default</small> }</div>
+                <div class="shop-toolbar"><strong class="icon-label"><UiIcon Name="pin" Size="18" /> @row.Type</strong>@if (row.IsDefault) { <small class="pill">Default</small> }</div>
                 <strong>@row.FullName</strong><p>@row.AddressLine1 @row.AddressLine2<br />@row.City, @row.State — @row.PostalCode<br />@row.Mobile</p>
-                <div class="shop-links"><button class="subtle outline" disabled="@Busy" @onclick="() => Edit(row)">Edit</button>
+                <div class="shop-links"><button class="subtle outline" disabled="@Busy" @onclick="() => Edit(row)"><UiIcon Name="edit" Size="17" /> Edit</button>
                 @if (!row.IsDefault) { <button class="subtle outline" disabled="@Busy" @onclick="() => MakeDefault(row.Id)">Set default</button> }
-                <button class="subtle" disabled="@Busy" @onclick="() => DeleteId = row.Id">Delete</button></div>
+                <button class="subtle" disabled="@Busy" @onclick="() => DeleteId = row.Id"><UiIcon Name="trash" Size="17" /> Delete</button></div>
                 @if (DeleteId == row.Id) { <p>Delete this address?</p><button class="primary" disabled="@Busy" @onclick="() => Delete(row.Id)">Confirm delete</button><button class="subtle" @onclick="() => DeleteId = null">Cancel</button> }
             </article>
         }

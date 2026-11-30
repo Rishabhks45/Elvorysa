@@ -3,7 +3,7 @@
 @inject FulfillmentApi Api
 @inject CustomerSession Session
 @inject ApiConfiguration Configuration
-<h1>My returns</h1><div class="shop-links"><a href="/account/orders">← My orders</a><a href="/returns-policy">Returns policy</a></div>
+<PageHeading Title="My returns" Icon="return" BackHref="/account/orders" BackLabel="My orders" /><div class="shop-links"><a href="/returns-policy"><UiIcon Name="file" Size="17" /> Returns policy</a></div>
 @if (!Owns) { <p>Sign in to request or track returns.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
@@ -34,7 +34,7 @@ else
     @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading returns"></div> }
     @if (Data is { } result)
     {
-        @if (result.TotalCount == 0) { <p>No return requests yet.</p> }
+        @if (result.TotalCount == 0) { <EmptyState Icon="return" Title="No return requests" Description="Track your return requests here." ActionHref="/account/orders" ActionText="My orders" /> }
         @foreach (var row in result.Items)
         {
             <article class="panel" @key="row.Id">

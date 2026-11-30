@@ -7,7 +7,7 @@
 @inject ShoppingState Shopping
 @inject ApiConfiguration Configuration
 @inject NavigationManager Nav
-<h1>@(TrackingOnly ? "Track order" : "Order details")</h1><a href="/account/orders">← My orders</a>
+<PageHeading Title="@(TrackingOnly ? "Track order" : "Order details")" Icon="@(TrackingOnly ? "truck" : "package")" BackHref="/account/orders" BackLabel="My orders" />
 @if (!Owns) { <p>Sign in to view this order.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
@@ -30,9 +30,9 @@ else
         else
         {
             @if (order.ShippingAddress is { } address)
-            { <section class="panel"><h2>Delivery address</h2><strong>@address.FullName</strong><p>@address.AddressLine1 @address.AddressLine2<br />@address.City, @address.State — @address.PostalCode</p><p>@address.Mobile</p></section> }
+            { <section class="panel"><h2 class="icon-label"><UiIcon Name="pin" /> Delivery address</h2><strong>@address.FullName</strong><p>@address.AddressLine1 @address.AddressLine2<br />@address.City, @address.State — @address.PostalCode</p><p>@address.Mobile</p></section> }
             <section class="panel">
-                <h2>Items ordered</h2>
+                <h2 class="icon-label"><UiIcon Name="bag" /> Items ordered</h2>
                 @if (order.Bundle is { } bundle) { <p>Bundle: @bundle.Name × @bundle.Quantity</p><a href="/offers">Browse current bundles</a> }
                 @foreach (var item in order.Items)
                 {
