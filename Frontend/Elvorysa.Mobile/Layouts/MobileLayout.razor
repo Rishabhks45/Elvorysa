@@ -7,7 +7,7 @@
 @inject DevicePushNotifications Push
 @inject PublicCatalogCache CatalogCache
 
-<header class="topbar"><a class="icon-button header-menu" href="/categories" aria-label="Browse categories"><UiIcon Name="grid" Size="22" /></a><a class="brand-mark" href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><div class="header-actions"><a class="icon-button" href="/shop" aria-label="Search products"><UiIcon Name="search" Size="23" /></a></div></header>
+<header class="topbar"><a class="icon-button header-menu" href="/categories" aria-label="Browse categories"><UiIcon Name="grid" Size="22" /></a><a class="brand-mark" href="/" aria-label="Elvorysa home"><img src="images/brand/elvorysa-logo.svg" alt="ELVORYSA" /></a><div class="header-actions"><a class="icon-button" href="/shop" aria-label="Search products"><UiIcon Name="search" Size="22" /></a><a class="icon-button" href="/account/notifications" aria-label="Notification settings"><UiIcon Name="bell" Size="21" /></a></div></header>
 <main class="content">
     @if (Offline) { <section class="offline-notice" role="status"><strong class="icon-label"><UiIcon Name="wifiOff" /> You’re offline</strong><p>Previously loaded catalog snapshots may be available. Prices, stock and offers must be checked online before checkout.</p><button class="subtle" @onclick="Reconnect">Check connection</button></section> }
     @if (!Offline && CatalogCache.UsedOfflineData) { <p class="notice" role="status">Some catalog screens used offline snapshots in this session. Refresh the page for current information.</p> }
@@ -96,6 +96,7 @@
         catch (Exception ex) when (!lifetime.IsCancellationRequested) { RestoreError = ApiErrors.Describe(ex); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally { restoring = false; Ready = true; }
+        if (!disposed && Session.Identity is not null) await RefreshShopping();
     }
     private async Task ForgetSavedSession()
     {

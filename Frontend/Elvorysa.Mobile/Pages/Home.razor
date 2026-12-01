@@ -2,55 +2,70 @@
 @implements IDisposable
 @inject ICustomerApi Api
 @inject ApiConfiguration Configuration
-<a class="search-entry" href="/shop"><UiIcon Name="search" Size="22" /><span>Search makeup, skincare &amp; more</span><UiIcon Name="arrow" Size="19" /></a>
-<nav class="quick-links" aria-label="Explore beauty">
-<a href="/categories"><span><UiIcon Name="grid" Size="24" /></span>Categories</a>
-<a href="/brands"><span><UiIcon Name="sparkles" Size="24" /></span>Brands</a>
-<a href="/collections"><span><UiIcon Name="layers" Size="24" /></span>Collections</a>
-<a href="/offers"><span><UiIcon Name="tag" Size="24" /></span>Offers</a>
-<a href="/recently-viewed"><span><UiIcon Name="clock" Size="24" /></span>Recent</a>
-</nav>
-@if (Busy && Data is null)
-{
-    <div class="skeleton hero" role="status" aria-label="Loading homepage"></div>
-    <ProductSkeleton Count="4" />
-}
-else
-{
-    
-    @if (Error is not null) { <div class="notice" role="alert">@Error <button @onclick="Load">Retry</button></div> }
-    @if (Data is not null)
+<div class="beauty-home">
+    <a class="beauty-search" href="/shop"><UiIcon Name="search" Size="21" /><span>Search makeup, skincare &amp; more</span><UiIcon Name="arrow" Size="18" /></a>
+    <div class="beauty-intro"><span>THE BEAUTY EDIT</span><h1>Beauty, your way.</h1><p>Discover something beautiful every day.</p></div>
+    @if (Busy && Data is null)
     {
-        @if (Data.Sections.Length == 0) { <EmptyState Icon="sparkles" Title="Explore your beauty routine" Description="No featured collections are published right now." ActionHref="/shop" ActionText="Shop beauty" /> }
-        @foreach (var section in Data.Sections)
-        {
-            <section class="home-section">
-<div class="section-heading"><h2>@section.Title</h2>@if(section.Products.Length>0){<a href="/shop">View all <UiIcon Name="chevron" Size="15" /></a>}</div>
-                @if (!string.IsNullOrWhiteSpace(section.Subtitle)) { <p>@section.Subtitle</p> }
-                @foreach (var banner in section.Banners)
-                {
-                    @if (Configuration.ImageUrl(banner.MobileImageUrl ?? banner.DesktopImageUrl) is { } image)
-                    { <a class="home-banner-link" href="/shop"><CatalogImage CssClass="banner" Path="@image" Alt="@banner.Title" /></a> }
-                }
-                <div class="products">
-                    @foreach (var product in section.Products) { <ProductTile @key="product.Id" Product="@product" /> }
-                </div>
-                @if (section.Links.Length > 0)
-                {
-                    <div class="link-grid home-category-grid">
-                        @foreach (var item in section.Links)
-                        {
-                            <a class="category" href="@SectionLink(section.Type, item)">
-                                @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
-                                <span>@item.Name</span>
-                            </a>
-                        }
-                    </div>
-                }
-            </section>
-        }
+        <div class="skeleton beauty-hero-placeholder" role="status" aria-label="Loading homepage"></div>
+        <div class="beauty-shortcuts" aria-hidden="true">@for(var i=0;i<5;i++){<div class="beauty-shortcut"><span class="skeleton"></span><small class="skeleton"></small></div>}</div>
+        <div class="skeleton beauty-title-placeholder"></div>
+        <ProductSkeleton Count="4" />
     }
-}
+    else
+    {
+        @if (Error is not null) { <div class="notice" role="alert">@Error <button @onclick="Load">Retry</button></div> }
+        @if (Data is not null && Data.Sections.Any(s => s.Banners.Length > 0))
+        {
+            var banners = Data.Sections.SelectMany(s => s.Banners).Where(b => Configuration.ImageUrl(b.MobileImageUrl ?? b.DesktopImageUrl) is not null).ToArray();
+            @if(banners.Length > 0)
+            {
+                <div class="beauty-hero" aria-label="Featured beauty campaigns">
+                    @foreach(var banner in banners)
+                    {
+                        <a href="/shop" class="beauty-slide" aria-label="@banner.Title"><CatalogImage CssClass="beauty-banner-image" Path="@(banner.MobileImageUrl ?? banner.DesktopImageUrl)" Alt="@banner.Title" Loading="eager" /></a>
+                    }
+                </div>
+                @if(banners.Length > 1){<p class="beauty-swipe">Swipe to discover more <UiIcon Name="arrow" Size="13" /></p>}
+            }
+        }
+        <nav class="beauty-shortcuts" aria-label="Explore beauty">
+            <a class="beauty-shortcut" href="/categories"><span><UiIcon Name="grid" Size="24" /></span>Categories</a>
+            <a class="beauty-shortcut" href="/brands"><span><UiIcon Name="sparkles" Size="24" /></span>Brands</a>
+            <a class="beauty-shortcut" href="/collections"><span><UiIcon Name="layers" Size="24" /></span>Collections</a>
+            <a class="beauty-shortcut" href="/offers"><span><UiIcon Name="tag" Size="24" /></span>Offers</a>
+            <a class="beauty-shortcut" href="/recently-viewed"><span><UiIcon Name="clock" Size="24" /></span>Recent</a>
+        </nav>
+        @if(Data is not null)
+        {
+            @if(Data.Sections.Length == 0){<EmptyState Icon="sparkles" Title="Explore your beauty routine" Description="No featured collections are published right now." ActionHref="/shop" ActionText="Shop beauty" />}
+            @foreach(var section in Data.Sections)
+            {
+                @if(section.Products.Length > 0 || section.Links.Length > 0)
+                {
+                    <section class="beauty-section">
+                        <div class="beauty-heading"><div><span class="beauty-kicker">DISCOVER ELVORYSA</span><h2>@section.Title</h2></div><a href="@(section.Type == "categories" ? "/categories" : section.Type == "brands" ? "/brands" : section.Type == "collections" ? "/collections" : "/shop")">View all <UiIcon Name="chevron" Size="14" /></a></div>
+                        @if(!string.IsNullOrWhiteSpace(section.Subtitle)){<p class="beauty-subtitle">@section.Subtitle</p>}
+                        @if(section.Links.Length > 0)
+                        {
+                            <div class="beauty-categories">
+                                @foreach(var item in section.Links)
+                                {
+                                    <a href="@SectionLink(section.Type,item)" class="beauty-category"><span class="beauty-category-photo">@if(Configuration.ImageUrl(item.ImageUrl) is { } image){<CatalogImage Path="@image" Alt="@item.Name" />}else{<UiIcon Name="sparkles" Size="28" />}</span><strong>@item.Name</strong></a>
+                                }
+                            </div>
+                        }
+                        @if(section.Products.Length > 0)
+                        {
+                            <div class="products beauty-products">@foreach(var product in section.Products){<ProductTile @key="product.Id" Product="@product" />}</div>
+                        }
+                    </section>
+                }
+            }
+        }
+        <a class="beauty-end" href="/shop"><div><span>YOUR NEXT FAVORITE</span><h2>Find your beauty essentials.</h2><strong>Explore the shop <UiIcon Name="arrow" Size="17" /></strong></div><UiIcon Name="sparkles" Size="46" /></a>
+    }
+</div>
 @code {
     private static string SectionLink(string type, CmsOption item) => type switch
     {
