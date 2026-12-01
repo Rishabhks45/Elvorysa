@@ -5,6 +5,7 @@
 @implements IDisposable
 @inject AccountApi Api
 @inject NavigationManager Nav
+<div class="screen screen-information">
 <PageHeading Title="@Heading" Icon="@(Path == "help" ? "help" : "shield")" BackHref="/account" BackLabel="Account" />
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Load">Retry</button></p> }
 @if (Busy) { <div class="skeleton hero" role="status" aria-label="Loading store information"></div> }
@@ -26,6 +27,7 @@
         else { <section class="panel policy-text">@policy</section> }
     }
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private string Path => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0];

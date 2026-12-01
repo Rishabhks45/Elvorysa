@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject AccountApi Api
 @inject CustomerSession Session
+<div class="screen screen-addresses">
 <PageHeading Title="Saved addresses" Icon="pin" BackHref="/account" BackLabel="Account" Description="Manage your delivery and billing addresses." />
 @if (!Owns) { <p>Sign in to manage your addresses.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -44,6 +45,7 @@ else
     }
     <button class="subtle" disabled="@Busy" @onclick="Load">Refresh addresses</button>
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private SessionIdentity? owner;

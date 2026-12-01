@@ -6,6 +6,7 @@
 @inject AccountApi Api
 @inject CustomerSession Session
 @inject NavigationManager Nav
+<div class="screen screen-rewards">
 <PageHeading Title="@Heading" Icon="@(Kind == "Wallet" ? "wallet" : Kind == "Loyalty" ? "star" : Kind == "Gift card" ? "gift" : "receipt")" BackHref="/account" BackLabel="Account" Eyebrow="BEAUTY REWARDS" />
 @if (!Owns) { <p>Sign in to view rewards.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -36,6 +37,7 @@ else
     }
     <button class="subtle" disabled="@Busy" @onclick="Load">Refresh</button>
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private SessionIdentity? owner;

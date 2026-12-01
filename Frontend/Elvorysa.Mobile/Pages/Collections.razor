@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject ICatalogApi Api
 @inject ApiConfiguration Configuration
+<div class="screen screen-collections">
 <PageHeading Title="@(Detail?.Name ?? "Collections")" Icon="layers" Eyebrow="CURATED BEAUTY" />
 @if (Slug is not null) { <a class="back-link" href="/collections"><UiIcon Name="back" Size="18" /> All collections</a> }
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Retry">Retry</button></p> }
@@ -16,18 +17,19 @@
 }
 else if (Slug is null)
 {
-    <div class="products">
+    <div class="collection-gallery">
         @foreach (var item in Items)
         {
             <a class="master-card" href="@("/collections/" + Uri.EscapeDataString(item.Slug ?? ""))">
                 @if (Configuration.ImageUrl(item.ImageUrl) is { } image) { <CatalogImage Path="@image" /> }
-                <strong>@item.Name</strong>
+                <div class="collection-caption"><strong>@item.Name</strong><span>Explore collection <UiIcon Name="arrow" Size="16" /></span></div>
             </a>
         }
     </div>
     @if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="layers" Title="No collections available" ActionHref="/shop" /> }
     @if (Items.Count < Total) { <button class="primary" disabled="@Busy" @onclick="More">Load more</button> }
 }
+</div>
 @code {
     [Parameter] public string? Slug { get; set; }
     private readonly List<CmsOption> Items = [];

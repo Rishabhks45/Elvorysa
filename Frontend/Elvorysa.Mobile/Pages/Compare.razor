@@ -5,8 +5,9 @@
 @inject ICustomerApi Products
 @inject ApiConfiguration Configuration
 @implements IDisposable
+<div class="screen screen-compare">
 <PageHeading Title="Compare products" Icon="compare" BackHref="/shop" BackLabel="Shop" />
-<p>Compare up to four products. Prices and availability are snapshots; open product details for current values.</p>
+<div class="screen-note"><UiIcon Name="compare" Size="22" /><span>Compare up to four products. Prices and availability are snapshots; open product details for current values.</span></div>
 <form class="search" @onsubmit="Search" @onsubmit:preventDefault>
     <UiIcon Name="search" Size="21" /><input type="search" placeholder="Search products" @bind="Query" maxlength="200" aria-label="Search products" />
     <button type="submit" disabled="@Busy">Search</button>
@@ -48,6 +49,7 @@ else
         </div>
     }
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private string Query = ""; private string? Error; private bool Busy;

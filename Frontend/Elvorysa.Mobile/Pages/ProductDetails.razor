@@ -7,6 +7,7 @@
 @inject GuestBag Guest
 @inject CatalogState Catalog
 @inject NavigationManager Nav
+<div class="screen screen-product">
 <a class="back-link" href="/shop"><UiIcon Name="back" Size="18" /> Shop beauty</a>
 @if (Loading && Product is null)
 {
@@ -51,8 +52,8 @@
                 <button class="primary" disabled="@(Busy || Selected is null || Selected.AvailableQuantity <= 0)" @onclick="Add"><UiIcon Name="bag" Size="20" /> Add to bag</button>
                 <button class="subtle outline" disabled="@Busy" @onclick="ToggleWish"><UiIcon Name="heart" Filled="@Saved" Size="23" /><span class="visually-hidden">@(Saved ? "Remove from wishlist" : "Add to wishlist")</span></button>
             </div>
-            <button class="subtle outline" @onclick="ShareProduct"><UiIcon Name="share" Size="18" /> Share</button>
-            <button class="subtle outline" @onclick="Compare"><UiIcon Name="compare" Size="18" /> Compare</button> <a href="/compare">View comparison</a>
+            <div class="product-secondary"><button class="subtle outline" @onclick="ShareProduct"><UiIcon Name="share" Size="18" /> Share</button>
+            <button class="subtle outline" @onclick="Compare"><UiIcon Name="compare" Size="18" /> Compare</button> <a href="/compare">View comparison <UiIcon Name="chevron" Size="15" /></a></div>
             @if (Message is not null) { <p class="notice" role="status">@Message</p> }
             @if (Session.Identity is null) { <p>Sign in to save your wishlist or complete checkout.</p> }
             <details open><summary>Product details</summary><p>@product.Description</p></details>
@@ -70,6 +71,7 @@
     </div>
     <CustomerReviews @key="product.Id" ProductId="@product.Id" />
 }
+</div>
 @code {
     [Parameter] public string Slug { get; set; } = "";
     private string? loadedSlug, Image, Error, Message;

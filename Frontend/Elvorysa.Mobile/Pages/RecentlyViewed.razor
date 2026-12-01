@@ -1,9 +1,11 @@
 @page "/recently-viewed"
 @inject CatalogState Catalog
+<div class="screen screen-recent">
 <PageHeading Title="Recently viewed" Icon="clock" BackHref="/shop" BackLabel="Shop" />
-<p>Recently viewed on this device. Prices and stock may have changed.</p>
+<div class="screen-note"><UiIcon Name="clock" Size="22" /><span>Recently viewed on this device. Prices and stock may have changed.</span></div>
 @if (Catalog.Recent.Length == 0) { <EmptyState Icon="clock" Title="No recent views" Description="Products you explore will appear here." ActionHref="/shop" /> }
 <button class="subtle" @onclick="Catalog.ClearRecent"><UiIcon Name="trash" Size="17" /> Clear history</button>
 <div class="products">
     @foreach (var product in Catalog.Recent) { <ProductTile @key="product.Id" Product="@product" /> }
+</div>
 </div>

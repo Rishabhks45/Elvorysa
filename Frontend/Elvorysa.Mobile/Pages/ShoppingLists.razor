@@ -6,6 +6,7 @@
 @inject ShoppingState Shopping
 @inject GuestBag Guest
 @inject ApiConfiguration Configuration
+<div class="screen screen-shopping">
 <PageHeading Title="@(Bag ? "Your bag" : "Wishlist")" Icon="@(Bag ? "bag" : "heart")" Eyebrow="YOUR BEAUTY PICKS" Description="@(Bag ? "Review your favourites before checkout." : "Save the products you love.")" />
 @if (Session.Identity is null)
 {
@@ -29,7 +30,7 @@
 }
 else
 {
-    <button class="subtle" @onclick="Refresh" disabled="@Busy">Refresh</button>
+    <div class="discovery-caption"><span>@(Bag ? "Review your selected items" : "Your saved beauty picks")</span><button class="subtle" @onclick="Refresh" disabled="@Busy"><UiIcon Name="refresh" Size="18" /><span class="visually-hidden">Refresh</span></button></div>
     @if (Bag && Guest.Items.Length > 0)
     {
         <section class="panel"><p>Some guest items have not been merged. Retry or remove them before checkout.</p>
@@ -81,6 +82,7 @@ else
         }
     }
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private bool Bag => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] == "bag";

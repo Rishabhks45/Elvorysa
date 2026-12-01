@@ -5,6 +5,7 @@
 @inject CustomerSession Session
 @inject BiometricRestore Biometrics
 @inject DevicePushNotifications Push
+<div class="screen screen-settings">
 <PageHeading Title="Settings &amp; notifications" Icon="settings" BackHref="/account" BackLabel="Account" />
 @if (!Owns) { <p>Sign in to manage your preferences.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -37,8 +38,9 @@ else
             <button class="subtle outline" disabled="@Busy" @onclick="TogglePush">@(Push.Consented ? "Disable device notifications" : "Enable device notifications")</button>
         }
     </section>
-    <div class="account-menu"><a href="/account/profile">Profile settings <UiIcon Name="chevron" Size="17" /></a><a href="/account">Sign out or manage account <UiIcon Name="chevron" Size="17" /></a><a href="/privacy">Privacy policy <UiIcon Name="chevron" Size="17" /></a><a href="/terms">Terms &amp; conditions <UiIcon Name="chevron" Size="17" /></a></div>
+    <div class="account-menu settings-links"><a href="/account/profile">Profile settings <UiIcon Name="chevron" Size="17" /></a><a href="/account">Sign out or manage account <UiIcon Name="chevron" Size="17" /></a><a href="/privacy">Privacy policy <UiIcon Name="chevron" Size="17" /></a><a href="/terms">Terms &amp; conditions <UiIcon Name="chevron" Size="17" /></a></div>
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);

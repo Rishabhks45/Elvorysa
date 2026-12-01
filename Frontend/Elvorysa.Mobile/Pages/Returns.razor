@@ -3,6 +3,7 @@
 @inject FulfillmentApi Api
 @inject CustomerSession Session
 @inject ApiConfiguration Configuration
+<div class="screen screen-returns">
 <PageHeading Title="My returns" Icon="return" BackHref="/account/orders" BackLabel="My orders" /><div class="shop-links"><a href="/returns-policy"><UiIcon Name="file" Size="17" /> Returns policy</a></div>
 @if (!Owns) { <p>Sign in to request or track returns.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -65,6 +66,7 @@ else
     }
     <button class="subtle" disabled="@Busy" @onclick="() => Load(Data?.Page ?? 1)">Refresh</button>
 }
+</div>
 @code {
     [SupplyParameterFromQuery(Name = "orderId")] public Guid? OrderId { get; set; }
     private readonly CancellationTokenSource lifetime = new();

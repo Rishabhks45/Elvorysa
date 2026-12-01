@@ -5,6 +5,7 @@
 @inject AccountApi Api
 @inject CustomerSession Session
 @inject IJSRuntime JS
+<div class="screen screen-profile">
 <PageHeading Title="My profile" Icon="user" BackHref="/account" BackLabel="Account" Description="Manage your personal information." />
 @if (!Owns) { <p>Sign in to manage your profile.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -14,8 +15,8 @@ else
     @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading profile"></div> }
     @if (Data is { } data)
     {
-        <section class="panel form">
-            <div class="avatar">
+        <section class="panel form profile-photo-panel">
+            <h2>Profile photo</h2><div class="avatar">
                 @if (AvatarUrl is not null) { <img src="@AvatarUrl" alt="Profile photo" /> }
                 else { <span>@(data.Profile.FirstName.Length > 0 ? data.Profile.FirstName[..1] : "?")</span> }
             </div>
@@ -32,7 +33,7 @@ else
             }
             @if (data.HasAvatar) { <button class="subtle" disabled="@Busy" @onclick="Remove"><UiIcon Name="trash" Size="17" /> Remove photo</button> }
         </section>
-        <form class="panel form" @onsubmit="Save" @onsubmit:preventDefault>
+        <form class="panel form" @onsubmit="Save" @onsubmit:preventDefault><h2>Personal information</h2>
             <label>First name<input required maxlength="100" @bind="First" /></label>
             <label>Last name<input required maxlength="100" @bind="Last" /></label>
             <label>Email<input readonly value="@data.Profile.Email" /></label>
@@ -44,6 +45,7 @@ else
     }
     <button class="subtle" disabled="@Busy" @onclick="Load">Refresh profile</button>
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private readonly string InputId = "avatar-input-" + Guid.NewGuid().ToString("N"), CanvasId = "avatar-crop-" + Guid.NewGuid().ToString("N");

@@ -7,6 +7,7 @@
 @inject ShoppingState Shopping
 @inject ApiConfiguration Configuration
 @inject NavigationManager Nav
+<div class="screen screen-order">
 <PageHeading Title="@(TrackingOnly ? "Track order" : "Order details")" Icon="@(TrackingOnly ? "truck" : "package")" BackHref="/account/orders" BackLabel="My orders" />
 @if (!Owns) { <p>Sign in to view this order.</p><a class="primary" href="/account">Sign in</a> }
 else
@@ -75,6 +76,7 @@ else
     }
     <button class="subtle" disabled="@Busy" @onclick="Refresh">Refresh status</button>
 }
+</div>
 @code {
     [Parameter] public Guid OrderId { get; set; }
     private readonly CancellationTokenSource lifetime = new();

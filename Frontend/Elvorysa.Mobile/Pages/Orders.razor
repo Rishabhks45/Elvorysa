@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject CheckoutApi Api
 @inject CustomerSession Session
+<div class="screen screen-orders">
 <PageHeading Title="My orders" Icon="package" BackHref="/account" BackLabel="Account" /><div class="shop-links"><a href="/returns"><UiIcon Name="return" Size="17" /> My returns</a></div>
 @if (!Owns) { <p>Sign in to view orders.</p><a href="/account" class="primary">Sign in</a> }
 else
@@ -16,7 +17,7 @@ else
             <article class="panel order-card" @key="order.OrderId">
                 <div class="shop-toolbar"><strong class="icon-label"><UiIcon Name="package" Size="19" /> @order.OrderNumber</strong><small class="pill">@order.OrderStatus</small></div>
                 <p>@(order.CreatedAt?.ToLocalTime().ToString("dd MMM yyyy") ?? "Date unavailable") · @order.Items.Sum(x => x.Quantity) units</p>
-                <p>Payment: @order.PaymentStatus · Online amount ₹@order.Total.ToString("0.00")</p>
+                <div class="order-payment"><span>Payment: @order.PaymentStatus</span><strong>₹@order.Total.ToString("0.00")</strong></div>
                 @foreach (var item in order.Items.Take(2)) { <p>@item.ProductName × @item.Quantity</p> }
                 @if (order.Items.Count > 2) { <small>+ @(order.Items.Count - 2) more products</small> }
                 <div class="shop-links"><a href="@($"/account/orders/{order.OrderId:D}")">View order</a><a href="@($"/track-order/{order.OrderId:D}")"><UiIcon Name="truck" Size="17" /> Track order</a></div>
@@ -26,6 +27,7 @@ else
     }
     <button class="subtle" disabled="@Busy" @onclick="() => Load(Data?.Page ?? 1)">Refresh</button>
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private SessionIdentity? owner; private bool Owns => owner is not null && ReferenceEquals(owner, Session.Identity);

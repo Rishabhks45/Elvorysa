@@ -2,20 +2,21 @@
 @implements IDisposable
 @inject CustomerSession Session
 @inject DevicePushNotifications Push
+<div class="screen screen-account">
 <PageHeading Title="Your account" Icon="user" Eyebrow="MY ELVORYSA" />
 @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
 @if (Notice is not null) { <p role="status">@Notice</p> }
 @if (Session.User is { } user)
 {
     <section class="account-hero"><div class="account-avatar"><UiIcon Name="user" Size="31" /></div><div><span class="eyebrow">WELCOME BACK</span><h2>Hello, @user.FirstName</h2><p>@user.Email</p></div><a class="icon-button" href="/account/profile" aria-label="Edit profile"><UiIcon Name="edit" /></a></section>
-<section class="account-body"><AccountMenu />
+<section class="account-body"><nav class="account-shortcuts" aria-label="Account shortcuts"><a href="/account/orders"><UiIcon Name="package" Size="25" />Orders</a><a href="/wishlist"><UiIcon Name="heart" Size="25" />Wishlist</a><a href="/account/wallet"><UiIcon Name="wallet" Size="25" />Wallet</a><a href="/account/addresses"><UiIcon Name="pin" Size="25" />Addresses</a></nav><AccountMenu />
         <button class="primary" disabled="@Busy" @onclick="Logout"><UiIcon Name="logout" Size="19" /> Sign out</button>
         @if (Error is not null) { <button class="subtle" disabled="@Busy" @onclick="Forget">Sign out on this device only</button> }
     </section>
 }
 else
 {
-    <div class="auth-intro"><div class="empty-icon"><UiIcon Name="user" Size="32" /></div><p>Your favourites, orders and rewards, all in one place.</p></div>
+    <div class="auth-intro"><div class="empty-icon"><UiIcon Name="user" Size="32" /></div><span class="eyebrow">YOUR BEAUTY SPACE</span><h2>Make it yours.</h2><p>Your favourites, orders and rewards, all in one place.</p></div>
 <form class="panel form auth-form" @onsubmit="Submit" @onsubmit:preventDefault>
         <span class="eyebrow">MY ELVORYSA</span><h2>@Title</h2>
         @if (Mode == "register")
@@ -44,6 +45,7 @@ else
     </form>
     <div class="shop-links"><a href="/help">Help &amp; support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
 }
+</div>
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private string Mode = "login", Email = "", Password = "", FirstName = "", LastName = "", Mobile = "", ResetToken = "";

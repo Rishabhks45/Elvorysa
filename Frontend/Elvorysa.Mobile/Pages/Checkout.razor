@@ -7,7 +7,8 @@
 @inject ShoppingState Shopping
 @inject GuestBag Guest
 @inject NavigationManager Nav
-<PageHeading Title="Secure checkout" Icon="lock" BackHref="/bag" BackLabel="Shopping bag" Eyebrow="YOUR ORDER" />
+<div class="screen screen-checkout">
+<PageHeading Title="Secure checkout" Icon="lock" BackHref="/bag" BackLabel="Shopping bag" Eyebrow="YOUR ORDER" /><div class="checkout-guide"><span><UiIcon Name="bag" Size="18" /> Bag</span><UiIcon Name="chevron" Size="15" /><strong><UiIcon Name="lock" Size="18" /> Checkout</strong><UiIcon Name="chevron" Size="15" /><span><UiIcon Name="package" Size="18" /> Order</span></div>
 @if (!Owns) { <p>Sign in to complete checkout.</p><a class="primary" href="/account">Sign in</a> }
 else
 {
@@ -88,6 +89,7 @@ else
         }
     }
 }
+</div>
 @code {
     [SupplyParameterFromQuery(Name = "bundleId")] public Guid? BundleId { get; set; }
     [SupplyParameterFromQuery(Name = "orderId")] public Guid? OrderId { get; set; }

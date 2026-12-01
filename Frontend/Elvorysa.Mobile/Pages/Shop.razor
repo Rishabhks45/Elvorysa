@@ -2,11 +2,12 @@
 @implements IDisposable
 @inject ICatalogApi Api
 @inject CatalogState Catalog
+<div class="screen screen-shop">
 <PageHeading Title="Shop beauty" Icon="grid" Eyebrow="THE BEAUTY EDIT" Description="Find your next favourite." />
-<div class="shop-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/collections">Collections</a><a href="/compare">Compare</a><a href="/recently-viewed">Recently viewed</a></div>
+<nav class="shop-discovery" aria-label="Shop collections"><a href="/categories"><UiIcon Name="grid" Size="22" />Categories</a><a href="/brands"><UiIcon Name="sparkles" Size="22" />Brands</a><a href="/collections"><UiIcon Name="layers" Size="22" />Collections</a><a href="/offers"><UiIcon Name="tag" Size="22" />Offers</a></nav><div class="shop-links"><a href="/compare"><UiIcon Name="compare" Size="16" /> Compare</a><a href="/recently-viewed"><UiIcon Name="clock" Size="16" /> Recently viewed</a></div>
 <form class="search" @onsubmit="Search" @onsubmit:preventDefault>
     <UiIcon Name="search" Size="21" /><input type="search" aria-label="Search products" placeholder="Search products" value="@Query" @oninput="Suggest" maxlength="200" />
-    <button type="submit" disabled="@Busy">Search</button>
+    <button type="submit" disabled="@Busy" aria-label="Search products"><UiIcon Name="search" Size="18" /></button>
 </form>
 @if (Suggestions.Length > 0)
 {
@@ -52,6 +53,7 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
     @foreach (var product in Items) { <ProductTile @key="product.Id" Product="@product" /> }
 </div>
 @if (Items.Count < Total) { <button class="primary" @onclick="More" disabled="@Busy">Load more</button> }
+</div>
 @code {
     [SupplyParameterFromQuery(Name = "categoryId")] public Guid? InitialCategory { get; set; }
     [SupplyParameterFromQuery(Name = "brandId")] public Guid? InitialBrand { get; set; }
