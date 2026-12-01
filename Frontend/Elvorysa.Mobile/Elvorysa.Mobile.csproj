@@ -14,6 +14,8 @@
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <!-- Android emulator accesses the Windows development API via its host alias. -->
+    <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == '' And '$(Configuration)' == 'Debug' And '$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' != 'true'">http://10.0.2.2:5081/</ElvorysaApiBaseUrl>
     <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://api.elvorysa.com/</ElvorysaApiBaseUrl>
     <ElvorysaStoreBaseUrl Condition="'$(ElvorysaStoreBaseUrl)' == ''">https://elvorysa.com/</ElvorysaStoreBaseUrl>
   </PropertyGroup>
@@ -54,6 +56,9 @@
   </Target>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableVerifiedLinks)' == 'true' And '$(CodesignEntitlements)' == ''">
     <CodesignEntitlements>Platforms/iOS/AssociatedDomains.entitlements</CodesignEntitlements>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' And '$(Configuration)' == 'Debug' And '$(ElvorysaEnableNativeRazorpayTest)' != 'true'">
+    <AndroidManifest>Platforms/Android/AndroidManifest.Debug.xml</AndroidManifest>
   </PropertyGroup>
   <!-- Explicitly opt-in Android experiment. No native gateway SDK in normal/release builds. -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">

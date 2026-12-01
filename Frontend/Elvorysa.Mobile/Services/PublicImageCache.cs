@@ -16,7 +16,8 @@ public sealed class PublicImageCache(HttpClient http, Uri origin, string root, F
 
     public bool Allowed(string? value)
     {
-        if(!Uri.TryCreate(value,UriKind.Absolute,out var uri)||uri.Scheme!="https"||
+        if(!Uri.TryCreate(value,UriKind.Absolute,out var uri)||(uri.Scheme!="https"&&!(origin.Scheme=="http"&&origin.Host=="10.0.2.2"&&origin.Port==5081&&uri.Scheme=="http"))||
+            uri.Scheme!=origin.Scheme||
             !string.Equals(uri.IdnHost,origin.IdnHost,StringComparison.OrdinalIgnoreCase)||
             uri.Port!=origin.Port||uri.UserInfo.Length!=0||uri.Query.Length!=0||uri.Fragment.Length!=0)return false;
         var path=uri.AbsolutePath;

@@ -15,7 +15,15 @@
     }
     else
     {
-        @if (Error is not null) { <div class="notice" role="alert">@Error <button @onclick="Load">Retry</button></div> }
+        @if (Error is not null)
+        {
+            <section class="home-api-error" role="alert">
+                <UiIcon Name="wifiOff" Size="30" />
+                <h2>Unable to load the store</h2><p>@Error</p>
+                @if (ApiConfiguration.IsEmulatorApi(Configuration.BaseAddress)) { <small>Development API: @Configuration.BaseAddress.Host:@Configuration.BaseAddress.Port. Start Elvorysa.Api on your PC.</small> }
+                <button class="primary" @onclick="Load" disabled="@Busy"><UiIcon Name="refresh" Size="18" /> Retry</button>
+            </section>
+        }
         @if (Data is not null && Data.Sections.Any(s => s.Banners.Length > 0))
         {
             var banners = Data.Sections.SelectMany(s => s.Banners).Where(b => Configuration.ImageUrl(b.MobileImageUrl ?? b.DesktopImageUrl) is not null).ToArray();
@@ -64,12 +72,9 @@
                 }
             }
         }
-        <a class="beauty-end" href="/shop"><div><span>YOUR NEXT FAVORITE</span><h2>Find your beauty essentials.</h2><strong>Explore the shop <UiIcon Name="arrow" Size="17" /></strong></div><UiIcon Name="sparkles" Size="46" /></a>
+        @if(Data is not null){<a class="beauty-end" href="/shop"><div><span>YOUR NEXT FAVORITE</span><h2>Find your beauty essentials.</h2><strong>Explore the shop <UiIcon Name="arrow" Size="17" /></strong></div><UiIcon Name="sparkles" Size="46" /></a>}
     }
 </div>
-<style>
-.beauty-home{color:#261b20;padding-bottom:12px}.beauty-search{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 13px;background:#faf5f4;border:1px solid #ecdfdf;border-radius:12px;color:#70202d}.beauty-search span{flex:1;font-size:12px;color:#78666c}.beauty-intro{padding:20px 2px 15px}.beauty-intro>span,.beauty-kicker,.beauty-end>div>span{font-size:9px;font-weight:750;letter-spacing:1.8px;color:#8c4853}.beauty-intro h1{font-size:32px;line-height:1.08;color:#70202d;margin:6px 0}.beauty-intro p{font-size:12px;margin:0;color:#79686b}.beauty-hero{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:14px}.beauty-hero::-webkit-scrollbar{display:none}.beauty-slide{flex:0 0 100%;scroll-snap-align:start;overflow:hidden;border-radius:14px;background:#f5e4e1}.beauty-banner-image{display:block;width:100%;height:auto;aspect-ratio:1.75;object-fit:contain}.beauty-swipe{display:flex;align-items:center;justify-content:center;gap:5px;font-size:10px;margin:6px 0 0}.beauty-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:18px 0 22px}.beauty-shortcut{display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;font-size:10px;font-weight:650;color:#493337}.beauty-shortcut>span{display:grid;place-items:center;width:48px;max-width:100%;aspect-ratio:1;border-radius:50%;background:#f6e8e6;color:#70202d}.beauty-shortcut:nth-child(even)>span{background:#f7efe6}.beauty-section{margin:0 0 23px;padding-top:16px;border-top:1px solid #f2e8e6}.beauty-heading{display:flex;justify-content:space-between;align-items:end;gap:8px;margin-bottom:12px}.beauty-heading h2{font:600 23px/1.2 Georgia,serif;margin:4px 0 0;color:#302126}.beauty-heading>a{display:flex;align-items:center;gap:2px;font-size:11px;font-weight:700;white-space:nowrap;color:#70202d;min-height:36px}.beauty-subtitle{font-size:12px;margin:-5px 0 13px}.beauty-categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px;margin-bottom:15px}.beauty-category{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;color:#493337;font-size:11px}.beauty-category-photo{display:grid;place-items:center;aspect-ratio:1;width:100%;border-radius:50%;overflow:hidden;background:#f5e7e4;color:#70202d}.beauty-category-photo img,.beauty-category-photo .image-unavailable{width:100%;height:100%;object-fit:cover}.beauty-category strong{font-weight:600;line-height:1.3}.beauty-products{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.beauty-products .product{border-radius:12px;border-color:#ecdfdf;box-shadow:0 3px 12px #70202d09}.beauty-products .product-info{padding:11px}.beauty-products .product-image{aspect-ratio:1/1.12}.beauty-end{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:20px 15px;border-radius:14px;background:#f7eae7;color:#70202d}.beauty-end h2{font:500 23px/1.2 Georgia,serif;margin:6px 0 10px;color:#70202d}.beauty-end strong{display:flex;align-items:center;gap:6px;font-size:12px}.beauty-hero-placeholder{aspect-ratio:1.75;border-radius:14px}.beauty-title-placeholder{width:55%;height:24px;margin-bottom:14px}.beauty-shortcut small.skeleton{width:40px;height:10px}@@media(max-width:350px){.beauty-shortcut{font-size:9px}.beauty-shortcut>span{width:42px}.beauty-intro h1{font-size:28px}}
-</style>
 @code {
     private static string SectionLink(string type, CmsOption item) => type switch
     {
@@ -89,7 +94,7 @@
         if (Busy) return;
         Busy = true; Error = null;
         try { Data = await Api.GetHomepageAsync(lifetime.Token); }
-        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); System.Diagnostics.Debug.WriteLine($"Homepage request failed: {ex.GetType().Name}; {((ex as System.Net.Http.HttpRequestException)?.StatusCode?.ToString() ?? "no HTTP status")}"); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally { Busy = false; }
     }

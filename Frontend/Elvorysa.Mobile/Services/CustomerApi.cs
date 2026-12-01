@@ -53,6 +53,10 @@ public static class ApiErrors
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.ServiceUnavailable } => "The store is temporarily unavailable. Try again later.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => "Too many requests. Please try again later.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest } => "Please check the information you entered.",
+        HttpRequestException { StatusCode: null } => "Cannot reach the store API. Check your connection and whether the backend is running.",
+        HttpRequestException => "The store API returned an unexpected response. Please try again later.",
+        System.Text.Json.JsonException => "The store API returned invalid data. Check the configured API endpoint.",
+        InvalidOperationException { Message: "Invalid API response." } => "The store API returned an invalid response. Please try again later.",
         OperationCanceledException => "The request timed out or was cancelled. Try again.",
         _ => "Unable to complete the request. Check your connection and try again."
     };

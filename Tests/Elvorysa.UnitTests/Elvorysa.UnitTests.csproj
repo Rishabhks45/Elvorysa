@@ -15,6 +15,7 @@
     <Compile Include="../../Frontend/Elvorysa.Mobile/Services/ICustomerApi.cs" Link="Mobile/ICustomerApi.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/State/ShoppingState.cs" Link="Mobile/ShoppingState.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/Services/CatalogRequests.cs" Link="Mobile/CatalogRequests.cs" />
+    <Compile Include="../../Frontend/Elvorysa.Mobile/Configuration/ApiConfiguration.cs" Link="Mobile/ApiConfiguration.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/Configuration/DeepLinks.cs" Link="Mobile/DeepLinks.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/State/GuestBagJournal.cs" Link="Mobile/GuestBagJournal.cs" />
     <Compile Include="../../Frontend/Elvorysa.Mobile/Services/PublicCatalogCache.cs" Link="Mobile/PublicCatalogCache.cs" />
