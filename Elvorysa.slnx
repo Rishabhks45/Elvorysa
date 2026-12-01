@@ -1,22 +1,24 @@
 <Solution>
   <Folder Name="/Backend/">
     <Project Path="Backend/Elvorysa.Api/Elvorysa.Api.csproj" />
-    <Project Path="Backend/Elvorysa.Domain/Elvorysa.Domain.csproj" />
     <Project Path="Backend/Elvorysa.Application/Elvorysa.Application.csproj" />
+    <Project Path="Backend/Elvorysa.Domain/Elvorysa.Domain.csproj" />
     <Project Path="Backend/Elvorysa.Infrastructure/Elvorysa.Infrastructure.csproj" />
     <Project Path="Backend/Elvorysa.Persistence/Elvorysa.Persistence.csproj" />
   </Folder>
   <Folder Name="/Frontend/">
+    <Project Path="Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj">
+      <Deploy Solution="Release|*" />
+    </Project>
     <Project Path="Frontend/Elvorysa.WebServer/Elvorysa.WebServer.csproj" />
-    <Project Path="Frontend/Elvorysa.Mobile/Elvorysa.Mobile.csproj" />
   </Folder>
   <Folder Name="/Shared/">
-    <Project Path="Shared/Elvorysa.Contracts/Elvorysa.Contracts.csproj" />
     <Project Path="Shared/Elvorysa.ApiClient/Elvorysa.ApiClient.csproj" />
+    <Project Path="Shared/Elvorysa.Contracts/Elvorysa.Contracts.csproj" />
     <Project Path="Shared/Elvorysa.UI/Elvorysa.UI.csproj" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="Tests/Elvorysa.UnitTests/Elvorysa.UnitTests.csproj" />
     <Project Path="Tests/Elvorysa.IntegrationTests/Elvorysa.IntegrationTests.csproj" />
+    <Project Path="Tests/Elvorysa.UnitTests/Elvorysa.UnitTests.csproj" />
   </Folder>
 </Solution>

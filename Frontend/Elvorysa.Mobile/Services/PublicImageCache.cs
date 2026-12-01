@@ -14,18 +14,22 @@ public sealed class PublicImageCache(HttpClient http, Uri origin, string root, F
     private readonly SemaphoreSlim network = new(3,3);
     private static readonly TimeSpan Fresh = TimeSpan.FromHours(12), OfflineAge = TimeSpan.FromDays(7);
 
-    public bool Allowed(string? value)
+    public bool Allowed(string? value) => TryGetAllowedMediaType(value, origin) is not null;
+
+    internal static string? TryGetAllowedMediaType(string? value, Uri origin)
     {
         if(!Uri.TryCreate(value,UriKind.Absolute,out var uri)||(uri.Scheme!="https"&&!(origin.Scheme=="http"&&origin.Host=="10.0.2.2"&&origin.Port==5081&&uri.Scheme=="http"))||
             uri.Scheme!=origin.Scheme||
             !string.Equals(uri.IdnHost,origin.IdnHost,StringComparison.OrdinalIgnoreCase)||
-            uri.Port!=origin.Port||uri.UserInfo.Length!=0||uri.Query.Length!=0||uri.Fragment.Length!=0)return false;
+            uri.Port!=origin.Port||uri.UserInfo.Length!=0||uri.Query.Length!=0||uri.Fragment.Length!=0)return null;
         var path=uri.AbsolutePath;
         if(!path.StartsWith("/uploads/products/",StringComparison.Ordinal)&&
-           !path.StartsWith("/uploads/cms/",StringComparison.Ordinal))return false;
-        if(path.Contains('%')||path.Contains("..",StringComparison.Ordinal)||path.Contains('\\'))return false;
-        return Mime(Path.GetExtension(path)) is not null;
+           !path.StartsWith("/uploads/cms/",StringComparison.Ordinal))return null;
+        if(path.Contains('%')||path.Contains("..",StringComparison.Ordinal)||path.Contains('\\'))return null;
+        return Mime(Path.GetExtension(path));
     }
+
+    internal static bool ValidRaster(string mime, byte[] bytes) => Raster(mime, bytes);
 
     private static string? Mime(string extension)=>extension.ToLowerInvariant() switch
     { ".png"=>"image/png",".jpg" or ".jpeg"=>"image/jpeg",".webp"=>"image/webp",_=>null };
@@ -41,50 +45,52 @@ public sealed class PublicImageCache(HttpClient http, Uri origin, string root, F
 
     // Null means no bounded cached copy. The caller may use normal browser loading
     // while online (e.g. large hero images) or render its missing-image state offline.
-    public async Task<string?> ResolveAsync(string value,CancellationToken ct=default)
+    public Task<string?> ResolveAsync(string value,CancellationToken ct=default)
     {
-        if(!Allowed(value))return null;
+        if(!Allowed(value))return Task.FromResult<string?>(null);
         var uri=new Uri(value);var mime=Mime(Path.GetExtension(uri.AbsolutePath))!;
         var key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
         var path=Path.Combine(root,key+".img");
         var connected=online();
-        var found=await Read(path,mime,connected?Fresh:OfflineAge,ct);
-        if(found is not null||!connected)return found;
-        await network.WaitAsync(ct);
-        try
-        {
-            found=await Read(path,mime,Fresh,ct);
-            if(found is not null)return found;
-            using var request=new HttpRequestMessage(HttpMethod.Get,uri);
-            using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
-            if(!response.IsSuccessStatusCode||response.Content.Headers.ContentLength>MaxBytes||
-                response.Content.Headers.ContentType?.MediaType!=mime||
-                response.Headers.CacheControl is {NoStore:true} or {Private:true})return null;
-            await using var stream=await response.Content.ReadAsStreamAsync(ct);
-            using var memory=new MemoryStream();var buffer=new byte[8192];int read;
-            while((read=await stream.ReadAsync(buffer,ct))>0)
+        return Task.Run(async ()=>{
+            var found=await Read(path,mime,connected?Fresh:OfflineAge,ct).ConfigureAwait(false);
+            if(found is not null||!connected)return found;
+            await network.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                if(memory.Length+read>MaxBytes)return null;
-                memory.Write(buffer,0,read);
+                found=await Read(path,mime,Fresh,ct).ConfigureAwait(false);
+                if(found is not null)return found;
+                using var request=new HttpRequestMessage(HttpMethod.Get,uri);
+                using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct).ConfigureAwait(false);
+                if(!response.IsSuccessStatusCode||response.Content.Headers.ContentLength>MaxBytes||
+                    response.Content.Headers.ContentType?.MediaType!=mime||
+                    response.Headers.CacheControl is {NoStore:true} or {Private:true})return null;
+                await using var stream=await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                using var memory=new MemoryStream();var buffer=new byte[8192];int read;
+                while((read=await stream.ReadAsync(buffer,ct).ConfigureAwait(false))>0)
+                {
+                    if(memory.Length+read>MaxBytes)return null;
+                    memory.Write(buffer,0,read);
+                }
+                var bytes=memory.ToArray();
+                if(!Raster(mime,bytes))return null;
+                await Write(path,bytes,ct).ConfigureAwait(false);
+                return Data(mime,bytes);
             }
-            var bytes=memory.ToArray();
-            if(!Raster(mime,bytes))return null;
-            await Write(path,bytes,ct);
-            return Data(mime,bytes);
-        }
-        catch(HttpRequestException){return null;}
-        catch(IOException){return null;}
-        catch(OperationCanceledException) when(!ct.IsCancellationRequested){return null;}
-        finally{network.Release();}
+            catch(HttpRequestException){return null;}
+            catch(IOException){return null;}
+            catch(OperationCanceledException) when(!ct.IsCancellationRequested){return null;}
+            finally{network.Release();}
+        },ct);
     }
     private async Task<string?> Read(string path,string mime,TimeSpan age,CancellationToken ct)
     {
-        await disk.WaitAsync(ct);
+        await disk.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var file=new FileInfo(path);
             if(!file.Exists||file.Length>MaxBytes||clock.GetUtcNow().UtcDateTime-file.LastWriteTimeUtc>age)return null;
-            var bytes=await File.ReadAllBytesAsync(path,ct);
+            var bytes=await File.ReadAllBytesAsync(path,ct).ConfigureAwait(false);
             return bytes.Length<=MaxBytes&&Raster(mime,bytes)?Data(mime,bytes):null;
         }
         catch(IOException){return null;}
@@ -93,14 +99,14 @@ public sealed class PublicImageCache(HttpClient http, Uri origin, string root, F
     }
     private async Task Write(string path,byte[] bytes,CancellationToken ct)
     {
-        await disk.WaitAsync(ct);
+        await disk.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             Directory.CreateDirectory(root);
             var temp=path+".tmp";
             try
             {
-                await File.WriteAllBytesAsync(temp,bytes,ct);
+                await File.WriteAllBytesAsync(temp,bytes,ct).ConfigureAwait(false);
                 File.Move(temp,path,true);File.SetLastWriteTimeUtc(path,clock.GetUtcNow().UtcDateTime);
             }
             finally{if(File.Exists(temp))File.Delete(temp);}

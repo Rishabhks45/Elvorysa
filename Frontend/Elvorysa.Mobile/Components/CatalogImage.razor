@@ -28,13 +28,29 @@ else
         if(url is null)return;
         var connected=Microsoft.Maui.Networking.Connectivity.Current.NetworkAccess==NetworkAccess.Internet;
         // Only trusted public API raster files are fetched by native cache transport.
-        if(!Cache.Allowed(url)){if(connected)Source=url;return;}
+        if(!Cache.Allowed(url)){if(connected)Source=DisplayUrl(url);return;}
         try
         {
             var cached=await Cache.ResolveAsync(url,ct);
-            if(!ct.IsCancellationRequested)Source=cached??(connected?url:null);
+            if(!ct.IsCancellationRequested)Source=cached??(connected?DisplayUrl(url):null);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){}
+        catch(Exception ex) when(!ct.IsCancellationRequested)
+        {
+            System.Diagnostics.Debug.WriteLine($"CatalogImage resolve failed: {ex.GetType().Name}");
+            Source=connected?DisplayUrl(url):null;
+        }
+    }
+    private string DisplayUrl(string url)
+    {
+#if DEBUG && ANDROID
+        if (ApiConfiguration.IsEmulatorApi(Configuration.BaseAddress) &&
+            url.StartsWith(Configuration.BaseAddress.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
+        {
+            return "https://0.0.0.1/__elvorysa-media/" + url[Configuration.BaseAddress.AbsoluteUri.Length..];
+        }
+#endif
+        return url;
     }
     private void Broken()=>Failed=true;
     public void Dispose(){request?.Cancel();request?.Dispose();}
