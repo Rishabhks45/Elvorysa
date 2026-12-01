@@ -14,12 +14,9 @@
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
-    <!-- A default Debug build selects the local API only on an Android emulator at runtime.
-         An explicit HTTPS MSBuild override always wins, on either device type. -->
-    <ElvorysaUseEmulatorDefault Condition="'$(ElvorysaApiBaseUrl)' == '' And '$(Configuration)' == 'Debug' And '$(ElvorysaEnableNativeRazorpayTest)' != 'true'">true</ElvorysaUseEmulatorDefault>
-    <ElvorysaUseEmulatorDefault Condition="'$(ElvorysaUseEmulatorDefault)' == ''">false</ElvorysaUseEmulatorDefault>
-    <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://api.elvorysa.com/</ElvorysaApiBaseUrl>
-    <ElvorysaStoreBaseUrl Condition="'$(ElvorysaStoreBaseUrl)' == ''">https://elvorysa.com/</ElvorysaStoreBaseUrl>
+    <!-- Use the shared staging HTTPS API on every platform and configuration. -->
+    <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://elvorysa.runasp.net/</ElvorysaApiBaseUrl>
+    <ElvorysaStoreBaseUrl Condition="'$(ElvorysaStoreBaseUrl)' == ''">https://elvorysa.tryasp.net/</ElvorysaStoreBaseUrl>
   </PropertyGroup>
   <!-- Generate an installable APK and preserve AAB support for Google Play releases. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(TargetFramework)' == 'net10.0-android'">
@@ -27,7 +24,6 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ElvorysaApiBaseUrl" Value="$(ElvorysaApiBaseUrl)" />
-    <AssemblyMetadata Include="ElvorysaUseEmulatorDefault" Value="$(ElvorysaUseEmulatorDefault)" />
     <AssemblyMetadata Include="ElvorysaStoreBaseUrl" Value="$(ElvorysaStoreBaseUrl)" />
     <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#F7EDE7" />
     <MauiSplashScreen Include="Resources/Splash/splash.svg" Color="#F7EDE7" BaseSize="256,192" />
