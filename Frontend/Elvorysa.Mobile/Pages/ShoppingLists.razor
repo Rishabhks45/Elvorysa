@@ -6,7 +6,7 @@
 @inject ShoppingState Shopping
 @inject GuestBag Guest
 @inject ApiConfiguration Configuration
-<PageHeading Title="@(Bag ? "Shopping bag" : "Wishlist")" Icon="@(Bag ? "bag" : "heart")" Eyebrow="YOUR BEAUTY PICKS" Description="@(Bag ? "Review your favourites before checkout." : "Save the products you love.")" />
+<PageHeading Title="@(Bag ? "Your bag" : "Wishlist")" Icon="@(Bag ? "bag" : "heart")" Eyebrow="YOUR BEAUTY PICKS" Description="@(Bag ? "Review your favourites before checkout." : "Save the products you love.")" />
 @if (Session.Identity is null)
 {
     @if (Bag)

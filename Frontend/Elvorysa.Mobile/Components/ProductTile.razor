@@ -10,7 +10,7 @@ else if(OfferPercent>0){<span class="product-badge">-@OfferPercent%</span>}
 @if(Product.Variants.OrderBy(v=>v.SellingPrice).FirstOrDefault() is { } variant){
 <div class="product-prices"><strong>₹@variant.SellingPrice.ToString("0.##")</strong>@if(variant.Mrp>variant.SellingPrice){<del>₹@variant.Mrp.ToString("0.##")</del>}</div>
 @if(Product.Variants.Count>1){<small>From price · @Product.Variants.Count variants</small>}}
-<span class="product-cta">View product <UiIcon Name="arrow" Size="15" /></span></div>
+</div>
 </a></article>
 @code {
 private int OfferPercent=>Product.Variants.OrderBy(v=>v.SellingPrice).FirstOrDefault() is { } v && v.Mrp>v.SellingPrice && v.Mrp>0 ? (int)Math.Floor((v.Mrp-v.SellingPrice)*100/v.Mrp) : 0; [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!; }
