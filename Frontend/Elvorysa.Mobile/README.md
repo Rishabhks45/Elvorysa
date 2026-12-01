@@ -81,3 +81,6 @@ Normal Android Debug builds default to `http://10.0.2.2:5081/` (Android Studio e
 
 ## Mobile homepage parity
 CMS banners and configured sections are loaded independently of the real categories, brands and product endpoints, as on the web storefront. Unconfigured sections fall back to the real catalog, not demo products. Default editorial images are reused from the web campaign assets. Budget links apply the actual shop price filter. Verify against the same deployed database and API on a physical device.
+
+## Scroll and refresh lifecycle
+Normal vertical scrolling and overscroll do not request new catalog data. The gesture-based full-router refresh has been removed; use the explicit refresh buttons on browsing pages. Home retains loaded sections while refreshing and does not recreate the layout or reset the session. Initial navigation and genuine retry still load data. Validate on Android/iOS with repeated scroll-to-top gestures and check that no new homepage API requests occur until an explicit refresh.

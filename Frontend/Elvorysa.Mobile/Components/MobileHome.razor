@@ -1,11 +1,8 @@
-@using Microsoft.JSInterop
-@using Microsoft.Maui.Networking
-@implements IAsyncDisposable
+@implements IDisposable
 @inject NavigationManager Nav
-@inject IJSRuntime JS
 <Router AppAssembly="@typeof(MobileHome).Assembly">
     <Found Context="routeData">
-        <RouteView @key="refreshVersion" RouteData="@routeData" DefaultLayout="@typeof(MobileLayout)" />
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MobileLayout)" />
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
     <NotFound>
@@ -16,10 +13,8 @@
     </NotFound>
 </Router>
 @code {
-    private DotNetObjectReference<MobileHome>? reference;
     private readonly List<string> history = [];
     private bool disposed, backPending;
-    private int refreshVersion;
     private string Current => Nav.ToBaseRelativePath(Nav.Uri);
     protected override void OnInitialized()
     {
@@ -28,12 +23,9 @@
         NativeEvents.LinkReceived += LinkReceived;
         NativeEvents.Back = Back;
     }
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
-        if (!firstRender) return;
-        reference = DotNetObjectReference.Create(this);
-        try { await JS.InvokeVoidAsync("elvNative.attach", reference); } catch (JSException) { }
-        LinkReceived();
+        if (firstRender) LinkReceived();
     }
     private void LocationChanged(object? sender, LocationChangedEventArgs e)
     {
@@ -64,22 +56,11 @@
             if (!disposed && NativeEvents.TakeLink() is { } route) Nav.NavigateTo(route);
         });
     }
-    [JSInvokable]
-    public Task PullRefresh() => InvokeAsync(() =>
-    {
-        // Only read-only browsing screens. Never discard a checkout, return, or profile form.
-        var route = Current.Split('?')[0];
-        if (!disposed && Microsoft.Maui.Networking.Connectivity.Current.NetworkAccess == NetworkAccess.Internet &&
-            route is "" or "categories" or "brands" or "collections" or "offers")
-        { refreshVersion++; StateHasChanged(); }
-    });
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
         disposed = true;
         Nav.LocationChanged -= LocationChanged;
         NativeEvents.LinkReceived -= LinkReceived;
         NativeEvents.Back = null;
-        try { await JS.InvokeVoidAsync("elvNative.detach"); } catch (Exception) { }
-        reference?.Dispose();
     }
 }

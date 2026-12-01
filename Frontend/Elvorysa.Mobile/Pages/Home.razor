@@ -5,7 +5,8 @@
 @inject ApiConfiguration Configuration
 
 <div class="beauty-home storefront-home">
-    <a class="beauty-search" href="/shop"><UiIcon Name="search" Size="21" /><span>Search makeup, skincare &amp; more</span><UiIcon Name="arrow" Size="18" /></a>
+    <div class="home-search-row"><a class="beauty-search" href="/shop"><UiIcon Name="search" Size="21" /><span>Search makeup, skincare &amp; more</span><UiIcon Name="arrow" Size="18" /></a><button type="button" class="catalog-refresh" disabled="@Busy" @onclick="Load" aria-label="Refresh homepage"><UiIcon Name="refresh" Size="20" /></button></div>
+    @if(Busy && CmsLoaded){<div class="catalog-refresh-status" role="status">Refreshing store…</div>}
     @if (!CmsLoaded)
     {
         <div class="skeleton beauty-hero-placeholder" role="status" aria-label="Loading beauty campaigns"></div>
@@ -16,7 +17,7 @@
         <section class="store-hero" aria-label="Featured beauty campaigns">
             <a class="store-hero-media" href="@hero.Link">
                 @if(hero.Local){<img src="@hero.Image" alt="@hero.Title" />}
-                else{<CatalogImage @key="hero.Image" Path="@hero.Image" Alt="@hero.Title" Loading="eager" />}
+                else{<CatalogImage Path="@hero.Image" Alt="@hero.Title" Loading="eager" />}
             </a>
             <div class="store-hero-copy"><span>THE ELVORYSA EDIT</span><h1>@hero.Title</h1>
                 @if(!string.IsNullOrWhiteSpace(hero.Subtitle)){<p>@hero.Subtitle</p>}
@@ -153,7 +154,8 @@
     private void UpdateSlides()
     {
         var items=Cms is {Configured:true}?Cms.Sections.Where(s=>CmsSectionTypes.Normalize(s.Type)=="hero").SelectMany(s=>s.Banners).Select(b=>new HeroSlide(b.Title,b.Subtitle,Configuration.ImageUrl(b.MobileImageUrl)??Configuration.ImageUrl(b.DesktopImageUrl)??"",BannerLink(b.RedirectUrl),false)).Where(b=>b.Image.Length>0).ToArray():[];
-        Slides=items.Length>0?items:Defaults; Slide=0;LastMove=DateTime.UtcNow;
+        var next=items.Length>0?items:Defaults;
+        if(!Slides.SequenceEqual(next)){Slides=next;Slide=0;LastMove=DateTime.UtcNow;}
     }
     private void Select(int index){Slide=Math.Clamp(index,0,Slides.Length-1);LastMove=DateTime.UtcNow;}
     private void Move(int delta)=>Select((Slide+delta+Slides.Length)%Slides.Length);
@@ -176,7 +178,8 @@
     private async Task Load()
     {
         if(Busy||disposed)return;
-        Busy=true;Errors.Clear();CmsLoaded=CategoriesLoaded=BrandsLoaded=ProductsLoaded=false;
+        // Keep already-rendered sections mounted while an explicit refresh is running.
+        Busy=true;Errors.Clear();
         var ct=lifetime.Token;
         try{await Task.WhenAll(
             Read("Homepage",async()=>{var result=await Api.GetHomepageAsync(ct);if(!disposed){Cms=result;UpdateSlides();}},()=>CmsLoaded=true),

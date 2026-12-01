@@ -3,6 +3,7 @@
 @inject CheckoutApi Api
 <div class="screen screen-offers">
 <PageHeading Title="Offers &amp; bundles" Icon="tag" Eyebrow="THE BEAUTY EDIT" Description="Discover currently available store offers." />
+<button type="button" class="subtle outline catalog-page-refresh" disabled="@Busy" @onclick="Load"><UiIcon Name="refresh" Size="18" /> Refresh offers</button>
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Load">Retry</button></p> }
 @if (Busy && Data is null) { <div class="skeleton hero" role="status" aria-label="Loading offers"></div> }
 @if (Data is { } data)

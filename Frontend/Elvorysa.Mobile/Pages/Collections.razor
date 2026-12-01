@@ -5,6 +5,7 @@
 @inject ApiConfiguration Configuration
 <div class="screen screen-collections">
 <PageHeading Title="@(Detail?.Name ?? "Collections")" Icon="layers" Eyebrow="CURATED BEAUTY" />
+<button type="button" class="subtle outline catalog-page-refresh" disabled="@Busy" @onclick="()=>Load(1)"><UiIcon Name="refresh" Size="18" /> Refresh collections</button>
 @if (Slug is not null) { <a class="back-link" href="/collections"><UiIcon Name="back" Size="18" /> All collections</a> }
 @if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Retry">Retry</button></p> }
 @if (Busy && Detail is null && Items.Count == 0) { <div class="skeleton hero" role="status" aria-label="Loading collections"></div> }
@@ -47,6 +48,7 @@ else if (Slug is null)
     private Task More() => Load(Page + 1);
     private async Task Load(int page)
     {
+        if (Busy && page > 1) return;
         request?.Cancel(); request?.Dispose();
         var cts = request = new CancellationTokenSource(); var ct = cts.Token;
         Busy = true; Error = null; FailedPage = page;
