@@ -1,102 +1,189 @@
 @page "/"
 @implements IDisposable
 @inject ICustomerApi Api
+@inject ICatalogApi Catalog
 @inject ApiConfiguration Configuration
 
-<div class="beauty-home">
+<div class="beauty-home storefront-home">
     <a class="beauty-search" href="/shop"><UiIcon Name="search" Size="21" /><span>Search makeup, skincare &amp; more</span><UiIcon Name="arrow" Size="18" /></a>
-    <div class="beauty-intro"><span>THE BEAUTY EDIT</span><h1>Beauty, your way.</h1><p>Discover something beautiful every day.</p></div>
-    @if (Busy && Data is null)
+    @if (!CmsLoaded)
     {
-        <div class="skeleton beauty-hero-placeholder" role="status" aria-label="Loading homepage"></div>
-        <div class="beauty-shortcuts" aria-hidden="true">@for(var i=0;i<5;i++){<div class="beauty-shortcut"><span class="skeleton"></span><small class="skeleton"></small></div>}</div>
-        <div class="skeleton beauty-title-placeholder"></div>
-        <ProductSkeleton Count="4" />
+        <div class="skeleton beauty-hero-placeholder" role="status" aria-label="Loading beauty campaigns"></div>
     }
-    else
+    else if (Slides.Length > 0)
     {
-        @if (Error is not null)
-        {
-            <section class="home-api-error" role="alert">
-                <UiIcon Name="wifiOff" Size="30" />
-                <h2>Unable to load the store</h2><p>@Error</p>
-                @if (ApiConfiguration.IsEmulatorApi(Configuration.BaseAddress)) { <small>Development API: @Configuration.BaseAddress.Host:@Configuration.BaseAddress.Port. Start Elvorysa.Api on your PC.</small> }
-                <button class="primary" @onclick="Load" disabled="@Busy"><UiIcon Name="refresh" Size="18" /> Retry</button>
-            </section>
-        }
-        @if (Data is not null && Data.Sections.Any(s => s.Banners.Length > 0))
-        {
-            var banners = Data.Sections.SelectMany(s => s.Banners).Where(b => Configuration.ImageUrl(b.MobileImageUrl ?? b.DesktopImageUrl) is not null).ToArray();
-            @if(banners.Length > 0)
+        var hero = Slides[Slide];
+        <section class="store-hero" aria-label="Featured beauty campaigns">
+            <a class="store-hero-media" href="@hero.Link">
+                @if(hero.Local){<img src="@hero.Image" alt="@hero.Title" />}
+                else{<CatalogImage @key="hero.Image" Path="@hero.Image" Alt="@hero.Title" Loading="eager" />}
+            </a>
+            <div class="store-hero-copy"><span>THE ELVORYSA EDIT</span><h1>@hero.Title</h1>
+                @if(!string.IsNullOrWhiteSpace(hero.Subtitle)){<p>@hero.Subtitle</p>}
+                <a href="@hero.Link">Shop now <UiIcon Name="arrow" Size="18" /></a>
+            </div>
+            @if(Slides.Length>1)
             {
-                <div class="beauty-hero" aria-label="Featured beauty campaigns">
-                    @foreach(var banner in banners)
+                <button type="button" class="hero-control prev" aria-label="Previous banner" @onclick="()=>Move(-1)"><UiIcon Name="back" Size="21" /></button>
+                <button type="button" class="hero-control next" aria-label="Next banner" @onclick="()=>Move(1)"><UiIcon Name="chevron" Size="21" /></button>
+            }
+        </section>
+        @if(Slides.Length>1)
+        {
+            <div class="store-dots" aria-label="Banner selection">
+                @for(var i=0;i<Slides.Length;i++){var index=i;<button type="button" class="@(Slide==index?"active":"")" aria-label="Banner @(index+1)" aria-current="@(Slide==index?"true":"false")" @onclick="()=>Select(index)"></button>}
+            </div>
+        }
+    }
+    @if(Errors.Count>0)
+    {
+        <section class="home-api-error" role="alert"><UiIcon Name="alert" Size="24" /><h2>Some store content could not load</h2>
+            @foreach(var error in Errors){<small>@error.Key: @error.Value</small>}
+            @if(ApiConfiguration.IsEmulatorApi(Configuration.BaseAddress)){<small>Development API: @(Configuration.BaseAddress.AbsoluteUri)</small>}
+            <button class="primary" @onclick="Load" disabled="@Busy"><UiIcon Name="refresh" Size="18" /> Retry</button>
+        </section>
+    }
+    <nav class="beauty-shortcuts" aria-label="Explore beauty">
+        <a class="beauty-shortcut" href="/categories"><span><UiIcon Name="grid" Size="24" /></span>Categories</a>
+        <a class="beauty-shortcut" href="/brands"><span><UiIcon Name="sparkles" Size="24" /></span>Brands</a>
+        <a class="beauty-shortcut" href="/collections"><span><UiIcon Name="layers" Size="24" /></span>Collections</a>
+        <a class="beauty-shortcut" href="/offers"><span><UiIcon Name="tag" Size="24" /></span>Offers</a>
+        <a class="beauty-shortcut" href="/recently-viewed"><span><UiIcon Name="clock" Size="24" /></span>Recent</a>
+    </nav>
+    @if(CmsLoaded && Cms is {Configured:true})
+    {
+        @foreach(var section in Cms.Sections.Where(s=>CmsSectionTypes.Normalize(s.Type)!="hero"))
+        {
+            var kind=CmsSectionTypes.Normalize(section.Type);
+            @if(section.Products.Length>0 || section.Links.Length>0)
+            {
+                <section class="beauty-section">
+                    <div class="beauty-heading"><div><span class="beauty-kicker">@Kicker(kind)</span><h2>@section.Title</h2></div><a href="@AllLink(kind)">View all <UiIcon Name="chevron" Size="14" /></a></div>
+                    @if(!string.IsNullOrWhiteSpace(section.Subtitle)){<p class="beauty-subtitle">@section.Subtitle</p>}
+                    @if(section.Links.Length>0)
                     {
-                        <a href="/shop" class="beauty-slide" aria-label="@banner.Title"><CatalogImage CssClass="beauty-banner-image" Path="@(banner.MobileImageUrl ?? banner.DesktopImageUrl)" Alt="@banner.Title" Loading="eager" /></a>
+                        <div class="@(kind=="categories"?"beauty-categories":kind=="collections"?"home-collections":"home-brands")">
+                            @foreach(var item in section.Links)
+                            {
+                                <a href="@SectionLink(kind,item)" class="@(kind=="categories"?"beauty-category":kind=="collections"?"home-collection":"home-brand")">
+                                    <span class="@(kind=="categories"?"beauty-category-photo":"home-link-photo")">
+                                        @if(Configuration.ImageUrl(item.ImageUrl) is { } image){<CatalogImage Path="@image" Alt="@item.Name" />}
+                                        else{<UiIcon Name="@(kind=="categories"?"grid":"sparkles")" Size="28" />}
+                                    </span><strong>@item.Name</strong>
+                                </a>
+                            }
+                        </div>
                     }
-                </div>
-                @if(banners.Length > 1){<p class="beauty-swipe">Swipe to discover more <UiIcon Name="arrow" Size="13" /></p>}
+                    @if(section.Products.Length>0){<div class="products beauty-products">@foreach(var product in section.Products){<ProductTile @key="product.Id" Product="@product" />}</div>}
+                </section>
             }
         }
-        <nav class="beauty-shortcuts" aria-label="Explore beauty">
-            <a class="beauty-shortcut" href="/categories"><span><UiIcon Name="grid" Size="24" /></span>Categories</a>
-            <a class="beauty-shortcut" href="/brands"><span><UiIcon Name="sparkles" Size="24" /></span>Brands</a>
-            <a class="beauty-shortcut" href="/collections"><span><UiIcon Name="layers" Size="24" /></span>Collections</a>
-            <a class="beauty-shortcut" href="/offers"><span><UiIcon Name="tag" Size="24" /></span>Offers</a>
-            <a class="beauty-shortcut" href="/recently-viewed"><span><UiIcon Name="clock" Size="24" /></span>Recent</a>
-        </nav>
-        @if(Data is not null)
-        {
-            @if(Data.Sections.Length == 0){<EmptyState Icon="sparkles" Title="Explore your beauty routine" Description="No featured collections are published right now." ActionHref="/shop" ActionText="Shop beauty" />}
-            @foreach(var section in Data.Sections)
-            {
-                @if(section.Products.Length > 0 || section.Links.Length > 0)
-                {
-                    <section class="beauty-section">
-                        <div class="beauty-heading"><div><span class="beauty-kicker">DISCOVER ELVORYSA</span><h2>@section.Title</h2></div><a href="@(section.Type == "categories" ? "/categories" : section.Type == "brands" ? "/brands" : section.Type == "collections" ? "/collections" : "/shop")">View all <UiIcon Name="chevron" Size="14" /></a></div>
-                        @if(!string.IsNullOrWhiteSpace(section.Subtitle)){<p class="beauty-subtitle">@section.Subtitle</p>}
-                        @if(section.Links.Length > 0)
-                        {
-                            <div class="beauty-categories">
-                                @foreach(var item in section.Links)
-                                {
-                                    <a href="@SectionLink(section.Type,item)" class="beauty-category"><span class="beauty-category-photo">@if(Configuration.ImageUrl(item.ImageUrl) is { } image){<CatalogImage Path="@image" Alt="@item.Name" />}else{<UiIcon Name="sparkles" Size="28" />}</span><strong>@item.Name</strong></a>
-                                }
-                            </div>
-                        }
-                        @if(section.Products.Length > 0)
-                        {
-                            <div class="products beauty-products">@foreach(var product in section.Products){<ProductTile @key="product.Id" Product="@product" />}</div>
-                        }
-                    </section>
-                }
-            }
-        }
-        @if(Data is not null){<a class="beauty-end" href="/shop"><div><span>YOUR NEXT FAVORITE</span><h2>Find your beauty essentials.</h2><strong>Explore the shop <UiIcon Name="arrow" Size="17" /></strong></div><UiIcon Name="sparkles" Size="46" /></a>}
+    }
+    @if(!HasSection("categories"))
+    {
+        <section class="beauty-section">
+            <div class="beauty-heading"><div><span class="beauty-kicker">FIND YOUR FAVOURITES</span><h2>Shop by category</h2></div><a href="/categories">View all <UiIcon Name="chevron" Size="14" /></a></div>
+            <div class="beauty-categories" aria-busy="@(!CategoriesLoaded || !CmsLoaded)">
+                @if(!CategoriesLoaded || !CmsLoaded){@for(var i=0;i<8;i++){<div class="beauty-category"><span class="skeleton beauty-category-photo"></span><span class="skeleton home-name-skeleton"></span></div>}}
+                else{@foreach(var item in Categories.Where(c=>c.ParentId is null)){<a class="beauty-category" href="@($"/shop?categoryId={item.Id:D}")" @key="item.Id"><span class="beauty-category-photo">@if(Configuration.ImageUrl(item.ImageUrl) is { } image){<CatalogImage Path="@image" Alt="@item.Name" />}else{<UiIcon Name="grid" Size="28" />}</span><strong>@item.Name</strong></a>}}
+            </div>
+            @if(CategoriesLoaded && CmsLoaded && Categories.Length==0 && !Errors.ContainsKey("Categories")){<p>No categories available yet.</p>}
+        </section>
+    }
+    @if(!HasSection("products"))
+    {
+        <section class="beauty-section">
+            <div class="beauty-heading"><div><span class="beauty-kicker">THE BEAUTY EDIT</span><h2>Beauty essentials</h2></div><a href="/shop">View all <UiIcon Name="chevron" Size="14" /></a></div>
+            @if(!ProductsLoaded || !CmsLoaded){<ProductSkeleton Count="4" />}
+            else{<div class="products beauty-products">@foreach(var product in Products.Take(4)){<ProductTile @key="product.Id" Product="@product" />}</div>@if(Products.Count==0 && !Errors.ContainsKey("Products")){<p>No products available yet.</p>}}
+        </section>
+    }
+    @if(!HasSection("brands"))
+    {
+        <section class="beauty-section">
+            <div class="beauty-heading"><div><span class="beauty-kicker">THE NAMES YOU LOVE</span><h2>Discover our brands</h2></div><a href="/brands">View all <UiIcon Name="chevron" Size="14" /></a></div>
+            <div class="home-brands" aria-busy="@(!BrandsLoaded || !CmsLoaded)">
+                @if(!BrandsLoaded || !CmsLoaded){@for(var i=0;i<6;i++){<div class="home-brand"><span class="skeleton home-link-photo"></span><span class="skeleton home-name-skeleton"></span></div>}}
+                else{@foreach(var brand in Brands.Take(6)){<a class="home-brand" href="@($"/shop?brandId={brand.Id:D}")" @key="brand.Id"><span class="home-link-photo">@if(Configuration.ImageUrl(brand.LogoUrl) is { } image){<CatalogImage Path="@image" Alt="@brand.Name" />}else{<UiIcon Name="sparkles" Size="27" />}</span><strong>@brand.Name</strong></a>}}
+            </div>
+            @if(BrandsLoaded && CmsLoaded && Brands.Length==0 && !Errors.ContainsKey("Brands")){<p>No brands available yet.</p>}
+        </section>
+    }
+    <section class="beauty-section">
+        <div class="beauty-heading"><div><span class="beauty-kicker">BIG BEAUTY, SMART PRICES</span><h2>Beauty within your budget</h2></div></div>
+        <div class="home-budgets">@foreach(var price in new[]{299,499,799,999}){<a href="@($"/shop?maxPrice={price}")"><small>BEAUTY UP TO</small><strong>₹@price</strong><span>Explore <UiIcon Name="arrow" Size="15" /></span></a>}</div>
+    </section>
+    @if(CmsLoaded && ProductsLoaded && !HasSection("products") && Products.Count>4)
+    {
+        <section class="beauty-section"><div class="beauty-heading"><div><span class="beauty-kicker">FIND SOMETHING YOU LOVE</span><h2>More to explore</h2></div><a href="/shop">Shop all <UiIcon Name="chevron" Size="14" /></a></div><div class="products beauty-products">@foreach(var product in Products.Skip(4).Take(8)){<ProductTile @key="product.Id" Product="@product" />}</div></section>
     }
 </div>
 @code {
-    private static string SectionLink(string type, CmsOption item) => type switch
+    private sealed record HeroSlide(string Title,string? Subtitle,string Image,string Link,bool Local);
+    private static readonly HeroSlide[] Defaults=[
+        new("Beauty, beautifully yours.","Discover your everyday essentials.","images/campaigns/collection.webp","/shop",true),
+        new("Make time for your glow.","Explore skincare essentials.","images/campaigns/skincare.webp","/shop",true),
+        new("Your look. Your rules.","Discover everyday makeup.","images/campaigns/makeup.webp","/shop",true),
+        new("Make every day a ritual.","Discover bath and body essentials.","images/campaigns/body-care.webp","/shop",true)];
+    private HeroSlide[] Slides=Defaults;
+    private int Slide;
+    private DateTime LastMove=DateTime.UtcNow;
+    private CmsHomepage? Cms;
+    private CategoryDto[] Categories=[];
+    private BrandDto[] Brands=[];
+    private IReadOnlyList<ProductDto> Products=[];
+    private readonly Dictionary<string,string> Errors=new();
+    private readonly CancellationTokenSource lifetime=new();
+    private bool Busy, CmsLoaded, CategoriesLoaded, BrandsLoaded, ProductsLoaded, disposed;
+    private bool HasSection(string type)=>CmsLoaded && Cms is {Configured:true} && Cms.Sections.Any(s=>CmsSectionTypes.Normalize(s.Type)==type && (s.Products.Length>0 || s.Links.Length>0));
+    private static string Kicker(string kind)=>kind switch{"categories"=>"FIND YOUR FAVOURITES","brands"=>"THE NAMES YOU LOVE","collections"=>"CURATED EDIT",_=>"THE BEAUTY EDIT"};
+    private static string AllLink(string kind)=>kind switch{"categories"=>"/categories","brands"=>"/brands","collections"=>"/collections",_=>"/shop"};
+    private static string SectionLink(string kind,CmsOption item)=>kind switch
     {
-        "categories" => $"/shop?categoryId={item.Id:D}",
-        "brands" => $"/shop?brandId={item.Id:D}",
-        "collections" when !string.IsNullOrWhiteSpace(item.Slug) => "/collections/" + Uri.EscapeDataString(item.Slug),
-        "products" when !string.IsNullOrWhiteSpace(item.Slug) => "/product/" + Uri.EscapeDataString(item.Slug),
-        _ => "/shop"
+        "categories"=>$"/shop?categoryId={item.Id:D}","brands"=>$"/shop?brandId={item.Id:D}",
+        "collections" when !string.IsNullOrWhiteSpace(item.Slug)=>"/collections/"+Uri.EscapeDataString(item.Slug),
+        "products" when !string.IsNullOrWhiteSpace(item.Slug)=>"/product/"+Uri.EscapeDataString(item.Slug),_=>"/shop"
     };
-    private readonly CancellationTokenSource lifetime = new();
-    private CmsHomepage? Data;
-    private bool Busy;
-    private string? Error;
-    protected override Task OnInitializedAsync() => Load();
+    private static string BannerLink(string? link)
+    {
+        if(string.IsNullOrWhiteSpace(link) || !link.StartsWith('/') || link.StartsWith("//") || link.Contains('\\'))return "/shop";
+        var path=link.Split('?','#')[0];
+        return path is "/shop" or "/categories" or "/brands" or "/collections" or "/offers" || path.StartsWith("/collections/",StringComparison.Ordinal) || path.StartsWith("/product/",StringComparison.Ordinal) ? link : "/shop";
+    }
+    private void UpdateSlides()
+    {
+        var items=Cms is {Configured:true}?Cms.Sections.Where(s=>CmsSectionTypes.Normalize(s.Type)=="hero").SelectMany(s=>s.Banners).Select(b=>new HeroSlide(b.Title,b.Subtitle,Configuration.ImageUrl(b.MobileImageUrl)??Configuration.ImageUrl(b.DesktopImageUrl)??"",BannerLink(b.RedirectUrl),false)).Where(b=>b.Image.Length>0).ToArray():[];
+        Slides=items.Length>0?items:Defaults; Slide=0;LastMove=DateTime.UtcNow;
+    }
+    private void Select(int index){Slide=Math.Clamp(index,0,Slides.Length-1);LastMove=DateTime.UtcNow;}
+    private void Move(int delta)=>Select((Slide+delta+Slides.Length)%Slides.Length);
+    protected override Task OnInitializedAsync()=>Load();
+    protected override void OnAfterRender(bool firstRender){if(firstRender)_=AutoSlide(lifetime.Token);}
+    private async Task AutoSlide(CancellationToken ct)
+    {
+        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try{while(await timer.WaitForNextTickAsync(ct)){await InvokeAsync(()=>{if(!disposed&&CmsLoaded&&Slides.Length>1&&DateTime.UtcNow-LastMove>=TimeSpan.FromSeconds(5)){Move(1);StateHasChanged();}});}}
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){}
+        catch(ObjectDisposedException){}
+    }
+    private async Task Read(string name,Func<Task> work,Action done)
+    {
+        try{await work();}
+        catch(Exception ex) when(!disposed){Errors[name]=ApiErrors.Describe(ex);System.Diagnostics.Debug.WriteLine($"Home {name}: {ex.GetType().Name}");}
+        catch(Exception) when(disposed){}
+        finally{if(!disposed){done();await InvokeAsync(StateHasChanged);}}
+    }
     private async Task Load()
     {
-        if (Busy) return;
-        Busy = true; Error = null;
-        try { Data = await Api.GetHomepageAsync(lifetime.Token); }
-        catch (Exception ex) when (!lifetime.IsCancellationRequested) { Error = ApiErrors.Describe(ex); System.Diagnostics.Debug.WriteLine($"Homepage request failed: {ex.GetType().Name}; {((ex as System.Net.Http.HttpRequestException)?.StatusCode?.ToString() ?? "no HTTP status")}"); }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { Busy = false; }
+        if(Busy||disposed)return;
+        Busy=true;Errors.Clear();CmsLoaded=CategoriesLoaded=BrandsLoaded=ProductsLoaded=false;
+        var ct=lifetime.Token;
+        try{await Task.WhenAll(
+            Read("Homepage",async()=>{var result=await Api.GetHomepageAsync(ct);if(!disposed){Cms=result;UpdateSlides();}},()=>CmsLoaded=true),
+            Read("Categories",async()=>{Categories=await Catalog.CategoriesAsync(ct);},()=>CategoriesLoaded=true),
+            Read("Brands",async()=>{Brands=await Catalog.BrandsAsync(ct);},()=>BrandsLoaded=true),
+            Read("Products",async()=>{Products=(await Catalog.ProductsAsync(new ProductSearch(PageSize:12),ct)).Items;},()=>ProductsLoaded=true));}
+        finally{Busy=false;}
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose(){disposed=true;lifetime.Cancel();lifetime.Dispose();}
 }

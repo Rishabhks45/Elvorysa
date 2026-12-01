@@ -57,6 +57,7 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
 @code {
     [SupplyParameterFromQuery(Name = "categoryId")] public Guid? InitialCategory { get; set; }
     [SupplyParameterFromQuery(Name = "brandId")] public Guid? InitialBrand { get; set; }
+    [SupplyParameterFromQuery(Name = "maxPrice")] public decimal? InitialMaxPrice { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? suggestionRequest, productRequest, metadataRequest;
     private readonly List<ProductDto> Items = [];
@@ -70,16 +71,16 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
     private ProductSearch Active = new(PageSize: 20);
     private ProductSearch? Failed;
     private bool Busy, FilterOpen, MetadataBusy, initialized;
-    private (Guid?, Guid?) route;
+    private (Guid?, Guid?, decimal?) route;
     private string? Error, FilterError;
     private int Page, Total;
     private int ActiveFilters => (Active.CategoryId.HasValue ? 1 : 0) + (Active.BrandId.HasValue ? 1 : 0) + (Active.MinPrice.HasValue ? 1 : 0) + (Active.MaxPrice.HasValue ? 1 : 0) + (Active.Filters?.Count ?? 0);
     protected override Task OnParametersSetAsync()
     {
-        var next = (InitialCategory, InitialBrand);
+        var next = (InitialCategory, InitialBrand, InitialMaxPrice);
         if (initialized && route == next) return Task.CompletedTask;
         initialized = true; route = next; Category = InitialCategory; Brand = InitialBrand;
-        Query = ""; Sort = "name"; Filters.Clear(); MinPrice = MaxPrice = null; FilterOpen = false;
+        Query = ""; Sort = "name"; Filters.Clear(); MinPrice = null; MaxPrice = InitialMaxPrice is > 0 ? InitialMaxPrice : null; FilterOpen = false;
         metadataRequest?.Cancel();
         return Search();
     }
