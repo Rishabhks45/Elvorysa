@@ -15,7 +15,7 @@
         @foreach (var item in Suggestions) { <a href="@("/product/" + Uri.EscapeDataString(item.Slug))">@item.Name <small>@item.Brand</small></a> }
     </div>
 }
-<div class="shop-toolbar"><button class="subtle outline" @onclick="OpenFilters" disabled="@Busy"><UiIcon Name="sliders" Size="19" /> Filters @(ActiveFilters == 0 ? "" : $"({ActiveFilters})")</button><span>@Total products</span></div>
+<div class="shop-toolbar"><button class="subtle outline" @onclick="OpenFilters" disabled="@Busy"><UiIcon Name="sliders" Size="19" /> Filters @(ActiveFilters == 0 ? "" : $"({ActiveFilters})")</button><span>@(Error is not null && Items.Count == 0 ? "Catalog unavailable" : Busy && Items.Count == 0 ? "Loading products…" : $"{Total} products")</span></div>
 @if (FilterOpen)
 {
     <div class="sheet-backdrop" @onclick="CloseFilters"></div>

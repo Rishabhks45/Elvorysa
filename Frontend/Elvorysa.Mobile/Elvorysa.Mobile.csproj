@@ -14,8 +14,10 @@
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
-    <!-- Android emulator accesses the Windows development API via its host alias. -->
-    <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == '' And '$(Configuration)' == 'Debug' And '$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' != 'true'">http://10.0.2.2:5081/</ElvorysaApiBaseUrl>
+    <!-- A default Debug build selects the local API only on an Android emulator at runtime.
+         An explicit HTTPS MSBuild override always wins, on either device type. -->
+    <ElvorysaUseEmulatorDefault Condition="'$(ElvorysaApiBaseUrl)' == '' And '$(Configuration)' == 'Debug' And '$(ElvorysaEnableNativeRazorpayTest)' != 'true'">true</ElvorysaUseEmulatorDefault>
+    <ElvorysaUseEmulatorDefault Condition="'$(ElvorysaUseEmulatorDefault)' == ''">false</ElvorysaUseEmulatorDefault>
     <ElvorysaApiBaseUrl Condition="'$(ElvorysaApiBaseUrl)' == ''">https://api.elvorysa.com/</ElvorysaApiBaseUrl>
     <ElvorysaStoreBaseUrl Condition="'$(ElvorysaStoreBaseUrl)' == ''">https://elvorysa.com/</ElvorysaStoreBaseUrl>
   </PropertyGroup>
@@ -25,6 +27,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ElvorysaApiBaseUrl" Value="$(ElvorysaApiBaseUrl)" />
+    <AssemblyMetadata Include="ElvorysaUseEmulatorDefault" Value="$(ElvorysaUseEmulatorDefault)" />
     <AssemblyMetadata Include="ElvorysaStoreBaseUrl" Value="$(ElvorysaStoreBaseUrl)" />
     <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#F7EDE7" />
     <MauiSplashScreen Include="Resources/Splash/splash.svg" Color="#F7EDE7" BaseSize="256,192" />

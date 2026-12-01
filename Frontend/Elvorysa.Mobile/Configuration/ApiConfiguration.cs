@@ -9,7 +9,12 @@ public sealed record ApiConfiguration(Uri BaseAddress)
         var value = typeof(ApiConfiguration).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(x => x.Key == "ElvorysaApiBaseUrl").Value;
 #if DEBUG && ANDROID && !ELVORYSA_NATIVE_RAZORPAY_TEST
-        return Create(value, allowEmulatorHttp: true);
+        var emulator = Microsoft.Maui.Devices.DeviceInfo.Current.DeviceType == Microsoft.Maui.Devices.DeviceType.Virtual;
+        var useDefault = typeof(ApiConfiguration).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(x => x.Key == "ElvorysaUseEmulatorDefault")?.Value;
+        if (emulator && string.Equals(useDefault, "true", StringComparison.OrdinalIgnoreCase))
+            value = "http://10.0.2.2:5081/";
+        return Create(value, allowEmulatorHttp: emulator);
 #else
         return Create(value);
 #endif
