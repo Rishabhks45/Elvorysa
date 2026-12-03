@@ -120,6 +120,21 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(thumbnail,collectionOption.ImageUrl);
         Assert.Equal(collection.Id,Assert.Single((await cms.Options("collections",new CmsSearch(collection.Name),ct)).Items).Id);
         Assert.Empty(await cms.SelectedOptions("hero",[],ct));
+        var sectionInput = new CmsSectionInput { Type = "products", Title = "CI draft " + suffix, IsActive = false, ItemIds = [product] };
+        var section = await cms.SaveSection(null, sectionInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.DoesNotContain((await cms.Homepage(ct)).Sections, x => x.Title == section.Title);
+        sectionInput.IsActive = true;
+        sectionInput.Title = "CI published " + suffix;
+        await cms.SaveSection(section.Id, sectionInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        var published = Assert.Single((await cms.Homepage(ct)).Sections, x => x.Title == sectionInput.Title);
+        Assert.Equal(product, Assert.Single(published.Products).Id);
+        sectionInput.IsActive = false;
+        await cms.SaveSection(section.Id, sectionInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.DoesNotContain((await cms.Homepage(ct)).Sections, x => x.Title == sectionInput.Title);
+
         var facets=await reader.FiltersAsync(category,ct);
         Assert.Equal(100m,facets.MaxPrice);
         var facet=Assert.Single(facets.Attributes);
