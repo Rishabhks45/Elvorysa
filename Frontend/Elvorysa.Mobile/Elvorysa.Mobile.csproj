@@ -61,6 +61,7 @@
   </PropertyGroup>
   <!-- Explicitly opt-in Android experiment. No native gateway SDK in normal/release builds. -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
+    <RazorpayStandardCoreVersion>1.7.23</RazorpayStandardCoreVersion>
     <DefineConstants>$(DefineConstants);ELVORYSA_NATIVE_RAZORPAY_TEST</DefineConstants>
     <AndroidManifest>Platforms/Android/AndroidManifest.RazorpayTest.xml</AndroidManifest>
   </PropertyGroup>
@@ -74,7 +75,7 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
     <AndroidJavaSource Include="../NativeRazorpay/Android/CheckoutBridgeActivity.java" Bind="false" />
     <AndroidMavenLibrary Include="com.razorpay:checkout" Version="1.6.41" Bind="false" />
-    <AndroidMavenLibrary Include="com.razorpay:standard-core" Version="1.7.23" Bind="false" />
+    <AndroidMavenLibrary Include="com.razorpay:standard-core" Version="$(RazorpayStandardCoreVersion)" Bind="false" />
     <AndroidMavenLibrary Include="com.razorpay:core" Version="1.0.23" Bind="false" />
     <PackageReference Include="Xamarin.GooglePlayServices.Auth" Version="122.0.0" />
     <PackageReference Include="Xamarin.GooglePlayServices.Auth.Api.Phone" Version="118.3.1.1" />
@@ -83,6 +84,20 @@
     <PackageReference Include="Xamarin.Kotlin.StdLib.Jdk7" Version="2.4.0.1" />
     <PackageReference Include="Xamarin.AndroidX.Startup.StartupRuntime" Version="1.2.0.8" />
   </ItemGroup>
+  <!-- Resolve the vendor's dynamic dependency in build-local POM copies. The SDK
+       still verifies the full dependency graph against the actual Maven artifacts. -->
+  <Target Name="PinNativeRazorpayDependency" AfterTargets="_MavenRestore" Condition="'$(TargetFramework)' == 'net10.0-android' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
+    <ItemGroup>
+      <_RazorpayLibrary Include="@(AndroidLibrary)" Condition="$([System.String]::Copy('%(AndroidLibrary.JavaArtifact)').StartsWith('com.razorpay:'))" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RazorpayLibrary->'%(Manifest)')" DestinationFiles="@(_RazorpayLibrary->'$(IntermediateOutputPath)razorpay-poms/%(Filename).pom')" />
+    <XmlPoke XmlInputPath="$(IntermediateOutputPath)razorpay-poms/%(_RazorpayLibrary.Filename).pom"
+             Query="//*[local-name()='dependency'][*[local-name()='groupId']='com.razorpay' and *[local-name()='artifactId']='standard-core']/*[local-name()='version'][text()='LATEST']"
+             Value="$(RazorpayStandardCoreVersion)" />
+    <ItemGroup>
+      <AndroidLibrary Update="@(_RazorpayLibrary)" Manifest="$(IntermediateOutputPath)razorpay-poms/%(Filename).pom" />
+    </ItemGroup>
+  </Target>
   <Target Name="RejectReleaseNativeRazorpayTest" BeforeTargets="PrepareForBuild" Condition="'$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' != 'Debug'">
     <Error Text="Experimental Razorpay native integration is permitted only in Debug test builds." />
   </Target>
