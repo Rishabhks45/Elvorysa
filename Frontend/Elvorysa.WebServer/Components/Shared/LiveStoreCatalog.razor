@@ -45,16 +45,6 @@
             <button class="outline-btn" disabled="@(!FiltersReady)" @onclick="Reset">Clear filters</button>
         </aside>
         <div>
-            <div class="catalog-toolbar">
-                @if(ShowProductLoader)
-                {
-                    <span role="status">Loading products…</span>
-                }
-                else if(Error=="")
-                {
-                    <span>@Data.TotalCount results</span>
-                }
-            </div>
             @if(ShowProductLoader && Data.Items.Count==0)
             {
                 <LoadingContent Kind="products" Count="8" Label="Loading products…"/>
