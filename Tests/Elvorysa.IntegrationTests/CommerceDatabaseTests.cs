@@ -208,6 +208,21 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(product,Assert.Single(aliasMatches.Items).Id);
         Assert.Equal(100m,(await reader.FiltersAsync(aliasCategory.Id,ct)).MaxPrice);
         var stock=new InventoryService(db,clock);var creds=new TestCredentials();var gateway=new TestGateway();
+        var originalValuation = await stock.ReportAsync(ct);
+        var increase = new StockAdjustmentRequest(Guid.NewGuid(), ManualStockOperation.StockIn, 2, "CI inventory receipt");
+        var movement = await stock.AdjustAsync(variant.Id, increase, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.Equal(movement.Id, (await stock.AdjustAsync(variant.Id, increase, admin.Id, ct)).Id);
+        db.ChangeTracker.Clear();
+        var increasedValuation = await stock.ReportAsync(ct);
+        Assert.Equal(originalValuation.CostValue + 100m, increasedValuation.CostValue);
+        Assert.Equal(originalValuation.AvailableCostValue + 100m, increasedValuation.AvailableCostValue);
+        var history = await stock.HistoryAsync(new StockHistorySearch(VariantId: variant.Id), ct);
+        Assert.Single(history.Items, x => x.Id == movement.Id && x.QuantityChange == 2 && x.CreatedBy == admin.Id);
+        await stock.AdjustAsync(variant.Id, new(Guid.NewGuid(), ManualStockOperation.StockOut, 2, "CI inventory reversal"), admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.Equal(originalValuation.CostValue, (await stock.ReportAsync(ct)).CostValue);
+
         var options=Options.Create(new RazorpayCheckoutOptions{Enabled=true,Mode="Test"});
         var checkout=new CheckoutService(db,stock,creds,options,clock,new Elvorysa.Persistence.Settings.StoreSettingsService(db,clock));
         var shopping=new ShoppingService(db,clock);var fulfillment=new FulfillmentService(db,stock,clock);
