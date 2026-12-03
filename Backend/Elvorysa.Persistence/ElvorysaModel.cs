@@ -183,7 +183,7 @@ internal static class ElvorysaModel
             e.Property("Code").HasColumnName("code").HasColumnType("character varying(100)").IsRequired().HasMaxLength(100);
             e.Property("InputType").HasColumnName("input_type").HasColumnType("character varying(20)").IsRequired().HasMaxLength(20);
             e.Property("Unit").HasColumnName("unit").HasColumnType("character varying(40)").HasMaxLength(40);
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_attributes");
             e.HasIndex(new[] { "Code" }, "ux_attributes_code").HasDatabaseName("ux_attributes_code").IsUnique();
             e.HasIndex(new[] { "CreatedBy" }, "ix_attributes_created_by").HasDatabaseName("ix_attributes_created_by");
@@ -202,7 +202,7 @@ internal static class ElvorysaModel
             e.Property("Value").HasColumnName("value").HasColumnType("character varying(200)").IsRequired().HasMaxLength(200);
             e.Property("ColorCode").HasColumnName("color_code").HasColumnType("character varying(16)").HasMaxLength(16);
             e.Property("DisplayOrder").HasColumnName("display_order").HasColumnType("integer").IsRequired().HasDefaultValueSql("0");
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_attribute_values");
             e.HasAlternateKey("Id", "AttributeId").HasName("ak_attribute_values_id_attribute_id");
             e.HasIndex(new[] { "AttributeId", "Value" }, "ux_attribute_values_attribute_id_value").HasDatabaseName("ux_attribute_values_attribute_id_value").IsUnique();

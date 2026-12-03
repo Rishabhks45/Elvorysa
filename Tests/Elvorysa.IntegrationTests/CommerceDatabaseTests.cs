@@ -220,6 +220,25 @@ public sealed class CommerceDatabaseTests
         var matched=await reader.ProductsAsync(new ProductSearch(CategoryId:category,Sort:"low",Filters:[option.Key]),ct);
         Assert.Equal(product,Assert.Single(matched.Items).Id);
         Assert.Empty((await reader.ProductsAsync(new ProductSearch(CategoryId:category,Filters:[attribute.ToString("D")+":n:30"]),ct)).Items);
+        // Disabled attribute definitions and choices must retain the admin's selection.
+        var inactiveAttribute = await catalog.SaveAttributeAsync(null,
+            new AttributeInput("CI hidden attribute " + suffix, "hidden_" + suffix, CatalogAttributeType.Text, IsActive: false), admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.False((await db.Attributes.AsNoTracking().SingleAsync(x => x.Id == inactiveAttribute, ct)).IsActive);
+        var dropdown = await catalog.SaveAttributeAsync(null,
+            new AttributeInput("CI dropdown " + suffix, "dropdown_" + suffix, CatalogAttributeType.Dropdown), admin.Id, ct);
+        var disabledChoiceInput = new AttributeValueInput(dropdown, "Hidden choice", IsActive: false);
+        var disabledChoice = await catalog.SaveAttributeValueAsync(null, disabledChoiceInput, admin.Id, ct);
+        await catalog.SaveCategoryAttributeAsync(null, new CategoryAttributeInput(category, dropdown), admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.False((await db.AttributeValues.AsNoTracking().SingleAsync(x => x.Id == disabledChoice, ct)).IsActive);
+        var effectiveDropdown = Assert.Single(await catalog.EffectiveAttributesAsync(category, ct), x => x.AttributeId == dropdown);
+        Assert.DoesNotContain(effectiveDropdown.Values, x => x.Id == disabledChoice);
+        await catalog.SaveAttributeValueAsync(disabledChoice, disabledChoiceInput with { IsActive = true }, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        effectiveDropdown = Assert.Single(await catalog.EffectiveAttributesAsync(category, ct), x => x.AttributeId == dropdown);
+        Assert.Contains(effectiveDropdown.Values, x => x.Id == disabledChoice);
+
         // Legacy duplicate masters remain physically separate, but their storefront
         // links must resolve the same underlying catalog without losing products.
         var aliasCategory=new Category{Name="CI category "+suffix,Slug="ci-category-alias-"+suffix,CreatedBy=admin.Id};
