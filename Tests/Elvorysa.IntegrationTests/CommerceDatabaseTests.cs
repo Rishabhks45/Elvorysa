@@ -149,6 +149,10 @@ public sealed class CommerceDatabaseTests
         var payments=new RazorpayPayments(db,creds,gateway,options,clock);
         var cart=await shopping.SetItem(customer.Id,variant.Id,2,ct);Assert.Single(cart.Items);
         Assert.Single(await shopping.SetWish(customer.Id,product,true,ct));
+        db.ChangeTracker.Clear();
+        Assert.Empty(await shopping.SetWish(customer.Id,product,false,ct));
+        db.ChangeTracker.Clear();
+        Assert.Empty(await shopping.SetWish(customer.Id,product,false,ct));
         var items=new[]{new CheckoutLine(variant.Id,2)};
         var quote=await checkout.Quote(customer.Id,new(items,shipping.Id),ct);Assert.Equal(220m,quote.Total);
         // Exercise real PostgreSQL coupon evaluation without changing the remaining payment fixture.
