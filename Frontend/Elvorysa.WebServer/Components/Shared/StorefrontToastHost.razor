@@ -1,0 +1,42 @@
+@inject StorefrontToasts Toasts
+@implements IDisposable
+
+<section class="storefront-toast-stack @(AboveNavigation ? "above-mobile-nav" : "")" aria-label="Shopping notifications">
+    @foreach (var toast in Toasts.Current)
+    {
+        <article class="storefront-toast @(toast.Tone=="error" ? "is-error" : "")" @key="toast.Id">
+            <span class="storefront-toast-icon" aria-hidden="true"><Icon Name="@(toast.Tone=="error" ? "alert" : "check")" Size="18"/></span>
+            <div class="storefront-toast-copy">
+                <div role="@(toast.Tone=="error" ? "alert" : "status")" aria-atomic="true">
+                    <strong>@toast.Title</strong>
+                    @if(!string.IsNullOrWhiteSpace(toast.Message))
+                    {
+                        <p>@toast.Message</p>
+                    }
+                </div>
+                @if(toast.Href is not null && toast.Action is not null)
+                {
+                    <a href="@toast.Href" @onclick="()=>Toasts.Dismiss(toast.Id)">@toast.Action <Icon Name="arrow-right" Size="14"/></a>
+                }
+            </div>
+            <button type="button" class="storefront-toast-close" aria-label="@($"Dismiss {toast.Title}")" @onclick="()=>Toasts.Dismiss(toast.Id)">
+                <Icon Name="close" Size="17"/>
+            </button>
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter] public bool AboveNavigation { get; set; }
+    private bool disposed;
+    protected override void OnInitialized() => Toasts.Changed += OnChanged;
+    private void OnChanged()
+    {
+        if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); });
+    }
+    public void Dispose()
+    {
+        disposed = true;
+        Toasts.Changed -= OnChanged;
+    }
+}

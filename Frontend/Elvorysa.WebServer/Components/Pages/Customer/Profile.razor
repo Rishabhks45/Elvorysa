@@ -1,3 +1,4 @@
+@inject StorefrontToasts Toasts
 @page "/account"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
@@ -73,12 +74,6 @@
                         <small class="muted">JPG, PNG or WebP · up to 5 MB</small>
                     </div>
                 </section>
-                @if(Message!="")
-                {
-                    <div class="notice" role="status">
-                        @Message<button class="icon-btn" aria-label="Dismiss" @onclick="()=>Message=string.Empty"><Icon Name="close" Size="16"/></button>
-                    </div>
-                }
                 <section class="panel-box profile-details">
                     <div class="page-heading compact">
                         <div>
@@ -146,7 +141,7 @@
 {
     private CustomerAccountDto? Account;
     private bool Ready, Busy, Editing, ConfirmPhoto, AuthRequired;
-    private string Error = "", Message = "", FirstName = "", LastName = "", Mobile = "";
+    private string Error = "", FirstName = "", LastName = "", Mobile = "";
     private long AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private ElementReference PhotoInput, SecondPhotoInput;
     private string AvatarUrl => "/account-avatar?v=" + AvatarVersion;
@@ -206,7 +201,7 @@
     {
         Copy();
         Editing = true;
-        Message = Error = "";
+        Error = "";
     }
 
     private void CancelEdit()
@@ -221,14 +216,14 @@
         if (Busy || !Editing)
             return;
         Busy = true;
-        Error = Message = "";
+        Error = "";
         try
         {
             Account = await AccountService.UpdateAsync(new UpdateProfileRequest(FirstName, LastName, Mobile));
             Copy();
             Editing = false;
             await Session.LoadAsync();
-            Message = "Profile updated.";
+            Toasts.Success("Profile updated");
         }
         catch (UiApiException e)
         {
@@ -253,7 +248,7 @@
         if (Busy)
             return;
         Busy = true;
-        Error = Message = "";
+        Error = "";
         try
         {
             var response = await JS.InvokeAsync<UiResponse>("elvorysaUploadAvatar", CancellationToken.None, input);
@@ -268,7 +263,7 @@
             AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Session.LoadAsync();
             Session.NotifyProfileChanged();
-            Message = "Profile photo updated.";
+            Toasts.Success("Profile photo updated");
         }
         catch
         {
@@ -285,7 +280,7 @@
         if (Busy)
             return;
         Busy = true;
-        Error = Message = "";
+        Error = "";
         try
         {
             Account = await AccountService.RemoveAvatarAsync();
@@ -293,7 +288,7 @@
             AvatarVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Session.LoadAsync();
             Session.NotifyProfileChanged();
-            Message = "Profile photo removed.";
+            Toasts.Success("Profile photo removed");
         }
         catch (UiApiException e)
         {

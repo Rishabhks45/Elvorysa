@@ -1,3 +1,4 @@
+@inject StorefrontToasts Toasts
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject UiSession Session
@@ -53,10 +54,6 @@
         {
             <a class="outline-btn elv-card-action" href="@Link">@(Item.Variants.Count>1?"Choose options":"View product") <Icon Name="arrow-right" Size="16"/></a>
         }
-        @if(Message!="")
-        {
-            <small class="elv-card-message" role="status">@Message</small>
-        }
     </div>
     <dialog class="elv-product-preview" @ref="Preview" aria-label="@("Quick view: "+Item.Name)">
         <div class="elv-preview-head">
@@ -99,7 +96,6 @@
     private async Task ClosePreview() => await JS.InvokeVoidAsync("elvorysaProductPreview", Preview, false);
 
     private bool Busy, Saved;
-    private string Message = "";
     private static int Discount(ProductVariantDto v) => v.Mrp > 0 ? (int)Math.Floor(100m * (v.Mrp - v.SellingPrice) / v.Mrp) : 0;
 
     private string LoginUrl() => "/login?returnUrl=" + Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/'));
@@ -109,7 +105,6 @@
         if (Busy)
             return;
         Busy = true;
-        Message = "";
         try
         {
             await Session.EnsureAsync();
@@ -121,7 +116,7 @@
             }
             await ShoppingService.SetWishlistAsync(Item.Id,true);
             Saved = true;
-            Message = "Saved to wishlist.";
+            Toasts.Success("Saved to wishlist", Item.Name, "/wishlist", "View wishlist");
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -129,11 +124,11 @@
         }
         catch (UiApiException e)
         {
-            Message = e.Message;
+            Toasts.Error("Couldn’t complete this action", e.Message);
         }
         catch
         {
-            Message = "Unable to save product.";
+            Toasts.Error("Couldn’t complete this action", "Unable to save product.");
         }
         finally
         {
@@ -146,42 +141,41 @@
         if (Busy || Item.Variants.Count != 1)
             return;
         Busy = true;
-        Message = "";
         try
         {
             var v = Item.Variants[0];
             await Session.EnsureAsync();
             if(Session.User is null){await GuestBag.Set(JS,v.Id,Item.Slug,1,v.AvailableQuantity,true);Api.NotifyShoppingChanged();}
             else await ShoppingService.AddCartItemAsync(v.Id);
-            Message = "Added to bag.";
+            Toasts.Success("Added to bag", Item.Name, "/cart", "View bag");
         }
         catch (UiApiException e)when (e.Status == 401)
         {
             try
             {
                 await Session.LoadAsync();
-                if(Session.User is not null){Message="Session changed. Please try again.";return;}
+                if(Session.User is not null){Toasts.Error("Couldn’t complete this action", "Session changed. Please try again.");return;}
                 var v = Item.Variants[0];
                 await GuestBag.Set(JS, v.Id, Item.Slug, 1, v.AvailableQuantity, true);
                 Api.NotifyShoppingChanged();
-                Message = "Added to bag.";
+                Toasts.Success("Added to bag", Item.Name, "/cart", "View bag");
             }
             catch (UiApiException ex)
             {
-                Message = ex.Message;
+                Toasts.Error("Couldn’t complete this action", ex.Message);
             }
             catch
             {
-                Message = "Guest bag unavailable.";
+                Toasts.Error("Couldn’t complete this action", "Guest bag unavailable.");
             }
         }
         catch (UiApiException e)
         {
-            Message = e.Message;
+            Toasts.Error("Couldn’t complete this action", e.Message);
         }
         catch
         {
-            Message = "Unable to add product.";
+            Toasts.Error("Couldn’t complete this action", "Unable to add product.");
         }
         finally
         {

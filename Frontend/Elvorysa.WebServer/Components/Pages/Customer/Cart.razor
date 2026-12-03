@@ -1,3 +1,4 @@
+@inject StorefrontToasts Toasts
 @page "/cart"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
@@ -188,14 +189,15 @@
             }
             else
                 Data = await ShoppingService.SetCartItemAsync(row.VariantId,quantity);
+            Toasts.Success(quantity==0 ? "Removed from bag" : "Bag updated");
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            Toasts.Error("Couldn’t update bag", e.Message);
         }
         catch
         {
-            Error = "Could not update bag.";
+            Toasts.Error("Couldn’t update bag", "Refresh your bag before trying again.");
         }
         finally
         {

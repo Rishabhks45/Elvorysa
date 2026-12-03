@@ -1,3 +1,4 @@
+@inject StorefrontToasts Toasts
 @page "/wishlist"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
@@ -13,10 +14,6 @@
     @if(Error!="")
     {
         <p class="catalog-error" role="alert">@Error</p>
-    }
-    @if(Message!="")
-    {
-        <GlowBagAlert Message="@Message" OnDismiss="()=>Message=string.Empty"/>
     }
     @if(Busy&& !AuthChecked)
     {
@@ -118,7 +115,7 @@
     private WishlistItemDto[] Items = [];
     private CategoryDto[] Categories = [];
     private bool Busy = true, AuthChecked, AuthRequired;
-    private string Error = "", Message = "", Brand = "", Sort = "featured";
+    private string Error = "", Brand = "", Sort = "featured";
     private Guid? Category;
     private decimal? MaxPrice;
     private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Items.Where(x => x.Variants is { Count: > 0 }).Select(x => Price(x)).DefaultIfEmpty(0).Max()));
@@ -247,6 +244,7 @@
         try
         {
             Items = await ShoppingService.SetWishlistAsync(id,false);
+            Toasts.Success("Removed from wishlist");
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -254,11 +252,11 @@
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            Toasts.Error("Couldn’t update wishlist or bag", e.Message);
         }
         catch
         {
-            Error = "Unable to remove product.";
+            Toasts.Error("Couldn’t update wishlist or bag", "Unable to remove product.");
         }
         finally
         {
@@ -276,7 +274,7 @@
         {
             var v = p.Variants[0];
             await ShoppingService.AddCartItemAsync(v.Id);
-            Message = "Added to bag.";
+            Toasts.Success("Added to bag", p.Name, "/cart", "View bag");
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -284,11 +282,11 @@
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            Toasts.Error("Couldn’t update wishlist or bag", e.Message);
         }
         catch
         {
-            Error = "Unable to add product.";
+            Toasts.Error("Couldn’t update wishlist or bag", "Unable to add product.");
         }
         finally
         {

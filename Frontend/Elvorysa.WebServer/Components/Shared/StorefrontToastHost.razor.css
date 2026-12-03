@@ -1,0 +1,40 @@
+.storefront-toast-stack {
+    position: fixed;
+    z-index: 80;
+    inset-inline-end: max(20px, env(safe-area-inset-right, 0px));
+    bottom: max(20px, env(safe-area-inset-bottom, 0px));
+    width: min(24rem, calc(100vw - 40px));
+    display: grid;
+    gap: 10px;
+    pointer-events: none;
+}
+.storefront-toast {
+    --toast-accent: #2f6841;
+    --toast-bg: #fbfffc;
+    --toast-chip: #deeee0;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 36px;
+    gap: 10px;
+    align-items: start;
+    padding: 12px 8px 12px 12px;
+    border: 1px solid #e9ddd6;
+    border-inline-start: 4px solid var(--toast-accent);
+    border-radius: 12px;
+    background: var(--toast-bg);
+    color: #302522;
+    box-shadow: 0 8px 24px #30252224;
+    pointer-events: auto;
+}
+.storefront-toast.is-error { --toast-accent: #70202d; --toast-bg: #fff8f8; --toast-chip: #f3dfe3; }
+.storefront-toast-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--toast-chip); color:var(--toast-accent); }
+.storefront-toast-copy { overflow-wrap:anywhere; line-height:1.4; }
+.storefront-toast-copy strong { display:block; font-size:.93rem; }
+.storefront-toast-copy p { margin:3px 0 0; font-size:.83rem; color:#655651; }
+.storefront-toast-copy a { display:inline-flex; align-items:center; gap:4px; min-height:32px; color:var(--toast-accent); font-size:.84rem; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+.storefront-toast-close { color:#655651; display:grid; place-items:center; width:36px; height:36px; border-radius:6px; }
+.storefront-toast-close:hover { background:var(--toast-chip); }
+.storefront-toast :is(a,button):focus-visible { outline:2px solid var(--toast-accent); outline-offset:2px; }
+@media (max-width:760px) {
+    .storefront-toast-stack { inset-inline-end:max(12px,env(safe-area-inset-right,0px)); bottom:calc(12px + env(safe-area-inset-bottom,0px)); width:min(24rem,calc(100vw - 24px)); }
+    .storefront-toast-stack.above-mobile-nav { bottom:calc(76px + env(safe-area-inset-bottom,0px)); }
+}

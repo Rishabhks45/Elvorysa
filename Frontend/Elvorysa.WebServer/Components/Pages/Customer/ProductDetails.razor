@@ -1,3 +1,4 @@
+@inject StorefrontToasts Toasts
 @page "/product/{Slug}"
 @layout StorefrontLayout
 @attribute [StreamRendering]
@@ -88,10 +89,6 @@
                     }
                     <button class="outline-btn" disabled="@ShoppingBusy" @onclick="SaveWish">@if(ShoppingBusy){<LoadingIndicator Label="Please wait…"/>}else{<Icon Name="heart" Size="18"/> <span>Wishlist</span>}</button>
                 </div>
-                @if(ShoppingMessage!="")
-                {
-                    <p role="status">@ShoppingMessage</p>
-                }
                 <details open>
                     <summary>Product details</summary>
                     <p>@p.Description</p>
@@ -232,7 +229,6 @@
     }
 
     private bool ShoppingBusy;
-    private string ShoppingMessage = "";
     private string LoginUrl() => "/login?returnUrl=" + Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/'));
 
     private async Task AddBag()
@@ -240,7 +236,6 @@
         if (ShoppingBusy || Variant is null)
             return;
         ShoppingBusy = true;
-        ShoppingMessage = "";
         try
         {
             await Session.EnsureAsync();
@@ -248,11 +243,11 @@
             {
                 await GuestBag.Set(GuestJs, Variant.Id, Slug, 1, Variant.AvailableQuantity, true);
                 Api.NotifyShoppingChanged();
-                ShoppingMessage = "Added to bag.";
+                Toasts.Success("Added to bag", Product?.Name, "/cart", "View bag");
                 return;
             }
             await ShoppingService.AddCartItemAsync(Variant.Id);
-            ShoppingMessage = "Added to bag.";
+            Toasts.Success("Added to bag", Product?.Name, "/cart", "View bag");
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -260,11 +255,11 @@
         }
         catch (UiApiException e)
         {
-            ShoppingMessage = e.Message;
+            Toasts.Error("Couldn’t complete this action", e.Message);
         }
         catch
         {
-            ShoppingMessage = "Unable to update bag.";
+            Toasts.Error("Couldn’t complete this action", "Unable to update bag.");
         }
         finally
         {
@@ -277,7 +272,6 @@
         if (ShoppingBusy || Product is null)
             return;
         ShoppingBusy = true;
-        ShoppingMessage = "";
         try
         {
             await Session.EnsureAsync();
@@ -288,7 +282,7 @@
                 return;
             }
             await ShoppingService.SetWishlistAsync(Product.Id,true);
-            ShoppingMessage = "Saved to wishlist.";
+            Toasts.Success("Saved to wishlist", Product?.Name, "/wishlist", "View wishlist");
         }
         catch (UiApiException e)when (e.Status == 401)
         {
@@ -296,11 +290,11 @@
         }
         catch (UiApiException e)
         {
-            ShoppingMessage = e.Message;
+            Toasts.Error("Couldn’t complete this action", e.Message);
         }
         catch
         {
-            ShoppingMessage = "Unable to save product.";
+            Toasts.Error("Couldn’t complete this action", "Unable to save product.");
         }
         finally
         {

@@ -1,3 +1,4 @@
+@inject StorefrontToasts Toasts
 @using Elvorysa.Contracts
 @inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 @if(Ready)
@@ -9,10 +10,6 @@
         {
             <p class="catalog-error" role="alert">@Error</p>
         }
-        @if(Message!="")
-        {
-            <p class="notice" role="status">@Message</p>
-        }
         <label class="catalog-checkbox"><input type="checkbox" @bind="Enabled" disabled="@Busy"/> Allow shopping bag reminders by email</label>
         <button class="outline-btn" type="button" disabled="@Busy" @onclick="Save">Save preference</button>
     </section>
@@ -21,7 +18,7 @@
 @code
 {
     private bool Ready, Enabled, Busy;
-    private string Error = "", Message = "";
+    private string Error = "";
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
@@ -48,11 +45,11 @@
         if (Busy)
             return;
         Busy = true;
-        Error = Message = "";
+        Error = "";
         try
         {
             Enabled = (await AccountService.SetCartReminderAsync(Enabled)).Enabled;
-            Message = "Preference saved.";
+            Toasts.Success("Preference saved");
         }
         catch (UiApiException e)
         {
