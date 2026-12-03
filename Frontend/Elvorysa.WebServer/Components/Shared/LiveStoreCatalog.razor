@@ -7,7 +7,7 @@
 @inject NavigationManager Nav
 <PublicPageSeo Title="@Heading" Description="@($"Explore {Heading.ToLowerInvariant()} at ELVORYSA. Discover beauty and cosmetics.")" NoIndex="@(Error!=""||new Uri(Nav.Uri).AbsolutePath=="/search"||(!string.IsNullOrWhiteSpace(CategoryName)&&SelectedCategory is null))"/>
 <main class="shell inner-page">
-    <PageHeader Title="@Heading" Description="@($"{Data.TotalCount} products to discover")"><Actions><a class="outline-btn" href="/compare"><Icon Name="layers" Size="17"/> Compare</a>
+    <PageHeader Title="@Heading" Description="@CatalogDescription"><Actions><a class="outline-btn" href="/compare"><Icon Name="layers" Size="17"/> Compare</a>
     </Actions>
     </PageHeader>
     @if(Error!="")
@@ -33,7 +33,14 @@
         </aside>
         <div>
             <div class="catalog-toolbar">
-                <span>@Data.TotalCount results</span>
+                @if(Busy)
+                {
+                    <span role="status">Loading products…</span>
+                }
+                else if(Error=="")
+                {
+                    <span>@Data.TotalCount results</span>
+                }
                 <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/>
             </div>
             @if(Busy && Data.Items.Count==0)
@@ -58,7 +65,10 @@
                     }
                 </div>
             }
-            <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" />
+            @if(!Busy && Error=="")
+            {
+                <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" />
+            }
         </div>
     </div>
 </main>
@@ -105,6 +115,7 @@
         RouteCancellation?.Dispose();
         PersistSubscription?.Dispose();
     }
+    private string CatalogDescription => Busy ? "Loading products…" : Error != "" ? "Products unavailable" : $"{Data.TotalCount} products to discover";
     private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Math.Max(Metadata.MaxPrice, MaxPrice ?? 0)));
     private string Heading => !string.IsNullOrWhiteSpace(InitialQuery) ? "Search results" : Categories.FirstOrDefault(x => x.Id == SelectedCategory)?.Name ?? "Products";
     private static string SortLabel(string s) => s switch
