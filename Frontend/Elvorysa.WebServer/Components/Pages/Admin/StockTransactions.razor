@@ -15,14 +15,18 @@
 }
 <section class="panel-box">
     <div class="portal-toolbar">
-        <select @bind="Type"><option value="">All movement types</option>
+        <select aria-label="Movement type" @bind="Type" @bind:after="Search"><option value="">All movement types</option>
         @foreach(var t in Enum.GetValues<StockMovementType>())
         {
             <option value="@t">@t</option>
         }
         </select>
-        <button class="outline-btn" @onclick="Search">Apply</button>
+
     </div>
+    @if(Busy && !InitialLoading && Data.Items.Count > 0)
+    {
+        <LoadingIndicator Label="Refreshing history…"/>
+    }
     <div class="table-wrap">
         <table>
             <thead>
@@ -56,6 +60,10 @@
             </tbody>
         </table>
     </div>
+    @if(!InitialLoading && !Busy && Data.TotalCount == 0 && Error == "")
+    {
+        <p class="empty-state">No matching stock movements.</p>
+    }
     <div class="action-row">
         <button class="outline-btn" disabled="@(Page<=1||Busy)" @onclick="()=>Move(-1)">Previous</button>
         <span>@Data.TotalCount records · Page @Page</span>
@@ -70,12 +78,12 @@
     private string Type = "", Error = "";
     private int Page = 1;
     private bool Busy;
+    private int RequestVersion;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             await Load();
-            InitialLoading = false;
             StateHasChanged();
         }
     }
@@ -94,25 +102,29 @@
 
     private async Task Load()
     {
-        if (Busy)
-            return;
+        var version = ++RequestVersion;
         Busy = true;
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<StockMovementDto>>("admin/inventory/transactions" + UiApi.Query(("type", Type), ("page", Page.ToString())));
+            var result = await Api.Get<PageResult<StockMovementDto>>("admin/inventory/transactions" + UiApi.Query(("type", Type), ("page", Page.ToString())));
+            if (version == RequestVersion)
+                Data = result;
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if (version == RequestVersion)
+                Error = e.Message;
         }
         catch
         {
-            Error = "Unable to load history.";
+            if (version == RequestVersion)
+                Error = "Unable to load history.";
         }
         finally
         {
-            Busy = false;
+            if (version == RequestVersion)
+                InitialLoading = Busy = false;
         }
     }
 }
