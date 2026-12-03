@@ -15,6 +15,30 @@ public sealed class MobileCustomerSessionTests
             new(user, "A", "Customer", "customer@example.invalid", null, role, true, false));
 
     [Fact]
+    public async Task RestartRestoresCustomerAndLogoutPreventsAnotherRestore()
+    {
+        var user = Guid.NewGuid();
+        var store = new MemoryStore();
+        var handler = new FakeHandler((path, _) => path.EndsWith("/logout")
+            ? new(HttpStatusCode.OK)
+            : Ok(path.EndsWith("/login") ? Response(user) : Response(user, "rotated")));
+        await Create(handler, store).LoginAsync(new("customer@example.invalid", "test-password"));
+
+        var restarted = Create(handler, store);
+        await restarted.RestoreAsync();
+        Assert.Equal(user, restarted.User?.Id);
+        Assert.Equal("refresh-rotated", store.Token);
+        await restarted.LogoutAsync();
+        Assert.Null(restarted.User);
+        Assert.Null(store.Token);
+
+        var afterLogout = Create(handler, store);
+        await afterLogout.RestoreAsync();
+        Assert.Null(afterLogout.User);
+        Assert.Equal(1, handler.RefreshCount);
+    }
+
+    [Fact]
     public async Task ConcurrentExpiryChecksRotateOnlyOnceAndPersistNewCredential()
     {
         var user = Guid.NewGuid();
