@@ -5,6 +5,7 @@
 @inject UiSession Session
 @inject Elvorysa.WebServer.State.ShoppingState Shopping
 @inject NavigationManager Nav
+@inject PersistentComponentState ComponentState
 @implements IDisposable
 <header class="site-header elv-store-header">
     <div class="elv-utility">
@@ -151,6 +152,9 @@
 {
     private CategoryDto[] Categories = [];
     private bool CategoriesLoading = true, CategoriesFailed;
+    private const string CategoryStateKey = "elvorysa.store-header.categories.v1";
+    private PersistingComponentStateSubscription? CategorySubscription;
+    private CancellationTokenSource? CategoryRequest;
     private static readonly int[] CategoryPlaceholderWidths = [66, 32, 32, 76, 88, 30, 140, 83];
     private string Query = "", SignOutError = "";
     private bool SigningOut, HasAvatar, Disposed;
@@ -180,12 +184,33 @@
     }
 
     private static string BadgeText(int count) => count>99 ? "99+" : count.ToString();
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnSessionChanged;
         Api.ShoppingChanged += OnShoppingChanged;
         Shopping.Changed += OnCountsChanged;
         Session.ProfileChanged += OnProfileChanged;
+
+        // Public navigation does not require the browser circuit or the account session.
+        if (ComponentState.TryTakeFromJson<CategoryDto[]>(CategoryStateKey, out var categories) && categories is not null)
+        {
+            Categories = categories;
+            CategoriesLoading = false;
+        }
+        else
+        {
+            await LoadCategories();
+        }
+
+        if (!Disposed)
+        {
+            CategorySubscription = ComponentState.RegisterOnPersisting(() =>
+            {
+                if (!CategoriesLoading && !CategoriesFailed)
+                    ComponentState.PersistAsJson(CategoryStateKey, Categories);
+                return Task.CompletedTask;
+            });
+        }
     }
     private void OnShoppingChanged()=>_=InvokeAsync(Shopping.RefreshAsync);
     private void OnCountsChanged()=>_=InvokeAsync(StateHasChanged);
@@ -194,7 +219,7 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
-            await Task.WhenAll(LoadSession(), LoadCategories());
+            await LoadSession();
     }
 
     private async Task LoadSession()
@@ -213,21 +238,24 @@
 
     private async Task LoadCategories()
     {
-        if (Disposed) return;
+        if (Disposed || CategoryRequest is not null) return;
+        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        CategoryRequest = request;
         CategoriesLoading = true;
         CategoriesFailed = false;
         try
         {
-            Categories = await Catalog.GetCategoriesAsync();
+            var categories = await Catalog.GetCategoriesAsync(request.Token);
+            if (!Disposed) Categories = categories;
         }
-        catch
+        catch (Exception)
         {
-            CategoriesFailed = true;
+            if (!Disposed) CategoriesFailed = true;
         }
         finally
         {
+            CategoryRequest = null;
             CategoriesLoading = false;
-            if (!Disposed) await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -290,6 +318,8 @@
     public void Dispose()
     {
         Disposed = true;
+        CategorySubscription?.Dispose();
+        CategoryRequest?.Cancel();
         Session.Changed -= OnSessionChanged;
         Api.ShoppingChanged -= OnShoppingChanged;
         Shopping.Changed -= OnCountsChanged;
