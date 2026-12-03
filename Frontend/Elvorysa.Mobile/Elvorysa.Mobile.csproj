@@ -110,7 +110,9 @@
     <ElvorysaRazorpayIosDir Condition="'$(ElvorysaRazorpayIosDir)' == ''">$(MSBuildProjectDirectory)/../NativeRazorpay/iOS/.sdk</ElvorysaRazorpayIosDir>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true' And '$(Configuration)' == 'Debug'">
-    <NativeReference Include="$(ElvorysaRazorpayIosDir)/vendor/*.xcframework" Kind="Framework" SmartLink="false" />
+    <NativeReference Include="$(ElvorysaRazorpayIosDir)/vendor/Razorpay.xcframework" Kind="Framework" SmartLink="false" />
+    <NativeReference Include="$(ElvorysaRazorpayIosDir)/vendor/RazorpayCore.xcframework" Kind="Framework" SmartLink="false" />
+    <NativeReference Include="$(ElvorysaRazorpayIosDir)/vendor/RazorpayStandard.xcframework" Kind="Framework" SmartLink="false" />
     <NativeReference Include="$(ElvorysaRazorpayIosDir)/libElvorysaRazorpayBridge.a" Kind="Static" ForceLoad="true" SmartLink="false" LinkWithSwiftSystemLibraries="true" />
   </ItemGroup>
   <Target Name="CheckIosRazorpayExperiment" BeforeTargets="PrepareForBuild" Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(ElvorysaEnableNativeRazorpayTest)' == 'true'">
