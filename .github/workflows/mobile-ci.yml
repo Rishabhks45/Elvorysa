@@ -1,7 +1,7 @@
 name: ELVORYSA mobile CI
 on:
   push:
-    branches: ['feature/elvorysa-mobile-app']
+    branches: ['feature/elvorysa-mobile-app', 'feature/elvorysa-autonomous-development']
   pull_request:
     paths: ['Frontend/Elvorysa.Mobile/**', 'Shared/**', 'Tests/Elvorysa.UnitTests/**', '.github/workflows/mobile-ci.yml']
   workflow_dispatch:
