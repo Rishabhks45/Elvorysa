@@ -1,12 +1,15 @@
 @inject Elvorysa.WebServer.State.ShoppingState Shopping
 @inject NavigationManager Nav
+@inject UiSession Session
+@inject StorefrontSignIn SignInPopup
 @implements IDisposable
 <nav class="elv-mobile-bottom" aria-label="Mobile shopping navigation">
     @foreach(var item in Items)
     {
         var active=IsActive(item.Href);
         var count=item.Href=="/cart"?Shopping.BagCount:item.Href=="/wishlist"?Shopping.WishlistCount:0;
-        <a href="@item.Href" class="elv-mobile-tab @(active?"is-active":"")" aria-current="@(active?"page":null)" aria-label="@(count>0?$"{item.Label}, {count} items":item.Label)">
+        <a href="@item.Href" class="elv-mobile-tab @(active?"is-active":"")" aria-current="@(active?"page":null)" aria-label="@(count>0?$"{item.Label}, {count} items":item.Label)"
+           @onclick="()=>OpenGuest(item.Href)" @onclick:preventDefault="@NeedsPopup(item.Href)">
             <span class="elv-mobile-tab-icon"><Icon Name="@item.Icon" Size="23"/>
                 @if(count>0){<span class="elv-mobile-count">@(count>99?"99+":count.ToString())</span>}
             </span>
@@ -30,8 +33,14 @@
             _=>path==href
         };
     }
-    protected override void OnInitialized(){Shopping.Changed+=Refresh;Nav.LocationChanged+=RouteChanged;}
+    private bool NeedsPopup(string path) => Session.Ready && Session.User is null && path is "/account" or "/wishlist";
+    private void OpenGuest(string path)
+    {
+        if (NeedsPopup(path) && !SignInPopup.TryOpen(path))
+            Nav.NavigateTo(path);
+    }
+    protected override void OnInitialized(){Shopping.Changed+=Refresh;Session.Changed+=Refresh;Nav.LocationChanged+=RouteChanged;}
     private void Refresh(){if(!disposed)_=InvokeAsync(StateHasChanged);}
     private void RouteChanged(object? sender,LocationChangedEventArgs e)=>Refresh();
-    public void Dispose(){disposed=true;Shopping.Changed-=Refresh;Nav.LocationChanged-=RouteChanged;}
+    public void Dispose(){disposed=true;Shopping.Changed-=Refresh;Session.Changed-=Refresh;Nav.LocationChanged-=RouteChanged;}
 }

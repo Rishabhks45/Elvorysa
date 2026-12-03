@@ -1,0 +1,21 @@
+@inject StorefrontSignIn Popup
+@inject UiSession Session
+@inject NavigationManager Nav
+
+<a href="@Href" class="@CssClass" aria-label="@AriaLabel" aria-current="@AriaCurrent"
+   @onclick="Open" @onclick:preventDefault="@(Session.Ready && Session.User is null)">@ChildContent</a>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "/login";
+    [Parameter] public string? Destination { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? AriaCurrent { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private void Open()
+    {
+        if (Session.Ready && Session.User is null && !Popup.TryOpen(Destination))
+            Nav.NavigateTo(Href);
+    }
+}

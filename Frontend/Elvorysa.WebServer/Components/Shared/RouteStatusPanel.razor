@@ -11,7 +11,14 @@
         <div class="elv-status-actions">
             @if (!string.IsNullOrWhiteSpace(PrimaryHref))
             {
-                <a class="black-btn" href="@PrimaryHref">@PrimaryLabel</a>
+                @if (CustomerSignIn)
+                {
+                    <StoreSignInLink Href="@PrimaryHref" Destination="@SignInDestination" CssClass="black-btn">@PrimaryLabel</StoreSignInLink>
+                }
+                else
+                {
+                    <a class="black-btn" href="@PrimaryHref">@PrimaryLabel</a>
+                }
             }
             @if (!string.IsNullOrWhiteSpace(SecondaryHref))
             {
@@ -33,6 +40,8 @@
     [Parameter] public string IconName { get; set; } = "shield";
     [Parameter] public string? PrimaryHref { get; set; }
     [Parameter] public string? PrimaryLabel { get; set; }
+    [Parameter] public bool CustomerSignIn { get; set; }
+    [Parameter] public string? SignInDestination { get; set; }
     [Parameter] public string? SecondaryHref { get; set; }
     [Parameter] public string? SecondaryLabel { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }

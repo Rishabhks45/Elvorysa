@@ -10,6 +10,7 @@
 @inject PersistentComponentState ComponentState
 @implements IDisposable
 @inject UiSession Session
+@inject StorefrontSignIn SignInPopup
 @inject NavigationManager Nav
 <PageTitle>@(string.IsNullOrWhiteSpace(Product?.MetaTitle)?(Product?.Name??"Product")+" | ELVORYSA":Product.MetaTitle)</PageTitle>
 <HeadContent>
@@ -282,7 +283,8 @@
             await Session.EnsureAsync();
             if (Session.User is null)
             {
-                Nav.NavigateTo(LoginUrl());
+                if (!SignInPopup.TryOpen(afterSignIn: async () => { await SaveWish(); await InvokeAsync(StateHasChanged); }))
+                    Nav.NavigateTo(LoginUrl());
                 return;
             }
             await ShoppingService.SetWishlistAsync(Product.Id,true);

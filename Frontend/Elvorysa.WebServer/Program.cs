@@ -33,6 +33,7 @@ builder.Services.AddScoped<UiApi>();
 builder.Services.AddScoped<IPublicStoreReader, ServerPublicStoreReader>();
 builder.Services.AddScoped<IPublicCatalogService, PublicCatalogService>();
 builder.Services.AddScoped<UiSession>();
+builder.Services.AddScoped<StorefrontSignIn>();
 builder.Services.AddScoped<Elvorysa.WebServer.Services.Orders.IOrderService, Elvorysa.WebServer.Services.Orders.OrderService>();
 builder.Services.AddScoped<Elvorysa.WebServer.Services.Account.IAccountService, Elvorysa.WebServer.Services.Account.AccountService>();
 builder.Services.AddScoped<Elvorysa.WebServer.Services.Account.IStaffProfileService, Elvorysa.WebServer.Services.Account.StaffProfileService>();

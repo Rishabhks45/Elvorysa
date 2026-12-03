@@ -1,0 +1,191 @@
+@using Elvorysa.Contracts
+@inject StorefrontSignIn Popup
+@inject UiSession Session
+@inject UiApi Api
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Open)
+{
+    <dialog class="store-signin-dialog" aria-labelledby="store-signin-title" @ref="Dialog">
+        <div class="store-signin-content">
+            <button class="store-signin-close" type="button" aria-label="Close sign-in" data-login-dismiss disabled="@Busy" @onclick="Dismiss">
+                <Icon Name="close" Size="22" />
+            </button>
+            <p class="eyebrow">THE GOOD BEAUTY CLUB</p>
+            <h2 id="store-signin-title">@(Register ? "Create your account" : "Log in or sign up")</h2>
+            <p class="store-signin-intro">Save your favourites, keep your bag and check out faster.</p>
+            @if (!string.IsNullOrEmpty(Error))
+            {
+                <p class="catalog-error" role="alert">@Error</p>
+            }
+            <form class="store-signin-form" @onsubmit="Submit" @onsubmit:preventDefault>
+                @if (Register)
+                {
+                    <div class="store-signin-names">
+                        <label>First name<input required maxlength="100" @bind="FirstName" autocomplete="given-name" /></label>
+                        <label>Last name<input required maxlength="100" @bind="LastName" autocomplete="family-name" /></label>
+                    </div>
+                }
+                <label>Email address<input type="email" required maxlength="254" @bind="Email" @bind:event="oninput" autocomplete="email" placeholder="you@example.com" /></label>
+                <label>Password<input type="password" required minlength="@(Register ? 12 : 1)" maxlength="128" @bind="Password" @bind:event="oninput"
+                       autocomplete="@(Register ? "new-password" : "current-password")" placeholder="@(Register ? "At least 12 characters" : "Enter your password")" /></label>
+                @if (!Register)
+                {
+                    <a class="text-link store-signin-forgot" href="/forgot-password">Forgot password?</a>
+                }
+                <button class="black-btn" type="submit" disabled="@Busy">@(Busy ? "Please wait…" : Register ? "Create account" : "Sign in")</button>
+            </form>
+            <div class="store-signin-links">
+                <button type="button" class="text-link" disabled="@Busy" @onclick="ToggleMode">@(Register ? "Already have an account? Sign in" : "New here? Create an account")</button>
+                <button type="button" class="text-link" disabled="@Busy" @onclick="Dismiss">Continue shopping</button>
+            </div>
+        </div>
+    </dialog>
+}
+
+@code {
+    [Parameter] public bool AutoOffer { get; set; }
+
+    private const string SeenKey = "elvorysa.customer-signin.seen.v1";
+    private ElementReference Dialog;
+    private bool Open, Presented, Register, Busy, AutoChecked, Checking, Disposed, Interactive;
+    private string Email = "", Password = "", FirstName = "", LastName = "", Error = "";
+    private string? Destination, Origin;
+    private Func<Task>? AfterSignIn;
+
+    protected override void OnInitialized()
+    {
+        Popup.OpenRequested += RequestOpen;
+        Nav.LocationChanged += LocationChanged;
+    }
+
+    private bool RequestOpen(string? destination, Func<Task>? afterSignIn)
+    {
+        if (Disposed || !Interactive || !Session.Ready || Session.User is not null) return false;
+        if (Open) return true;
+        Destination = StorefrontSignIn.SafeDestination(destination);
+        Origin = Nav.Uri;
+        AfterSignIn = afterSignIn;
+        AutoChecked = true;
+        Register = false;
+        Open = true;
+        _ = InvokeAsync(StateHasChanged);
+        return true;
+    }
+
+    private void LocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (Disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (Open && Origin != Nav.Uri)
+                await Close();
+            if (!Disposed) StateHasChanged();
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        Interactive = true;
+        if (Open && !Presented)
+        {
+            Presented = true;
+            try
+            {
+                await JS.InvokeVoidAsync("elvorysaCustomerSignIn.show", Dialog);
+                await JS.InvokeVoidAsync("sessionStorage.setItem", SeenKey, "1");
+            }
+            catch (JSException) { await Close(); }
+            return;
+        }
+        if (!AutoOffer || AutoChecked || Checking || !IsProductPage(Nav.Uri)) return;
+        Checking = true;
+        try
+        {
+            var page = Nav.Uri;
+            await Session.EnsureAsync();
+            if (Disposed || Nav.Uri != page) return;
+            if (Session.User is null && !Open && await JS.InvokeAsync<string?>("sessionStorage.getItem", SeenKey) is null
+                && !Disposed && Nav.Uri == page)
+                RequestOpen(null, null);
+            AutoChecked = true;
+        }
+        catch (Exception) { AutoChecked = true; } // Browsing must never depend on the optional prompt.
+        finally { Checking = false; }
+    }
+
+    internal static bool IsProductPage(string uri) =>
+        new Uri(uri).AbsolutePath.StartsWith("/product/", StringComparison.OrdinalIgnoreCase);
+
+    private void ToggleMode()
+    {
+        Register = !Register;
+        Password = Error = "";
+    }
+
+    private Task Dismiss() => Busy ? Task.CompletedTask : Close();
+
+    private async Task Close()
+    {
+        if (!Open) return;
+        Open = Presented = false;
+        Email = Password = FirstName = LastName = Error = "";
+        AfterSignIn = null;
+        try { await JS.InvokeVoidAsync("elvorysaCustomerSignIn.close", Dialog); }
+        catch (JSException) { }
+    }
+
+    private async Task Submit()
+    {
+        if (Busy) return;
+        Busy = true;
+        Error = "";
+        var target = Destination;
+        var origin = Origin;
+        var next = AfterSignIn;
+        try
+        {
+            object input = Register
+                ? new RegisterRequest(FirstName.Trim(), LastName.Trim(), Email.Trim(), Password, null)
+                : new LoginRequest(Email.Trim(), Password);
+            await Session.SignInAsync(Register ? "register" : "login", input);
+            if (!Session.Staff)
+            {
+                try
+                {
+                    var skipped = await GuestBag.Merge(JS, Api);
+                    if (skipped > 0) target = "/cart?mergeSkipped=" + skipped;
+                }
+                catch (Exception) { target = "/cart"; } // Retain the guest bag if merge did not complete.
+            }
+
+            await Close();
+            if (Disposed || Nav.Uri != origin) return;
+            if (Session.Staff)
+                Nav.NavigateTo("/admin/dashboard");
+            else if (target is not null)
+            {
+                var samePage = Nav.ToAbsoluteUri(target).AbsoluteUri == Nav.Uri;
+                Nav.NavigateTo(target, forceLoad: samePage);
+            }
+            else if (next is not null)
+                await next();
+        }
+        catch (UiApiException ex) { Error = ex.Message; }
+        catch (Exception) { Error = "Unable to sign in. Please try again."; }
+        finally
+        {
+            Password = "";
+            Busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        Disposed = true;
+        Popup.OpenRequested -= RequestOpen;
+        Nav.LocationChanged -= LocationChanged;
+    }
+}

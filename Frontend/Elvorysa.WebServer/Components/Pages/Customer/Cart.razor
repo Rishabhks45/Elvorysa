@@ -94,7 +94,14 @@
                 <p class="muted">Tax and delivery calculated at checkout.</p>
                 @if(Data.Items.All(x=>x.IsAvailable))
                 {
-                    <a class="black-btn" href="@(AuthRequired?"/login?returnUrl=%2Fcheckout%3FfromCart%3Dtrue":"/checkout?fromCart=true")">@(AuthRequired?"Sign in to checkout":"Proceed to checkout")</a>
+                    @if (AuthRequired)
+                    {
+                        <StoreSignInLink Href="/login?returnUrl=%2Fcheckout%3FfromCart%3Dtrue" Destination="/checkout?fromCart=true" CssClass="black-btn">Sign in to checkout</StoreSignInLink>
+                    }
+                    else
+                    {
+                        <a class="black-btn" href="/checkout?fromCart=true">Proceed to checkout</a>
+                    }
                 }
                 else
                 {

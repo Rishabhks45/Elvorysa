@@ -1,0 +1,33 @@
+.store-signin-dialog {
+    width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    color: #251d1f;
+    background: #fff;
+    border: 1px solid #e5dbd7;
+    border-radius: 18px;
+    box-shadow: 0 24px 80px rgb(28 18 20 / 22%);
+    overflow: auto;
+}
+
+.store-signin-dialog::backdrop { background: rgb(24 17 20 / 50%); }
+.store-signin-content { position: relative; padding: 32px; }
+.store-signin-content h2 { margin: 6px 28px 8px 0; font-size: clamp(24px, 4vw, 32px); font-weight: 600; }
+.store-signin-intro { color: #6d6164; margin-bottom: 20px; }
+.store-signin-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.store-signin-close:hover { background: #f6eeef; }
+.store-signin-form, .store-signin-form label { display: grid; gap: 8px; min-width: 0; }
+.store-signin-form { gap: 14px; }
+.store-signin-names { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.store-signin-form input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #dcd3d0; border-radius: 8px; background: #fff; }
+.store-signin-form input:focus-visible { outline: 2px solid #682334; outline-offset: 1px; }
+.store-signin-form .black-btn { min-height: 44px; }
+.store-signin-forgot { justify-self: end; }
+.store-signin-links { display: grid; justify-items: center; gap: 10px; margin-top: 18px; }
+.store-signin-links button { min-height: 36px; }
+
+@media (max-width: 600px) {
+    .store-signin-dialog { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+    .store-signin-content { padding: 24px 20px max(20px, env(safe-area-inset-bottom)); }
+}

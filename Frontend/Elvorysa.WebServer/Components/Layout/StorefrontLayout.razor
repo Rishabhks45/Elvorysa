@@ -1,7 +1,8 @@
 @inherits LayoutComponentBase
 <div class="customer-layout storefront-layout">
-    <StoreHeader />
+    <StoreHeader CustomerPopup="true" />
     @Body
     <StoreFooter />
     <MobileStoreNavigation />
+    <StoreSignInDialog AutoOffer="true" />
 </div>

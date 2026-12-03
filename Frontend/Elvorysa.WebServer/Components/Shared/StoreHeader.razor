@@ -3,6 +3,7 @@
 @inject Elvorysa.WebServer.Services.Account.IAccountService AccountService
 @inject Elvorysa.WebServer.Services.Catalog.IPublicCatalogService Catalog
 @inject UiSession Session
+@inject StorefrontSignIn SignInPopup
 @inject Elvorysa.WebServer.State.ShoppingState Shopping
 @inject NavigationManager Nav
 @inject PersistentComponentState ComponentState
@@ -34,7 +35,8 @@
         </form>
         <div class="elv-header-actions">
             <details class="elv-header-disclosure elv-account-disclosure">
-                <summary class="elv-header-action" aria-label="Account menu">
+                <summary class="elv-header-action" aria-label="Account menu"
+                         @onclick="OpenGuestAccount" @onclick:preventDefault="@GuestPopupAvailable">
                 @if(HasAvatar)
                 {
                     <img class="elv-header-avatar" src="@("/account-avatar?v="+AvatarVersion)" alt=""/>
@@ -81,12 +83,20 @@
                             <strong>Welcome to ELVORYSA</strong>
                             <small>Sign in to manage your beauty essentials.</small>
                         </div>
-                        <a class="black-btn" href="/login">Login / Sign up</a>
+                        @if (CustomerPopup)
+                        {
+                            <StoreSignInLink Href="/login" CssClass="black-btn">Login / Sign up</StoreSignInLink>
+                        }
+                        else
+                        {
+                            <a class="black-btn" href="/login">Login / Sign up</a>
+                        }
                         <a href="/register">Create account</a>
                     }
                 </div>
             </details>
-            <a class="elv-header-action" href="/wishlist" aria-label="Wishlist"><span class="elv-header-count-icon"><Icon Name="heart" Size="22"/>@if(Shopping.WishlistCount>0){<span class="elv-header-count" aria-label="@($"{Shopping.WishlistCount} saved products")">@BadgeText(Shopping.WishlistCount)</span>}</span><span>Wishlist</span>
+            <a class="elv-header-action" href="/wishlist" aria-label="Wishlist"
+               @onclick="OpenGuestWishlist" @onclick:preventDefault="@GuestPopupAvailable"><span class="elv-header-count-icon"><Icon Name="heart" Size="22"/>@if(Shopping.WishlistCount>0){<span class="elv-header-count" aria-label="@($"{Shopping.WishlistCount} saved products")">@BadgeText(Shopping.WishlistCount)</span>}</span><span>Wishlist</span>
             </a>
             <a class="elv-header-action" href="/cart" aria-label="Shopping bag"><span class="elv-header-count-icon"><Icon Name="bag" Size="22"/>@if(Shopping.BagCount>0){<span class="elv-header-count" aria-label="@($"{Shopping.BagCount} items in bag")">@BadgeText(Shopping.BagCount)</span>}</span><span>Bag</span>
             </a>
@@ -150,6 +160,7 @@
 
 @code
 {
+    [Parameter] public bool CustomerPopup { get; set; }
     private CategoryDto[] Categories = [];
     private bool CategoriesLoading = true, CategoriesFailed;
     private const string CategoryStateKey = "elvorysa.store-header.categories.v1";
@@ -306,6 +317,19 @@
         {
             SigningOut = false;
         }
+    }
+
+    private bool GuestPopupAvailable => CustomerPopup && Session.Ready && Session.User is null;
+    private void OpenGuestAccount()
+    {
+        if (GuestPopupAvailable && !SignInPopup.TryOpen())
+            Nav.NavigateTo("/login");
+    }
+
+    private void OpenGuestWishlist()
+    {
+        if (GuestPopupAvailable && !SignInPopup.TryOpen("/wishlist"))
+            Nav.NavigateTo("/wishlist");
     }
 
     private void Search()

@@ -247,3 +247,20 @@ window.elvorysaDownloadInvoice = function (name, base64) {
     }
   }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['src','srcset']});
 })();
+
+window.elvorysaCustomerSignIn = {
+  show(dialog) {
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    if (!dialog.dataset.closeHandler) {
+      dialog.dataset.closeHandler = 'true';
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        dialog.querySelector('[data-login-dismiss]')?.click();
+      });
+    }
+    if (!dialog.open) dialog.showModal();
+  },
+  close(dialog) {
+    if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close();
+  }
+};
