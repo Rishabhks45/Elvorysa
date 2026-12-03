@@ -1,7 +1,7 @@
 name: Native Razorpay test bindings
 on:
   push:
-    branches: ['feature/elvorysa-mobile-app']
+    branches: ['feature/elvorysa-mobile-app', 'feature/elvorysa-autonomous-development']
     paths:
       - 'Frontend/NativeRazorpay/**'
       - 'Frontend/Elvorysa.Mobile/Platforms/Android/AndroidRazorpayCheckout.cs'
