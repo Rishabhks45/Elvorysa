@@ -111,6 +111,7 @@ public sealed class Startup(IConfiguration configuration)
 
     private static void ConfigureApplicationServices(IServiceCollection services)
     {
+        services.AddSingleton<IEmailNotificationTransport,SmtpEmailNotificationTransport>();
         services.AddScoped<EmailNotificationService>();
         services.AddScoped<IEmailNotificationAdmin>(sp => sp.GetRequiredService<EmailNotificationService>());
         services.AddHostedService<EmailNotificationWorker>();

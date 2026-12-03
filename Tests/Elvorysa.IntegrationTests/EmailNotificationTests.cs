@@ -47,6 +47,43 @@ public sealed class EmailNotificationTests(AuthTestFactory factory):IClassFixtur
         Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
     }
     [Fact]
+    public async Task AdminCanPreviewRenderedDefaultAndOverride()
+    {
+        using var client=Client(Role.Admin);
+        using var presets=await client.GetAsync("/api/v1/admin/email-notifications/defaults");
+        Assert.Equal(HttpStatusCode.OK,presets.StatusCode);
+        var response=await presets.Content.ReadFromJsonAsync<ApiResponse<EmailTemplatePreset[]>>();
+        var preset=Assert.Single(response!.Data!,p=>p.Code=="ORDER_CONFIRMED");
+        using var preview=await client.PostAsJsonAsync("/api/v1/admin/email-notifications/preview",
+            new EmailTemplateTestInput(preset.Code,"Custom order {{OrderNumber}}","Hello {{FirstName}}. {{Link}}"));
+        Assert.Equal(HttpStatusCode.OK,preview.StatusCode);
+        var rendered=await preview.Content.ReadFromJsonAsync<ApiResponse<RenderedEmailTemplate>>();
+        Assert.Equal("Custom order EL-TEST-1001",rendered!.Data!.Subject);
+        Assert.Contains("Sample Customer",rendered.Data.Body);
+        Assert.Contains("example.invalid",rendered.Data.Body);
+    }
+
+    [Fact]
+    public async Task BackofficeCannotPreviewOrSendTestEmail()
+    {
+        using var client=Client(Role.BackofficeUser);
+        var input=new EmailTemplateTestInput("WELCOME","Hello","Welcome {{FirstName}}.");
+        using var preview=await client.PostAsJsonAsync("/api/v1/admin/email-notifications/preview",input);
+        using var send=await client.PostAsJsonAsync("/api/v1/admin/email-notifications/test",input);
+        Assert.Equal(HttpStatusCode.Forbidden,preview.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,send.StatusCode);
+    }
+
+    [Fact]
+    public void PreviewUsesTheSameRendererAndValidatesPlaceholders()
+    {
+        var preset=EmailTemplates.Definitions["CART_REMINDER"];
+        var rendered=EmailTemplates.Preview(new("CART_REMINDER",preset.Subject,preset.Body));
+        Assert.Contains("Manage or disable reminders: https://example.invalid/",rendered.Body);
+        Assert.Throws<Elvorysa.Application.Catalog.CatalogException>(()=>EmailTemplates.Preview(new("WELCOME","Hi","{{Unknown}}")));
+    }
+
+    [Fact]
     public void AllBuiltInTemplatesUseOnlyDeclaredVariables()
     {
         foreach(var (code,definition) in EmailTemplates.Definitions)

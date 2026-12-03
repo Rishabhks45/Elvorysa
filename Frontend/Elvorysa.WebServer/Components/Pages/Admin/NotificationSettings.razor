@@ -10,7 +10,7 @@
     </div>
     <button class="black-btn" disabled="@Busy" @onclick="Create">Add template</button>
 </div>
-<p class="notice">Active email templates override the built-in text for supported events. Inactive templates use built-in defaults. SMS, push and in-app delivery remain unsupported. Password-reset delivery is unchanged.</p>
+<p class="notice">Active email templates override built-in defaults. Preview uses sample data without sending. Test email sends only to your verified admin address. Password-reset delivery is separate.</p>
 @if(Error!=""&&!Open)
 {
     <p class="catalog-error" role="alert">@Error</p>
@@ -96,11 +96,24 @@
                 }
                 else
                 {
+                    @if(Id is null && !ReadOnly && Input.Channel=="Email" && Defaults.Length>0)
+                    {
+                        <label>
+                            Start from a built-in template
+                            <select @onchange="LoadPreset" disabled="@Busy">
+                                <option value="">Choose an event</option>
+                                @foreach(var preset in Defaults)
+                                {
+                                    <option value="@preset.Code">@preset.Code</option>
+                                }
+                            </select>
+                        </label>
+                    }
                     <label>
                         Template code<input list="email-event-codes" required maxlength="100" pattern="[A-Z][A-Z0-9_]*" disabled="@ReadOnly" @bind="Input.Code"/>
                     </label>
                     <datalist id="email-event-codes">
-                    @foreach(var eventCode in EventCodes)
+                    @foreach(var eventCode in Defaults.Select(x=>x.Code))
                     {
                         <option value="@eventCode"></option>
                     }
@@ -118,9 +131,7 @@
                     <label>
                         Message body<textarea rows="8" required maxlength="16000" disabled="@ReadOnly" @bind="Input.Body" @bind:event="oninput"/>
                     </label>
-                    <p class="muted">Use double braces for named placeholders, e.g. {{FirstName
-                }
-                } or {{OrderNumber}}. Body is stored as text; no template code is executed.</p>
+                    <p class="muted">Use named placeholders like <code>{{FirstName}}</code>. Email bodies are plain text.</p>
                 @if(Input.Channel=="Email")
                 {
                     <label class="catalog-checkbox"><input type="checkbox" @bind="Input.IsActive"/> Activate email template</label>
@@ -130,11 +141,26 @@
                     <h3>Detected variables</h3>
                     <p>@(Variables.Length==0?"None":string.Join(", ",Variables))</p>
                 </div>
-                <div class="panel-box">
-                    <h3>Plain text preview</h3>
-                    <strong>@Input.Subject</strong>
-                    <p style="white-space:pre-wrap;overflow-wrap:anywhere">@Input.Body</p>
-                </div>
+                @if(Input.Channel=="Email")
+                {
+                    <div class="panel-box">
+                        <h3>Test email</h3>
+                        <p class="muted">Use sample data to check the exact subject and message. Invoices are not attached to test emails.</p>
+                        <div class="action-row">
+                            <button class="outline-btn" type="button" disabled="@(Busy||string.IsNullOrWhiteSpace(Input.Code)||string.IsNullOrWhiteSpace(Input.Subject)||string.IsNullOrWhiteSpace(Input.Body))" @onclick="PreviewEmail">Preview sample</button>
+                            <button class="outline-btn" type="button" disabled="@(Busy||PreviewedInput!=Draft)" @onclick="SendTestEmail">Send test to my admin email</button>
+                        </div>
+                        @if(PreviewedInput==Draft && Preview is {} rendered)
+                        {
+                            <strong>@rendered.Subject</strong>
+                            <p style="white-space:pre-wrap;overflow-wrap:anywhere">@rendered.Body</p>
+                        }
+                        @if(TestMessage!="")
+                        {
+                            <p class="notice" role="status">@TestMessage</p>
+                        }
+                    </div>
+                }
                 }
             </div>
             <div class="cms-editor-footer">
@@ -152,7 +178,11 @@
 @code
 {
     private bool InitialLoading = true;
-    private static readonly string[] EventCodes = ["WELCOME", "ORDER_CONFIRMED", "PAYMENT_CONFIRMED", "INVOICE_ISSUED", "ORDER_SHIPPED", "ORDER_DELIVERED", "RETURN_UPDATED", "REFUND_CONFIRMED", "CART_REMINDER"];
+    private EmailTemplatePreset[] Defaults = [];
+    private RenderedEmailTemplate? Preview;
+    private EmailTemplateTestInput? PreviewedInput;
+    private string TestMessage = "";
+    private EmailTemplateTestInput Draft => new(Input.Code, Input.Subject ?? "", Input.Body);
     private const string Endpoint = "admin/store-settings/templates";
     private PageResult<NotificationTemplateDto> Data = new([], 0, 1, 24);
     private NotificationTemplateInput Input = new();
@@ -166,6 +196,8 @@
         if (firstRender)
         {
             await Load();
+            try { Defaults = await Api.Get<EmailTemplatePreset[]>("admin/email-notifications/defaults"); }
+            catch { /* The existing template editor remains available. */ }
             InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
@@ -219,7 +251,48 @@
         Id = null;
         Open = true;
         Archiving = ReadOnly = false;
+        Preview = null;
+        PreviewedInput = null;
+        TestMessage = "";
         Error = Message = "";
+    }
+
+    private void LoadPreset(ChangeEventArgs args)
+    {
+        var preset=Defaults.FirstOrDefault(x=>x.Code==args.Value?.ToString());
+        if(preset is null) return;
+        Input.Code=preset.Code;
+        Input.Subject=preset.Subject;
+        Input.Body=preset.Body;
+        PreviewedInput=null;
+        TestMessage=Error="";
+    }
+
+    private Task PreviewEmail()=>RunEmailTest(false);
+    private Task SendTestEmail()=>RunEmailTest(true);
+
+    private async Task RunEmailTest(bool send)
+    {
+        var draft=Draft;
+        if(Busy || Input.Channel!="Email" || (send && PreviewedInput!=draft))return;
+        Busy=true;
+        Error=TestMessage="";
+        try
+        {
+            if(send)
+            {
+                await Api.Save<bool>("POST","admin/email-notifications/test",draft);
+                TestMessage="SMTP accepted the test email. Check your admin inbox.";
+            }
+            else
+            {
+                Preview=await Api.Save<RenderedEmailTemplate>("POST","admin/email-notifications/preview",draft);
+                PreviewedInput=draft;
+            }
+        }
+        catch(UiApiException e){Error=e.Message;}
+        catch{Error=send?"Test delivery could not be confirmed. Check your inbox before retrying.":"Could not preview the template.";}
+        finally{Busy=false;}
     }
 
     private void Edit(NotificationTemplateDto row)

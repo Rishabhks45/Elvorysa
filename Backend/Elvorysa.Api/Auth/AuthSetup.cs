@@ -92,6 +92,7 @@ public static class AuthSetup
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(PublicAuthLimit, context => Limit(context, 30));
             o.AddPolicy(ResetLimit, context => Limit(context, 5));
+            o.AddPolicy(RateLimitPolicies.TestEmail, context => Limit(context, 3));
             o.OnRejected = async (context, ct) =>
             {
                 context.HttpContext.Response.Headers.CacheControl = "no-store";

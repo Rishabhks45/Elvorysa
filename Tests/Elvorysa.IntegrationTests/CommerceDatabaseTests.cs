@@ -63,6 +63,45 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(29,(await service.List(a.Id,1,ct)).TotalCount);
     }
 
+    private sealed class FixtureEmailTransport:Elvorysa.Persistence.Settings.IEmailNotificationTransport
+    {
+        public List<(string Recipient,string Subject,string Body,int Attachments)> Mail {get;}=[];
+        public Task SendAsync(Elvorysa.Application.Settings.EmailNotificationOptions config,System.Net.Mail.MailMessage mail,CancellationToken ct)
+        {
+            Mail.Add((mail.To.Single().Address,mail.Subject,mail.Body,mail.Attachments.Count));
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task TemplateTestEmailOnlyGoesToVerifiedAdminWithSampleData()
+    {
+        var cs=Environment.GetEnvironmentVariable("ELVORYSA_TEST_DB_CONNECTION");
+        if(string.IsNullOrWhiteSpace(cs))return;
+        Assert.Equal("elvorysa_ci_test",new NpgsqlConnectionStringBuilder(cs).Database);
+        await using var db=new ElvorysaDbContext(new DbContextOptionsBuilder<ElvorysaDbContext>().UseNpgsql(cs).UseSnakeCaseNamingConvention().Options);
+        var ct=CancellationToken.None;
+        await db.Database.MigrateAsync(ct);
+        var a=new User{FirstName="Test",LastName="Admin",Email=$"{Guid.NewGuid():N}@example.invalid",PasswordHash="test",Role=Role.Admin,EmailVerified=true};
+        a.NormalizedEmail=a.Email.ToUpperInvariant();
+        db.Users.Add(a);
+        await db.SaveChangesAsync(ct);
+        var transport=new FixtureEmailTransport();
+        var options=Options.Create(new Elvorysa.Application.Settings.EmailNotificationOptions{
+            Enabled=true,Host="smtp.example.invalid",Username="fixture",Password="fixture",From="store@example.invalid",
+            StoreOrigin="https://example.invalid",DeliverEventsAfterUtc=DateTimeOffset.UtcNow});
+        var sut=new Elvorysa.Persistence.Settings.EmailNotificationService(db,options,TimeProvider.System,null!,transport);
+        var draft=new EmailTemplateTestInput("INVOICE_ISSUED","Invoice {{InvoiceNumber}}","Hello {{FirstName}}, {{Link}}");
+        Assert.True(await sut.SendTest(a.Id,draft,ct));
+        var message=Assert.Single(transport.Mail);
+        Assert.Equal(a.Email,message.Recipient);
+        Assert.Equal("[TEST] Invoice TEST-INV-1001",message.Subject);
+        Assert.Contains("Sample Customer",message.Body);
+        Assert.Equal(0,message.Attachments);
+        await Assert.ThrowsAsync<Elvorysa.Application.Catalog.CatalogException>(()=>sut.SendTest(Guid.NewGuid(),draft,ct));
+        Assert.Single(transport.Mail);
+    }
+
     // Test-only provider double. Never sends an HTTP payment or refund request.
     private sealed class TestCredentials:IRazorpayCredentialReader
     {

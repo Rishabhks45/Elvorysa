@@ -14,7 +14,21 @@ using Role=Elvorysa.Domain.Identity.UserRole;
 
 namespace Elvorysa.Persistence.Settings;
 
-public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<EmailNotificationOptions> options,TimeProvider clock,IGstInvoices invoices):IEmailNotificationAdmin
+public interface IEmailNotificationTransport
+{
+    Task SendAsync(EmailNotificationOptions config,MailMessage mail,CancellationToken ct);
+}
+
+public sealed class SmtpEmailNotificationTransport:IEmailNotificationTransport
+{
+    public async Task SendAsync(EmailNotificationOptions config,MailMessage mail,CancellationToken ct)
+    {
+        using var smtp=new SmtpClient(config.Host,config.Port){EnableSsl=true,UseDefaultCredentials=false,Credentials=new NetworkCredential(config.Username,config.Password)};
+        await smtp.SendMailAsync(mail,ct);
+    }
+}
+
+public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<EmailNotificationOptions> options,TimeProvider clock,IGstInvoices invoices,IEmailNotificationTransport transport):IEmailNotificationAdmin
 {
     private EmailNotificationOptions Config=>options.Value;
     private DateTimeOffset Now=>clock.GetUtcNow();
@@ -27,6 +41,25 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
             .Select(x=>new EmailDeliveryDto(x.Id,x.Code,x.Status,x.Attempts,x.CreatedAt,x.NextAttemptAt,x.CompletedAt,x.LastResult)).ToListAsync(ct);
         return new(Config.Enabled,Config.Configured,Config.RecoveryEnabled,new(rows,count,page,24));
     }
+    public async Task<bool> SendTest(Guid actor,EmailTemplateTestInput input,CancellationToken ct)
+    {
+        var preview=EmailTemplates.Preview(input);
+        if(!Config.Enabled||!Config.Configured)throw new CatalogException("Email delivery is disabled or SMTP configuration is incomplete.",409);
+        var admin=await db.Users.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==actor&&x.IsActive&&x.Role==Role.Admin&&x.EmailVerified,ct);
+        if(admin is null||!MailAddress.TryCreate(admin.Email,out var to)||!string.Equals(to.Address,admin.Email,StringComparison.OrdinalIgnoreCase))
+            throw new CatalogException("A verified email on your admin account is required.",403);
+        using var mail=new MailMessage(new MailAddress(Config.From),to)
+        {
+            Subject="[TEST] "+preview.Subject, Body="Test message using sample data. No real order or invoice is included.\n\n"+preview.Body, IsBodyHtml=false
+        };
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(25));
+        try { await transport.SendAsync(Config,mail,timeout.Token); }
+        catch(Exception e) when(!ct.IsCancellationRequested && e is (SmtpException or OperationCanceledException))
+        {throw new CatalogException("Test delivery could not be confirmed. Check your inbox before retrying.",502);}
+        return true;
+    }
+
     public async Task<CartReminderPreference> Preference(Guid userId,CancellationToken ct)
     {
         var user=await db.Users.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==userId&&x.Role==Role.Customer&&x.IsActive,ct)
@@ -95,10 +128,11 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
     private Task<bool> IsLiveOrder(Guid orderId,CancellationToken ct)
     {
         var mode="{\"Mode\":"+(int)PaymentGatewayMode.Live+"}";
+        const string storeCreditMode="{\"Mode\":\"Live\"}";
         return db.Payments.FromSqlInterpolated($"""
             SELECT p.* FROM payments p WHERE p.gateway IN ('Razorpay','StoreCredits')
             AND EXISTS (SELECT 1 FROM payment_transactions t WHERE t.payment_id=p.id AND ((p.gateway='Razorpay' AND t.type='RazorpayCreateIntent') OR (p.gateway='StoreCredits' AND t.type='StoreCreditsCaptured' AND t.status='Paid'))
-                AND t.response_json @> CAST({mode} AS jsonb))
+                AND (t.response_json @> CAST({mode} AS jsonb) OR (p.gateway='StoreCredits' AND t.response_json @> CAST({storeCreditMode} AS jsonb))))
             """).AsNoTracking().AnyAsync(p=>p.OrderId==orderId&&p.PaidAt!=null&&(p.Status=="Paid"||p.Status=="PartiallyRefunded"||p.Status=="Refunded"),ct);
     }
     public async Task<bool> DeliverOne(CancellationToken ct)
@@ -141,12 +175,10 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
             var template=await db.NotificationTemplates.AsNoTracking().SingleOrDefaultAsync(x=>x.Code==row.Code&&x.Channel=="Email"&&x.IsActive,ct);
             if(template is not null&&!EmailTemplates.Supported(row.Code,template.Subject,template.Body))
             {await Finish(row,"Failed","InvalidActiveTemplate",false,ct);return true;}
-            var subject=EmailTemplates.Render(template?.Subject??definition.Subject,variables);
-            var body=EmailTemplates.Render(template?.Body??definition.Body,variables);
-            if(row.Code=="CART_REMINDER")body+="\n\nManage or disable reminders: "+variables["Link"];
-            if(string.IsNullOrWhiteSpace(subject)||subject.Length>500||subject.Any(char.IsControl)||body.Length>24000)
-            {await Finish(row,"Failed","InvalidRenderedTemplate",false,ct);return true;}
-            using var mail=new MailMessage(new MailAddress(Config.From),recipient){Subject=subject,Body=body,IsBodyHtml=false};
+            RenderedEmailTemplate rendered;
+            try { rendered=EmailTemplates.RenderMail(row.Code,template?.Subject??definition.Subject,template?.Body??definition.Body,variables); }
+            catch(CatalogException){await Finish(row,"Failed","InvalidRenderedTemplate",false,ct);return true;}
+            using var mail=new MailMessage(new MailAddress(Config.From),recipient){Subject=rendered.Subject,Body=rendered.Body,IsBodyHtml=false};
             mail.Headers.Add("Message-ID","<"+row.Id.ToString("N")+"@"+new Uri(Config.StoreOrigin).Host+">");
             if(row.Code=="INVOICE_ISSUED"&&row.OrderId.HasValue)
             {
@@ -158,10 +190,9 @@ public sealed class EmailNotificationService(ElvorysaDbContext db,IOptions<Email
             if(!await db.Users.AnyAsync(u=>u.Id==row.UserId&&u.IsActive&&u.EmailVerified&&u.Email==user.Email&&
                 (row.Code!="CART_REMINDER"||u.CartReminderOptInAt==user.CartReminderOptInAt),ct))
             {await Finish(row,"Skipped","RecipientOrConsentChanged",false,ct);return true;}
-            using var smtp=new SmtpClient(Config.Host,Config.Port){EnableSsl=true,UseDefaultCredentials=false,Credentials=new NetworkCredential(Config.Username,Config.Password)};
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(25));
             smtpStarted=true;
-            try{await smtp.SendMailAsync(mail,timeout.Token);}
+            try{await transport.SendAsync(Config,mail,timeout.Token);}
             catch(SmtpException e) when((int)e.StatusCode is >=400 and <500)
             {
                 var retry=row.Attempts<4;

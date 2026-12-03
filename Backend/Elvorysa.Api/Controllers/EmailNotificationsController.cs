@@ -3,12 +3,24 @@ using Elvorysa.Contracts;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Elvorysa.Api.Auth;
 
 namespace Elvorysa.Api.Controllers;
 [Authorize(Policy=AuthPolicies.AdminOnly)]
 [Route("api/v1/admin/email-notifications")]
 public sealed class EmailNotificationsController(ISender sender):ApiControllerBase
 {
+    [HttpGet("defaults")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<EmailTemplatePreset>>>> Defaults(CancellationToken ct)
+        =>ApiOk(await sender.Send(new EmailTemplatePresetsQuery(),ct));
+    [HttpPost("preview")]
+    public async Task<ActionResult<ApiResponse<RenderedEmailTemplate>>> Preview([FromBody]EmailTemplateTestInput input,CancellationToken ct)
+        =>ApiOk(await sender.Send(new EmailTemplatePreviewQuery(input),ct));
+    [HttpPost("test")]
+    [EnableRateLimiting(RateLimitPolicies.TestEmail)]
+    public async Task<ActionResult<ApiResponse<bool>>> Test([FromBody]EmailTemplateTestInput input,CancellationToken ct)
+        =>ApiOk(await sender.Send(new SendTestEmailCommand(Actor,input),ct));
     [HttpGet("logs")]
     public async Task<ActionResult<ApiResponse<EmailDeliveryOverview>>> Logs(int page=1,CancellationToken ct=default)
         =>ApiOk(await sender.Send(new EmailDeliveryLogsQuery(page),ct));
