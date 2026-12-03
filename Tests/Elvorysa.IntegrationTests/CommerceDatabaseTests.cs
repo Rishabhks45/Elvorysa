@@ -266,6 +266,38 @@ public sealed class CommerceDatabaseTests
         Assert.True(automaticQuote.AutomaticPromotion);Assert.Equal(209m,automaticQuote.Total);
         await Assert.ThrowsAsync<GatewayConfigurationException>(()=>checkout.Quote(customer.Id,new(items,shipping.Id,"INVALID-"+suffix),ct));
         options.Value.CouponsEnabled=false;options.Value.AutomaticPromotionsEnabled=false;
+        // A separately marketed bundle must stay private until explicitly activated.
+        var bundleParent = disposable with
+        {
+            Name = "CI bundle parent " + suffix,
+            Slug = "ci-bundle-parent-" + suffix,
+            Status = CatalogProductStatus.Draft,
+            Variants = [emptySku with { Sku = "CI-BUNDLE-" + suffix }]
+        };
+        var bundleProductId = await catalog.SaveProductAsync(null, bundleParent, admin.Id, true, ct);
+        db.ChangeTracker.Clear();
+        var bundleInput = new BundleInput
+        {
+            ProductId = bundleProductId, Name = "CI bundle " + suffix,
+            Items = [new BundleItemInput(variant.Id, 1)], BundlePrice = 80m, IsActive = false
+        };
+        var draftBundle = await marketing.SaveBundle(null, bundleInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.False((await db.ProductBundles.AsNoTracking().SingleAsync(x => x.Id == draftBundle.Id, ct)).IsActive);
+        options.Value.BundlesEnabled = true;
+        Assert.DoesNotContain((await marketing.PublicOffers(ct)).Bundles, x => x.Id == draftBundle.Id);
+        bundleInput.IsActive = true;
+        await marketing.SaveBundle(draftBundle.Id, bundleInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.Equal(80m, Assert.Single((await marketing.PublicOffers(ct)).Bundles, x => x.Id == draftBundle.Id).Price);
+        bundleInput.IsActive = false;
+        await marketing.SaveBundle(draftBundle.Id, bundleInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        await marketing.ArchiveBundle(draftBundle.Id, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.DoesNotContain((await marketing.PublicOffers(ct)).Bundles, x => x.Id == draftBundle.Id);
+        options.Value.BundlesEnabled = false;
+
         var address=new CheckoutAddress("CI customer","9999999999","Test address",null,"Delhi","Delhi","110001");
         var request=new PlaceCheckoutOrderRequest(Guid.NewGuid(),items,shipping.Id,address,quote.Total,cart.Id);
         var order=await checkout.Place(customer.Id,request,ct);db.ChangeTracker.Clear();

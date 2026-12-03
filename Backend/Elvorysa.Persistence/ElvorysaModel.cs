@@ -990,7 +990,7 @@ internal static class ElvorysaModel
             e.Property("UpdatedBy").HasColumnName("updated_by").HasColumnType("uuid");
             e.Property("ProductId").HasColumnName("product_id").HasColumnType("uuid").IsRequired();
             e.Property("BundleName").HasColumnName("bundle_name").HasColumnType("character varying(200)").IsRequired().HasMaxLength(200);
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_product_bundles");
             e.HasIndex(new[] { "ProductId" }, "ux_product_bundles_product_id").HasDatabaseName("ux_product_bundles_product_id").IsUnique();
             e.HasIndex(new[] { "CreatedBy" }, "ix_product_bundles_created_by").HasDatabaseName("ix_product_bundles_created_by");
