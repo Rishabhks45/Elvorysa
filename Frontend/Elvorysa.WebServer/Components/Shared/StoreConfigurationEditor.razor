@@ -65,10 +65,10 @@
 {
     <div class="overlay" @onclick="Close">
     </div>
-    <aside class="drawer portal-drawer">
+    <aside class="drawer portal-drawer" role="dialog" aria-modal="true" aria-labelledby="store-config-title">
         <div class="drawer-header">
-            <h2>@(Id.HasValue?"Edit":"Add")</h2>
-            <button class="icon-btn" @onclick="Close"><Icon Name="close"/></button>
+            <h2 id="store-config-title">@(Id.HasValue?"Edit":"Add") @(Tax?"tax rate":"shipping method")</h2>
+            <button type="button" class="icon-btn" aria-label="Close" disabled="@Busy" @onclick="Close"><Icon Name="close"/></button>
         </div>
         <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
             <label>Name<input required maxlength="100" @bind="Name"/></label>
@@ -83,7 +83,7 @@
             <label><input type="checkbox" @bind="Active"/> Active</label>
             @if(Error!="")
             {
-                <p class="catalog-error">@Error</p>
+                <p class="catalog-error" role="alert">@Error</p>
             }
             <button type="submit" class="black-btn" disabled="@Busy">Save</button>
         </form>

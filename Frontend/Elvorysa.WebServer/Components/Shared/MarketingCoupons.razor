@@ -7,7 +7,7 @@
         <h1>@Heading</h1>
         <p>@(Campaigns?"Configure automatic promotional discounts and quantity offers.":"Configure coupon rules for checkout redemption.")</p>
     </div>
-    <button type="button" class="black-btn" disabled="@(Busy || SearchPending)" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button>
+    <button type="button" class="black-btn" disabled="@(InitialLoading || Busy || SearchPending)" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button>
 </div>
 <p class="notice">One offer per order. Manual codes override automatic offers; otherwise the best eligible automatic offer applies at checkout. Both feature flags must be enabled for automatic promotions.</p>
 @if(Error!=""&&!Open)
@@ -239,7 +239,7 @@
 
     private void Create()
     {
-        if (Busy || SearchPending)
+        if (InitialLoading || Busy || SearchPending)
             return;
         Id = null;
         Input = new()
