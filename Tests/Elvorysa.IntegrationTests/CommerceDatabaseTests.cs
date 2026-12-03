@@ -135,6 +135,13 @@ public sealed class CommerceDatabaseTests
         db.ChangeTracker.Clear();
         Assert.DoesNotContain((await cms.Homepage(ct)).Sections, x => x.Title == sectionInput.Title);
 
+        var draftBanner = await cms.SaveBanner(null, new CmsBannerInput { Title = "Hidden " + suffix, DesktopImageUrl = thumbnail, IsActive = false }, admin.Id, ct);
+        var draftCollection = await cms.SaveCollection(null, new CmsCollectionInput { Name = "Hidden " + suffix, Slug = "hidden-" + suffix, ProductIds = [product], IsActive = false }, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        var storedBanner = Assert.Single((await cms.Banners(new CmsSearch(draftBanner.Title), ct)).Items);
+        var publicCollections = await cms.PublicCollections(new CmsSearch(draftCollection.Name), ct);
+        Assert.Equal((false, 0), (storedBanner.IsActive, publicCollections.TotalCount));
+
         var facets=await reader.FiltersAsync(category,ct);
         Assert.Equal(100m,facets.MaxPrice);
         var facet=Assert.Single(facets.Attributes);
