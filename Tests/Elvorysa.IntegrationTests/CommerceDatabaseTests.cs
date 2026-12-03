@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Elvorysa.Application.Auth;
 using Elvorysa.Application.Payments;
 using Elvorysa.Contracts;
 using Elvorysa.Domain.Catalog;
@@ -19,6 +20,17 @@ namespace Elvorysa.IntegrationTests;
 
 public sealed class CommerceDatabaseTests
 {
+    private sealed class FixtureResetMailbox : IPasswordResetSender
+    {
+        public bool IsConfigured => true;
+        public List<(string Email, string Token)> Messages { get; } = [];
+        public Task SendAsync(string email, string token, CancellationToken ct)
+        {
+            Messages.Add((email, token));
+            return Task.CompletedTask;
+        }
+    }
+
     // Test-only provider double. Never sends an HTTP payment or refund request.
     private sealed class TestCredentials:IRazorpayCredentialReader
     {
@@ -55,6 +67,20 @@ public sealed class CommerceDatabaseTests
         var admin=new User{FirstName="CI",LastName="Admin",Email=$"admin-{suffix}@example.invalid",NormalizedEmail=$"ADMIN-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Admin};
         var customer=new User{FirstName="CI",LastName="Customer",Email=$"customer-{suffix}@example.invalid",NormalizedEmail=$"CUSTOMER-{suffix.ToUpperInvariant()}@EXAMPLE.INVALID",PasswordHash="test-only",Role=Role.Customer};
         db.Users.AddRange(admin,customer);await db.SaveChangesAsync(ct);
+        var mailbox = new FixtureResetMailbox();
+        var passwords = new Elvorysa.Infrastructure.Auth.PasswordService();
+        var auth = new Elvorysa.Persistence.Auth.AuthService(db, passwords, null!, mailbox, clock,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Elvorysa.Persistence.Auth.AuthService>.Instance);
+        Assert.Equal(AuthStatus.Success, (await auth.ForgotAsync(new(customer.Email), ct)).Status);
+        var message = Assert.Single(mailbox.Messages);
+        Assert.Equal(customer.Email, message.Email);
+        var reset = new ResetPasswordRequest(message.Token, "fixture-only-updated-password");
+        Assert.Equal(AuthStatus.Success, (await auth.ResetAsync(reset, ct)).Status);
+        db.ChangeTracker.Clear();
+        Assert.Equal(AuthStatus.InvalidToken, (await auth.ResetAsync(reset, ct)).Status);
+        customer = await db.Users.SingleAsync(x => x.Id == customer.Id, ct);
+        Assert.True(passwords.Verify(customer, reset.NewPassword, out _));
+
         var account=new Elvorysa.Persistence.Auth.CustomerAccountService(db,clock);
         customer.MobileVerified=true;await db.SaveChangesAsync(ct);
         var updated=await account.Update(customer.Id,new UpdateProfileRequest("Updated","Customer","9876543210"),ct);
