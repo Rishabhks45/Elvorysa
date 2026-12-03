@@ -42,11 +42,12 @@ public sealed class CommerceDatabaseTests
         private GatewayRefund? refund;
         private readonly string paymentId="pay_"+Guid.NewGuid().ToString("N");
         public bool Captured{get;set;}
+        public bool AttemptFailed { get; set; }
         public int OrderCreates,RefundCreates;
         public Task<GatewayOrder> CreateOrderAsync(RazorpayCredentials keys,long amount,string receipt,CancellationToken ct)
         {OrderCreates++;order=new("order_"+Guid.NewGuid().ToString("N"),amount,"INR",receipt,"created");return Task.FromResult(order);}
         public Task<GatewayOrder> GetOrderAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(order! with{Status=Captured?"paid":"created"});
-        public Task<GatewayPayment> GetPaymentAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(new GatewayPayment(paymentId,order!.Id,order.Amount,"INR",Captured?"captured":"authorized",Captured,refund?.Status=="processed"?refund.Amount:0));
+        public Task<GatewayPayment> GetPaymentAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>Task.FromResult(new GatewayPayment(AttemptFailed ? paymentId + "f" : paymentId,order!.Id,order.Amount,"INR",Captured?"captured":AttemptFailed?"failed":"authorized",Captured,refund?.Status=="processed"?refund.Amount:0));
         public async Task<IReadOnlyList<GatewayPayment>> GetOrderPaymentsAsync(RazorpayCredentials keys,string id,CancellationToken ct)=>[await GetPaymentAsync(keys,paymentId,ct)];
         public Task<GatewayRefund> CreateRefundAsync(RazorpayCredentials keys,string id,long amount,string receipt,CancellationToken ct)
         {RefundCreates++;refund=new("rfnd_"+Guid.NewGuid().ToString("N"),paymentId,amount,"INR",receipt,"pending");return Task.FromResult(refund);}
@@ -264,6 +265,17 @@ public sealed class CommerceDatabaseTests
         Assert.Equal(2,(await db.Inventory.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variant.Id,ct)).ReservedQuantity);
         var session=await payments.CreateAsync(order.OrderId,customer.Id,ct);db.ChangeTracker.Clear();
         Assert.Equal(session.GatewayOrderId,(await payments.CreateAsync(order.OrderId,customer.Id,ct)).GatewayOrderId);Assert.Equal(1,gateway.OrderCreates);db.ChangeTracker.Clear();
+        gateway.AttemptFailed = true;
+        var fixtureKeys = await creds.ReadAsync(PaymentGatewayMode.Test, ct);
+        var failedAttempt = Assert.Single(await gateway.GetOrderPaymentsAsync(fixtureKeys, session.GatewayOrderId, ct));
+        var failedSignature = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(fixtureKeys.KeySecret),
+            Encoding.UTF8.GetBytes(session.GatewayOrderId + "|" + failedAttempt.Id)));
+        var failedResult = await payments.VerifyAsync(order.OrderId, customer.Id, new(session.GatewayOrderId, failedAttempt.Id, failedSignature), ct);
+        Assert.NotEqual("Paid", failedResult.Status);
+        db.ChangeTracker.Clear();
+        Assert.Equal(2, (await stock.GetAsync(variant.Id, ct)).ReservedQuantity);
+        Assert.Single(await db.PaymentTransactions.AsNoTracking().Where(x => x.Type == "RazorpayAttemptFailed" && x.GatewayReference == failedAttempt.Id).ToListAsync(ct));
+        gateway.AttemptFailed = false;
         // Created provider intent prevents unsafe stock release.
         Assert.False(await fulfillment.CancelUnstarted(order.OrderId,ct));db.ChangeTracker.Clear();
         Assert.False(await fulfillment.CancelCustomerUnstarted(order.OrderId,customer.Id,ct));db.ChangeTracker.Clear();
