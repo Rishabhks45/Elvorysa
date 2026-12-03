@@ -1265,7 +1265,7 @@ internal static class ElvorysaModel
             e.Property("UpdatedBy").HasColumnName("updated_by").HasColumnType("uuid");
             e.Property("Name").HasColumnName("name").HasColumnType("character varying(100)").IsRequired().HasMaxLength(100);
             e.Property("Rate").HasColumnName("rate").HasColumnType("numeric(18,4)").IsRequired().HasPrecision(18,4);
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_tax_rates");
             e.HasIndex(new[] { "Name" }, "ux_tax_rates_name").HasDatabaseName("ux_tax_rates_name").IsUnique();
             e.HasIndex(new[] { "CreatedBy" }, "ix_tax_rates_created_by").HasDatabaseName("ix_tax_rates_created_by");

@@ -101,6 +101,17 @@ public sealed class CommerceDatabaseTests
         var remaining=Assert.Single(await account.RemoveAddress(customer.Id,second.Id,ct));Assert.Equal(first.Id,remaining.Id);Assert.True(remaining.IsDefault);
         db.ChangeTracker.Clear();
         var config=new StoreConfiguration(db,clock);
+        var inactiveTaxInput = new TaxRateInput("CI inactive tax " + suffix, 17m, IsActive: false);
+        var inactiveTax = await config.SaveTax(null, inactiveTaxInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.False(Assert.Single(await config.Taxes(false, ct), x => x.Id == inactiveTax.Id).IsActive);
+        Assert.DoesNotContain(await config.Taxes(true, ct), x => x.Id == inactiveTax.Id);
+        await config.SaveTax(inactiveTax.Id, inactiveTaxInput with { IsActive = true }, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.Equal(17m, Assert.Single(await config.Taxes(true, ct), x => x.Id == inactiveTax.Id).Rate);
+        await config.SaveTax(inactiveTax.Id, inactiveTaxInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.DoesNotContain(await config.Taxes(true, ct), x => x.Id == inactiveTax.Id);
         var tax=await config.SaveTax(null,new TaxRateInput("CI tax "+suffix,10),admin.Id,ct);
         var shipping=await config.SaveShipping(null,new ShippingMethodInput("CI shipping "+suffix,0,null,2),admin.Id,ct);
         var catalog=new CatalogManagementService(db,clock);
