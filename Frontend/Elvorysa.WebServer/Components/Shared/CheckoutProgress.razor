@@ -1,0 +1,14 @@
+<ol class="checkout-progress" aria-label="Checkout progress">
+    @for (var i = 0; i < Steps.Length; i++)
+    {
+        var step = i + 1;
+        <li class="@(step < CurrentStep ? "is-complete" : "")" aria-current="@(step == CurrentStep ? "step" : null)">
+            <span aria-hidden="true">@step</span> @Steps[i]
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter] public int CurrentStep { get; set; } = 1;
+    private static readonly string[] Steps = ["Delivery", "Payment", "Confirmation"];
+}

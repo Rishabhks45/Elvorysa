@@ -21,7 +21,8 @@
     }
     else if(Order is {} o)
     {
-        <div class="empty-state">
+        <CheckoutProgress CurrentStep="@(o.PaymentStatus == "Paid" ? 3 : 2)" />
+        <div class="panel-box empty-state order-result">
             @if(o.PaymentStatus=="Paid")
             {
                 <div class="success-circle">
@@ -31,10 +32,10 @@
             }
             else
             {
-                <h1>Your order status</h1>
+                <h1>@(o.OrderStatus == "Cancelled" ? "Order cancelled" : "Payment not confirmed yet")</h1>
             }
             <p>#@o.OrderNumber · @o.OrderStatus</p>
-            <p>Payment: @o.PaymentStatus</p>
+            <p><span class="status-pill">Payment: @o.PaymentStatus</span></p>
             <div class="action-row">
                 <a class="black-btn" href="@("/account/orders/"+o.OrderId)">View order</a>
                 @if(o.OrderStatus=="Confirmed"&&o.PaymentStatus is ("Pending" or "Authorized"))
@@ -49,8 +50,14 @@
     {
         <div class="empty-state">
             <h2>Unable to display order</h2>
-            <p>@Error</p>
-            <a class="outline-btn" href="/shop">Continue shopping</a>
+            <p role="status">@Error</p>
+            <div class="action-row">
+                @if(Retryable)
+                {
+                    <button class="black-btn" type="button" @onclick="Retry">Check again</button>
+                }
+                <a class="outline-btn" href="/account/orders">My orders</a>
+            </div>
         </div>
     }
 </main>
@@ -61,7 +68,13 @@
     public string? OrderId { get; set; }
     private CheckoutOrderDto? Order;
     private string Error = "";
-    private bool Ready, NeedsLoad = true, AuthRequired;
+    private bool Ready, NeedsLoad = true, AuthRequired, Retryable;
+    private void Retry()
+    {
+        Ready = false;
+        Error = "";
+        NeedsLoad = true;
+    }
     private bool HasParameters;
     private string? LastOrderId;
     private long RouteVersion;
@@ -85,6 +98,7 @@
         var version=RouteVersion;
         var requestedId=OrderId;
         AuthRequired = false;
+        Retryable = false;
         try
         {
             if (!Session.Ready)
@@ -109,13 +123,17 @@
         {
             if(version==RouteVersion)AuthRequired = true;
         }
-        catch (UiApiException e)
+        catch (UiApiException e) when (e.Status is 403 or 404)
         {
-            if(version==RouteVersion)Error = e.Message;
+            if(version==RouteVersion)Error = "This order isn’t available in your account.";
         }
         catch
         {
-            if(version==RouteVersion)Error = "Could not verify order status.";
+            if(version==RouteVersion)
+            {
+                Retryable = true;
+                Error = "We couldn’t verify the latest status. Check again before paying a second time.";
+            }
         }
         finally
         {

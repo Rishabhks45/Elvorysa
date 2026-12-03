@@ -1,0 +1,6 @@
+.checkout-progress{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0;list-style:none}
+.checkout-progress li{display:flex;gap:6px;align-items:center;padding:6px 11px;border:1px solid #e9ddd6;border-radius:999px;color:#63534e;background:#fffaf5;font-size:13px}
+.checkout-progress li span{display:grid;place-items:center;background:#f7ede7;border-radius:50%;width:22px;height:22px}
+.checkout-progress li[aria-current="step"]{color:#70202d;border-color:#70202d;font-weight:700}
+.checkout-progress li[aria-current="step"] span{background:#70202d;color:white}
+.checkout-progress li.is-complete{background:#f7ede7;color:#70202d}

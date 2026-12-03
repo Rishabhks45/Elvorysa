@@ -2,7 +2,7 @@ using Elvorysa.Contracts;
 namespace Elvorysa.WebServer.Services.Orders;
 public interface IOrderService
 {
-    Task<PageResult<CheckoutOrderDto>> ListAsync(int page);
+    Task<PageResult<CheckoutOrderDto>> ListAsync(int page, string? group = null);
     Task<CheckoutOrderDto> GetAsync(Guid id);
     Task<StaffOrderDetailDto> GetStaffDetailsAsync(Guid id);
     Task<bool> CancelAsync(Guid id);

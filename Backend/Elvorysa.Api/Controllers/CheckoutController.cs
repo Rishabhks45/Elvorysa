@@ -30,5 +30,5 @@ public sealed class CheckoutController(ISender sender):ApiControllerBase
     public async Task<ActionResult<ApiResponse<CheckoutOrderDto>>> Get(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutOrderQuery(Actor,id),ct));
     [HttpGet("orders")]
     [ProducesResponseType<ApiResponse<PageResult<CheckoutOrderDto>>>(200)]
-    public async Task<ActionResult<ApiResponse<PageResult<CheckoutOrderDto>>>> List([FromQuery]int? page,CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutOrdersQuery(Actor,page??1),ct));
+    public async Task<ActionResult<ApiResponse<PageResult<CheckoutOrderDto>>>> List([FromQuery]int? page,[FromQuery]string? group,CancellationToken ct)=>ApiOk(await sender.Send(new CheckoutOrdersQuery(Actor,page??1,group),ct));
 }

@@ -5,11 +5,7 @@
 @inject UiSession Session
 <PageTitle>My orders | ELVORYSA</PageTitle>
 <main class="shell inner-page @(AuthRequired||Session.Staff?"elv-status-page":"")">
-    <PageHeader Title="My orders" Description="Manage your orders and shopping activity." />
-    @if(Error!="")
-    {
-        <p class="catalog-error" role="alert">@Error</p>
-    }
+    <PageHeader Title="My orders" Description="Track active deliveries and find invoices for past orders." />
     @if(!HasLoaded)
     {
         <LoadingContent Kind="rows" Count="3" Label="Loading orders…"/>
@@ -23,8 +19,23 @@
         <div class="account-grid">
             <CustomerAccountMenu/>
             <section class="panel-box account-content">
-                <h2>My orders</h2>
-                @if(Busy)
+                <h2>@GroupLabel</h2>
+                <nav class="my-order-groups" aria-label="Order groups">
+                    @foreach (var (key, label) in Groups)
+                    {
+                        <button type="button" class="outline-btn" aria-pressed="@(Group==key ? "true" : "false")"
+                                disabled="@Busy" @onclick="()=>SelectGroup(key)">@label</button>
+                    }
+                </nav>
+                @if(Error!="")
+                {
+                    <div class="empty-state" role="status">
+                        <h3>Orders are temporarily unavailable</h3>
+                        <p>@Error</p>
+                        <button type="button" class="outline-btn" @onclick="Load">Try again</button>
+                    </div>
+                }
+                else if(Busy)
                 {
                     @if(Data.Items.Count==0){<LoadingContent Kind="rows" Count="3" Label="Loading orders…"/>}else{<LoadingIndicator Label="Refreshing orders…"/>}
                 }
@@ -32,8 +43,11 @@
                 {
                     <div class="empty-state">
                         <Icon Name="bag" Size="48"/>
-                        <h2>No orders yet</h2>
-                        <a class="black-btn" href="/shop">Shop beauty</a>
+                        <h3>No @Group orders</h3>
+                        @if(Group=="active")
+                        {
+                            <a class="black-btn" href="/shop">Continue shopping</a>
+                        }
                     </div>
                 }
                 @foreach(var row in Data.Items)
@@ -55,11 +69,14 @@
                         </div>
                     </article>
                 }
-                <div class="action-row">
-                    <button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button>
-                    <span>Page @Page</span>
-                    <button class="outline-btn" disabled="@(Busy||Page*24>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button>
-                </div>
+                @if(Error=="" && (Page>1 || Data.TotalCount>Data.PageSize))
+                {
+                    <div class="action-row">
+                        <button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button>
+                        <span>Page @Page</span>
+                        <button class="outline-btn" disabled="@(Busy||Page*Data.PageSize>=Data.TotalCount)" @onclick="()=>Move(1)">Next</button>
+                    </div>
+                }
             </section>
         </div>
     }
@@ -71,6 +88,20 @@
     private bool Busy = true, AuthRequired, HasLoaded;
     private string Error = "";
     private int Page = 1;
+    private string Group = "active";
+    private static readonly (string Key, string Label)[] Groups =
+        [("active", "Active orders"), ("completed", "Completed orders"), ("cancelled", "Cancelled orders")];
+    private string GroupLabel => Groups.First(x => x.Key == Group).Label;
+
+    private async Task SelectGroup(string group)
+    {
+        if (Busy || Group == group)
+            return;
+        Group = group;
+        Page = 1;
+        Data = new([], 0, 1, 24);
+        await Load();
+    }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -82,6 +113,7 @@
 
     private async Task Move(int by)
     {
+        if (Busy || Page + by < 1 || (by > 0 && Page * Data.PageSize >= Data.TotalCount)) return;
         Page += by;
         await Load();
     }
@@ -102,19 +134,16 @@
             }
             if (Session.Staff)
                 return;
-            Data = await OrderService.ListAsync(Page);
+            Data = await OrderService.ListAsync(Page, Group);
         }
         catch (UiApiException e)when (e.Status == 401)
         {
             AuthRequired = true;
         }
-        catch (UiApiException e)
-        {
-            Error = e.Message;
-        }
         catch
         {
-            Error = "Unable to load orders.";
+            Data = new([], 0, Page, 24);
+            Error = "We couldn’t load your orders. Please try again.";
         }
         finally
         {

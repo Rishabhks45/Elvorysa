@@ -31,6 +31,38 @@ public sealed class CommerceDatabaseTests
         }
     }
 
+    [Fact]
+    public async Task OrderHistoryGroupsFilterBeforePagination()
+    {
+        var cs=Environment.GetEnvironmentVariable("ELVORYSA_TEST_DB_CONNECTION");
+        if(string.IsNullOrWhiteSpace(cs))return;
+        Assert.Equal("elvorysa_ci_test",new NpgsqlConnectionStringBuilder(cs).Database);
+        await using var db=new ElvorysaDbContext(new DbContextOptionsBuilder<ElvorysaDbContext>().UseNpgsql(cs).UseSnakeCaseNamingConvention().Options);
+        var ct=CancellationToken.None;
+        await db.Database.MigrateAsync(ct);
+        var a=new User{FirstName="Test",LastName="A",Email=$"{Guid.NewGuid():N}@example.invalid",PasswordHash="test",Role=Role.Customer};
+        var b=new User{FirstName="Test",LastName="B",Email=$"{Guid.NewGuid():N}@example.invalid",PasswordHash="test",Role=Role.Customer};
+        a.NormalizedEmail=a.Email.ToUpperInvariant();b.NormalizedEmail=b.Email.ToUpperInvariant();
+        db.Users.AddRange(a,b);
+        void Add(Guid owner,string status,int minutes)
+        {
+            db.Orders.Add(new Elvorysa.Domain.Orders.Order{UserId=owner,OrderStatus=status,OrderNumber=$"TEST-{Guid.NewGuid():N}",CreatedAt=DateTimeOffset.UtcNow.AddMinutes(minutes)});
+        }
+        Add(a.Id,"Confirmed",-25);Add(a.Id,"Shipped",-24);Add(a.Id,"Cancelled",-1);Add(a.Id,"PartiallyReturned",0);
+        for(var i=1;i<=25;i++)Add(a.Id,"Delivered",i);
+        Add(b.Id,"Confirmed",26);
+        await db.SaveChangesAsync(ct);
+        var service=new CheckoutService(db,null!,null!,null!,TimeProvider.System,null!);
+        var active=await service.List(a.Id,1,ct,"active");
+        Assert.Equal(2,active.TotalCount);
+        Assert.Equal(new[]{"Shipped","Confirmed"},active.Items.Select(o=>o.OrderStatus));
+        var done=await service.List(a.Id,2,ct,"completed");
+        Assert.Equal(26,done.TotalCount);
+        Assert.Equal(new[]{"Delivered","PartiallyReturned"},done.Items.Select(o=>o.OrderStatus));
+        Assert.Equal("Cancelled",Assert.Single((await service.List(a.Id,1,ct,"cancelled")).Items).OrderStatus);
+        Assert.Equal(29,(await service.List(a.Id,1,ct)).TotalCount);
+    }
+
     // Test-only provider double. Never sends an HTTP payment or refund request.
     private sealed class TestCredentials:IRazorpayCredentialReader
     {

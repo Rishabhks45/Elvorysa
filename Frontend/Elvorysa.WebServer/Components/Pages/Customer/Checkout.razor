@@ -11,6 +11,10 @@
 <PageTitle>Checkout | ELVORYSA</PageTitle>
 <main class="shell inner-page secure-checkout @(Ready&&(AuthRequired||Session.User is null||Session.Staff)?"elv-status-page":"")">
     <PageHeader Title="Checkout" Description="Delivery and secure payment details" RootLabel="Shopping bag" RootHref="/cart" />
+    @if(Ready && !AuthRequired && Session.User is not null && !Session.Staff)
+    {
+        <CheckoutProgress CurrentStep="@(Order is not null ? 2 : 1)" />
+    }
     @if(Error!="")
     {
         <p class="catalog-error" role="alert">@Error</p>

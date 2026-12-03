@@ -223,10 +223,20 @@ public sealed class CheckoutService(ElvorysaDbContext db,IOrderStockService stoc
         await db.SaveChangesAsync(ct);var dto=await Dto(order,ct);await tx.CommitAsync(ct);return dto;
     }
     public async Task<CheckoutOrderDto> Get(Guid actor,Guid id,CancellationToken ct)=>await Dto(await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id&&x.UserId==actor,ct)??throw Error("Order not found.",404),ct);
-    public async Task<PageResult<CheckoutOrderDto>> List(Guid actor,int page,CancellationToken ct)
+    public async Task<PageResult<CheckoutOrderDto>> List(Guid actor,int page,CancellationToken ct,string? group = null)
     {
         if(page is <1 or >10000)throw Error("Invalid page.");
-        var q=db.Orders.AsNoTracking().Where(x=>x.UserId==actor);var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
+        var q=db.Orders.AsNoTracking().Where(x=>x.UserId==actor);
+        var finished = new[] { "Delivered", "PartiallyReturned", "Returned", "Completed", "Refunded" };
+        q = group switch
+        {
+            null or "" => q,
+            "active" => q.Where(x => !finished.Contains(x.OrderStatus) && x.OrderStatus != "Cancelled"),
+            "completed" => q.Where(x => finished.Contains(x.OrderStatus)),
+            "cancelled" => q.Where(x => x.OrderStatus == "Cancelled"),
+            _ => throw Error("Invalid order group.")
+        };
+        var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
         var result=new List<CheckoutOrderDto>();foreach(var order in rows)result.Add(await Dto(order,ct,details:false));return new(result,await q.CountAsync(ct),page,24);
     }
 }
