@@ -18,6 +18,7 @@ using Role=Elvorysa.Domain.Identity.UserRole;
 
 namespace Elvorysa.IntegrationTests;
 
+[Collection("PostgreSQL integration")]
 public sealed class CommerceDatabaseTests
 {
     private sealed class FixtureResetMailbox : IPasswordResetSender
