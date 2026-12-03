@@ -17,6 +17,7 @@
     <div class="catalog-layout">
         <aside class="filter-panel">
             <h3>Filters</h3>
+            <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@(!FiltersReady)"/>
             <label>Search<input placeholder="Search products" @bind="Query" @bind:event="oninput" @bind:after="DebouncedSearch" maxlength="200" disabled="@(!FiltersReady)"/></label>
             <GlowSelect TItem="CategoryDto" TValue="Guid?" Items="@Categories" TextSelector="CategoryPath" ValueSelector="@(x=>(Guid?)x.Id)" Value="@SelectedCategory" ValueChanged="ChangeCategory" Label="Category" Placeholder="All categories" Disabled="@(!FiltersReady)"/>
             <GlowSelect TItem="BrandDto" TValue="Guid?" Items="@Brands" TextSelector="@(x=>x.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="SelectedBrand" @bind-Value:after="Search" Label="Brand" Placeholder="All brands" Disabled="@(!FiltersReady)"/>
@@ -40,7 +41,6 @@
                 {
                     <span>@Data.TotalCount results</span>
                 }
-                <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/>
             </div>
             @if(ShowProductLoader && Data.Items.Count==0)
             {
