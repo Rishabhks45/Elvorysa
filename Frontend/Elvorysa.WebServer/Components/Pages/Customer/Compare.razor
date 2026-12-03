@@ -1,12 +1,16 @@
 @page "/compare"
 @layout StorefrontLayout
 @using Elvorysa.Contracts
-@inject UiApi Api
+@using Elvorysa.WebServer.Services.Catalog
+@inject IPublicCatalogService Catalog
+@inject NavigationManager Nav
+@implements IDisposable
+@attribute [StreamRendering]
 <PageTitle>Compare products | ELVORYSA</PageTitle>
 <main class="shell inner-page">
     <PageHeader Title="Compare products" BreadcrumbLabel="Compare" Description="Compare up to four actual catalog products.">
         <Actions><a class="outline-btn" href="/shop">Explore products</a>
-        <button class="outline-btn" disabled="@Busy" @onclick="Clear">Clear all</button>
+        <button class="outline-btn" disabled="@(SelectionBusy || Items.Count==0)" @onclick="Clear">Clear all</button>
         </Actions>
     </PageHeader>
     @if(Error!="")
@@ -14,14 +18,31 @@
         <p class="catalog-error">@Error</p>
     }
     <section class="panel-box form-grid">
-        <div class="action-row">
-            <input placeholder="Search products" @bind="Query"/>
-            <button class="outline-btn" disabled="@Busy" @onclick="Search">Search</button>
-        </div>
-        <GlowSelect TItem="ProductDto" TValue="string" Items="@Choices.Items" TextSelector="@(x=>x.Name)" ValueSelector="@(x=>x.Slug)" @bind-Value="Selected" EmptyValue="@string.Empty" Placeholder="Select product"/>
-        <button class="black-btn" disabled="@(Busy||Selected==""||Items.Count>=4)" @onclick="Add">Add to compare</button>
+        <label for="compare-product-query">Search products</label>
+        <input id="compare-product-query" type="search" placeholder="Search products" @bind="Query" @bind:event="oninput"
+               @bind:after="SearchAfterTyping" maxlength="200" autocomplete="off" />
+        @if (ChoicesLoading)
+        {
+            <span role="status">Searching products…</span>
+        }
+        else if (SearchError != "")
+        {
+            <p class="catalog-error" role="alert">@SearchError <button type="button" @onclick="RetrySearch">Retry</button></p>
+        }
+        else if (Choices.Items.Count == 0)
+        {
+            <p role="status">No matching products.</p>
+        }
+        <GlowSelect TItem="ProductDto" TValue="string" Items="@Choices.Items" TextSelector="ProductLabel" ValueSelector="@(x=>x.Slug)"
+                    @bind-Value="Selected" EmptyValue="@string.Empty" Placeholder="Select product" Searchable="false"
+                    Disabled="@(ChoicesLoading || SelectionBusy || Choices.Items.Count==0)" />
+        <button class="black-btn" disabled="@(!CanAdd)" @onclick="Add">Add to compare</button>
     </section>
-    @if(Items.Count==0)
+    @if (Restoring)
+    {
+        <p role="status">Loading comparison…</p>
+    }
+    else if(Items.Count==0)
     {
         <div class="empty-state">
             <Icon Name="layers" Size="42"/>
@@ -45,7 +66,7 @@
                                 }
                                 <strong>@p.Name</strong>
                                 </a>
-                                <button class="text-link" @onclick="()=>Items.Remove(p)">Remove</button>
+                                <button class="text-link" disabled="@SelectionBusy" @onclick="()=>Remove(p)">Remove</button>
                             </th>
                         }
                     </tr>
@@ -98,68 +119,178 @@
 
 @code
 {
+    private const int Limit = 4;
+
+    [SupplyParameterFromQuery(Name = "items")]
+    public string? CompareItems { get; set; }
+
     private PageResult<ProductDto> Choices = new([], 0, 1, 24);
-    private List<PublicProductDetail> Items = [];
-    private string Query = "", Selected = "", Error = "";
-    private bool Busy;
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private readonly List<PublicProductDetail> Items = [];
+    private string Query = "", Selected = "", Error = "", SearchError = "";
+    private string? LoadedKey;
+    private CancellationTokenSource? SearchRequest, SelectionRequest;
+    private bool ChoicesLoading, Restoring, Adding, Initialized, Disposed;
+    private bool SelectionBusy => Restoring || Adding;
+    private bool CanAdd => !ChoicesLoading && !SelectionBusy && Selected != "" && Items.Count < Limit
+        && Choices.Items.Any(x => x.Slug == Selected) && Items.All(x => x.Slug != Selected);
+
+    protected override Task OnParametersSetAsync()
     {
-        if (firstRender)
-        {
-            await Search();
-            StateHasChanged();
-        }
+        var restore = RestoreSelection();
+        if (Initialized) return restore;
+        Initialized = true;
+        return Task.WhenAll(restore, Search());
     }
 
-    private async Task Search()
+    private static string[] ParseSlugs(string? value)
     {
-        if (Busy)
-            return;
-        Busy = true;
+        if (string.IsNullOrEmpty(value) || value.Length > Limit * 221) return [];
+        return value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(s => s.Length <= 220 && s.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))
+            .Distinct(StringComparer.Ordinal)
+            .Take(Limit)
+            .ToArray();
+    }
+
+    private static string ProductLabel(ProductDto p) =>
+        string.IsNullOrWhiteSpace(p.Brand) ? p.Name : $"{p.Name} · {p.Brand}";
+
+    private async Task RestoreSelection()
+    {
+        var slugs = ParseSlugs(CompareItems);
+        var key = string.Join(",", slugs);
+        if (LoadedKey == key || Disposed) return;
+        LoadedKey = key;
+        SelectionRequest?.Cancel();
+        using var request = new CancellationTokenSource();
+        SelectionRequest = request;
+        var ct = request.Token;
+        Adding = false;
+        Restoring = slugs.Length > 0;
         Error = "";
+        Items.Clear();
         try
         {
-            Choices = await Api.Get<PageResult<ProductDto>>("products" + UiApi.Query(("q", Query)));
-            Selected = "";
-        }
-        catch (UiApiException e)
-        {
-            Error = e.Message;
-        }
-        catch
-        {
-            Error = "Could not load products.";
+            var products = await Task.WhenAll(slugs.Select(s => ReadProduct(s, ct)));
+            if (ct.IsCancellationRequested) return;
+            Items.AddRange(products.OfType<PublicProductDetail>());
+            if (Items.Count < slugs.Length)
+                Error = "Some products in this comparison are unavailable.";
         }
         finally
         {
-            Busy = false;
+            if (ReferenceEquals(SelectionRequest, request))
+            {
+                SelectionRequest = null;
+                Restoring = false;
+            }
+        }
+    }
+
+    private async Task<PublicProductDetail?> ReadProduct(string slug, CancellationToken ct)
+    {
+        try { return await Catalog.GetProductAsync(slug, ct); }
+        catch (Exception) { return null; }
+    }
+
+    private Task SearchAfterTyping() => Search(debounce: true);
+    private Task RetrySearch() => Search();
+
+    private async Task Search(bool debounce = false)
+    {
+        if (Disposed) return;
+        SearchRequest?.Cancel();
+        using var request = new CancellationTokenSource();
+        SearchRequest = request;
+        var ct = request.Token;
+        var query = Query.Trim();
+        ChoicesLoading = true;
+        SearchError = "";
+        Selected = "";
+        try
+        {
+            if (debounce) await Task.Delay(300, ct);
+            var result = await Catalog.GetProductsAsync(UiApi.Query(("q", query)), ct);
+            if (!ct.IsCancellationRequested) Choices = result;
+        }
+        catch (Exception)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                Choices = new([], 0, 1, 24);
+                SearchError = "Could not load products.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(SearchRequest, request))
+            {
+                SearchRequest = null;
+                ChoicesLoading = false;
+            }
         }
     }
 
     private async Task Add()
     {
-        if (Busy || Selected == "" || Items.Count >= 4 || Items.Any(x => x.Slug == Selected))
-            return;
-        Busy = true;
+        if (!CanAdd || Disposed) return;
+        var slug = Selected;
+        using var request = new CancellationTokenSource();
+        SelectionRequest = request;
+        var ct = request.Token;
+        Adding = true;
         Error = "";
         try
         {
-            Items.Add(await Api.Get<PublicProductDetail>("products/" + Uri.EscapeDataString(Selected)));
+            var product = await ReadProduct(slug, ct);
+            if (ct.IsCancellationRequested) return;
+            if (product is null)
+            {
+                Error = "Could not load product.";
+                return;
+            }
+            Items.Add(product);
             Selected = "";
-        }
-        catch (UiApiException e)
-        {
-            Error = e.Message;
-        }
-        catch
-        {
-            Error = "Could not load product.";
+            SaveSelection();
         }
         finally
         {
-            Busy = false;
+            if (ReferenceEquals(SelectionRequest, request))
+            {
+                SelectionRequest = null;
+                Adding = false;
+            }
         }
     }
 
-    private void Clear() => Items.Clear();
+    private void SaveSelection()
+    {
+        LoadedKey = string.Join(",", Items.Select(x => x.Slug));
+        var uri = Nav.GetUriWithQueryParameter("items", LoadedKey == "" ? null : LoadedKey);
+        if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
+    }
+
+    private void Remove(PublicProductDetail product)
+    {
+        if (!SelectionBusy && Items.Remove(product))
+        {
+            Error = "";
+            SaveSelection();
+        }
+    }
+
+    private void Clear()
+    {
+        if (SelectionBusy) return;
+        Items.Clear();
+        Selected = Error = "";
+        SaveSelection();
+    }
+
+    public void Dispose()
+    {
+        Disposed = true;
+        SearchRequest?.Cancel();
+        SelectionRequest?.Cancel();
+    }
 }
