@@ -243,6 +243,18 @@ public sealed class CommerceDatabaseTests
         db.CouponProducts.AddRange(new Elvorysa.Domain.Marketing.CouponProduct{CouponId=manualCoupon.Id,ProductId=product},new Elvorysa.Domain.Marketing.CouponProduct{CouponId=automaticCoupon.Id,ProductId=product});
         await db.SaveChangesAsync(ct);db.ChangeTracker.Clear();
         options.Value.CouponsEnabled=true;options.Value.AutomaticPromotionsEnabled=true;
+        var marketing = new Elvorysa.Persistence.Marketing.MarketingService(db, clock, options);
+        var promo = new CouponInput { Code = "QA" + suffix[..12], DiscountValue = 15, ProductIds = [product], IsActive = false };
+        var savedPromo = await marketing.SaveCoupon(null, promo, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<GatewayConfigurationException>(() => checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct));
+        promo.IsActive = true;
+        await marketing.SaveCoupon(savedPromo.Id, promo, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.Equal(187m, (await checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct)).Total);
+        await marketing.ArchiveCoupon(savedPromo.Id, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<GatewayConfigurationException>(() => checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct));
         var couponQuote=await checkout.Quote(customer.Id,new(items,shipping.Id,manualCoupon.Code.ToLowerInvariant()),ct);
         Assert.Equal(manualCoupon.Code,couponQuote.CouponCode);Assert.Equal(20m,couponQuote.Discount);Assert.Equal(198m,couponQuote.Total);Assert.False(couponQuote.AutomaticPromotion);
         var automaticQuote=await checkout.Quote(customer.Id,new(items,shipping.Id),ct);
