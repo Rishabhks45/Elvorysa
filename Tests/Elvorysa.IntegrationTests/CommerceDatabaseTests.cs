@@ -229,14 +229,16 @@ public sealed class CommerceDatabaseTests
             new AttributeInput("CI dropdown " + suffix, "dropdown_" + suffix, CatalogAttributeType.Dropdown), admin.Id, ct);
         var disabledChoiceInput = new AttributeValueInput(dropdown, "Hidden choice", IsActive: false);
         var disabledChoice = await catalog.SaveAttributeValueAsync(null, disabledChoiceInput, admin.Id, ct);
-        await catalog.SaveCategoryAttributeAsync(null, new CategoryAttributeInput(category, dropdown), admin.Id, ct);
+        var dropdownCategory = await catalog.SaveCategoryAsync(null,
+            new CategoryInput("CI dropdown category " + suffix, "ci-dropdown-category-" + suffix), admin.Id, ct);
+        await catalog.SaveCategoryAttributeAsync(null, new CategoryAttributeInput(dropdownCategory, dropdown), admin.Id, ct);
         db.ChangeTracker.Clear();
         Assert.False((await db.AttributeValues.AsNoTracking().SingleAsync(x => x.Id == disabledChoice, ct)).IsActive);
-        var effectiveDropdown = Assert.Single(await catalog.EffectiveAttributesAsync(category, ct), x => x.AttributeId == dropdown);
+        var effectiveDropdown = Assert.Single(await catalog.EffectiveAttributesAsync(dropdownCategory, ct), x => x.AttributeId == dropdown);
         Assert.DoesNotContain(effectiveDropdown.Values, x => x.Id == disabledChoice);
         await catalog.SaveAttributeValueAsync(disabledChoice, disabledChoiceInput with { IsActive = true }, admin.Id, ct);
         db.ChangeTracker.Clear();
-        effectiveDropdown = Assert.Single(await catalog.EffectiveAttributesAsync(category, ct), x => x.AttributeId == dropdown);
+        effectiveDropdown = Assert.Single(await catalog.EffectiveAttributesAsync(dropdownCategory, ct), x => x.AttributeId == dropdown);
         Assert.Contains(effectiveDropdown.Values, x => x.Id == disabledChoice);
 
         // Legacy duplicate masters remain physically separate, but their storefront
