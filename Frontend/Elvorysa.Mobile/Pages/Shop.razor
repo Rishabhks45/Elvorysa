@@ -26,12 +26,12 @@
             <option value="">All categories</option>
             @foreach (var item in Masters?.Categories ?? []) { <option value="@item.Id">@CategoryLabel(item)</option> }
         </select></label>
-        <label>Brand<select @bind="Brand"><option value="">All brands</option>
+        <label>Brand<select @bind="Brand" @bind:after="RefreshFilters"><option value="">All brands</option>
             @foreach (var item in Masters?.Brands ?? []) { <option value="@item.Id">@item.Name</option> }
         </select></label>
-        <label>Sort by<select @bind="Sort"><option value="name">Name A–Z</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="newest">Newest arrivals</option></select></label>
-        <label>Minimum price ₹<input type="number" min="0" step="0.01" @bind="MinPrice" /></label>
-        <label>Maximum price ₹<input type="number" min="0" step="0.01" @bind="MaxPrice" /></label>
+        <label>Sort by<select @bind="Sort" @bind:after="RefreshFilters"><option value="name">Name A–Z</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="newest">Newest arrivals</option></select></label>
+        <label>Minimum price ₹<input type="number" min="0" step="0.01" @bind="MinPrice" @bind:event="oninput" @bind:after="DebouncedFilters" /></label>
+        <label>Maximum price ₹<input type="number" min="0" step="0.01" @bind="MaxPrice" @bind:event="oninput" @bind:after="DebouncedFilters" /></label>
         @if (MetadataBusy) { <div class="skeleton detail-lines" role="status" aria-label="Loading filters"></div> }
         @foreach (var group in Metadata?.Attributes ?? [])
         {
@@ -42,11 +42,12 @@
                 </select>
             </label>
         }
-        <button class="primary" disabled="@MetadataBusy" @onclick="Apply">Apply filters</button>
-        <button class="subtle" disabled="@MetadataBusy" @onclick="Reset">Clear filters</button>
+        @if (Error is not null) { <p class="notice" role="alert">@Error</p> }
+        else { <p role="status">@(Busy ? "Updating results…" : $"{Total} products")</p> }
+        <button class="subtle" @onclick="Reset">Clear filters</button>
     </section>
 }
-@if (Error is not null) { <p class="notice" role="alert">@Error <button @onclick="Retry" disabled="@Busy">Retry</button></p> }
+@if (Error is not null && !FilterOpen) { <p class="notice" role="alert">@Error <button @onclick="Retry" disabled="@Busy">Retry</button></p> }
 @if (Busy && Items.Count == 0) { <ProductSkeleton Count="4" /> }
 else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search" Title="No products found" Description="Try a different search or adjust your filters." /> }
 <div class="products" aria-busy="@Busy">
@@ -92,7 +93,7 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
     }
     private Task More() => Load(Active with { Page = Page + 1 });
     private Task Retry() => Failed is { } failed ? Load(failed) : Search();
-    private async Task Load(ProductSearch search)
+    private async Task Load(ProductSearch search, bool debounce = false)
     {
         if (search.Page > 1 && Busy) return;
         productRequest?.Cancel(); productRequest?.Dispose();
@@ -101,6 +102,12 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
         Busy = true; Error = null; Failed = null;
         try
         {
+            if (debounce) await Task.Delay(300, ct);
+            if (search.MinPrice < 0 || search.MaxPrice < 0 || search.MinPrice > search.MaxPrice)
+            {
+                Error = "Check the price range.";
+                return;
+            }
             var result = await Api.ProductsAsync(search, ct);
             if (ct.IsCancellationRequested) return;
             if (search.Page == 1) Items.Clear();
@@ -111,9 +118,13 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
         catch (Exception) when (ct.IsCancellationRequested) { }
         finally { if (ReferenceEquals(productRequest, cts)) Busy = false; }
     }
-    private async Task Suggest(ChangeEventArgs e)
+    private Task Suggest(ChangeEventArgs e)
     {
         Query = e.Value?.ToString() ?? "";
+        return Task.WhenAll(Load(Draft(), debounce: true), LoadSuggestions());
+    }
+    private async Task LoadSuggestions()
+    {
         suggestionRequest?.Cancel(); suggestionRequest?.Dispose();
         var cts = suggestionRequest = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var ct = cts.Token; Suggestions = [];
@@ -140,7 +151,8 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
     private async Task ChangeCategory(ChangeEventArgs e)
     {
         Category = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
-        Filters.Clear(); MinPrice = MaxPrice = null; await LoadMetadata();
+        Filters.Clear();
+        await Task.WhenAll(LoadMetadata(), RefreshFilters());
     }
     private async Task LoadMetadata()
     {
@@ -165,21 +177,19 @@ else if (!Busy && Error is null && Items.Count == 0) { <EmptyState Icon="search"
         { names.Insert(0, row.Name); parent = row.ParentId; }
         return string.Join(" / ", names);
     }
-    private void SetFilter(Guid id, string value)
+    private Task SetFilter(Guid id, string value)
     {
         if (value.Length == 0) Filters.Remove(id);
         else if (Filters.Count < 12 || Filters.ContainsKey(id)) Filters[id] = value;
-        else FilterError = "Select at most 12 attributes.";
+        else { FilterError = "Select at most 12 attributes."; return Task.CompletedTask; }
+        return RefreshFilters();
     }
-    private async Task Apply()
+    private Task RefreshFilters() => Search();
+    private Task DebouncedFilters() => Load(Draft(), debounce: true);
+    private Task Reset()
     {
-        if (MinPrice < 0 || MaxPrice < 0 || (MinPrice.HasValue && MaxPrice.HasValue && MinPrice > MaxPrice)) { FilterError = "Check the price range."; return; }
-        CloseFilters(); await Search();
-    }
-    private async Task Reset()
-    {
-        Category = Brand = null; MinPrice = MaxPrice = null; Sort = "name"; Filters.Clear();
-        CloseFilters(); await Search();
+        Category = Brand = null; MinPrice = MaxPrice = null; Sort = "name"; Query = ""; Filters.Clear();
+        return Task.WhenAll(LoadMetadata(), RefreshFilters());
     }
     public void Dispose()
     {

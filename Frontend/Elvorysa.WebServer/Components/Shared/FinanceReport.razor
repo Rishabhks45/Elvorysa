@@ -1,6 +1,7 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject IJSRuntime JS
+@implements IDisposable
 <PageTitle>@Heading | ELVORYSA</PageTitle>
 <div class="page-heading">
     <div>
@@ -10,22 +11,21 @@
     <a class="outline-btn" href="/admin/reports">Reports overview</a>
 </div>
 <section class="panel-box">
-    <form class="portal-toolbar finance-filters" @onsubmit="Search" @onsubmit:preventDefault>
-        <label>From (IST)<input type="date" required @bind="From"/></label>
-        <label>To (IST)<input type="date" required @bind="To"/></label>
+    <div class="portal-toolbar finance-filters">
+        <label>From (IST)<input type="date" required @bind="From" @bind:after="Search"/></label>
+        <label>To (IST)<input type="date" required @bind="To" @bind:after="Search"/></label>
         <label>
-            Mode<select @bind="Mode"><option value="@PaymentGatewayMode.Live">Live</option>
+            Mode<select @bind="Mode" @bind:after="Search"><option value="@PaymentGatewayMode.Live">Live</option>
             <option value="@PaymentGatewayMode.Test">Test</option>
             </select>
         </label>
-        <label>Search<input maxlength="200" placeholder="@SearchHint" @bind="Query"/></label>
-        <button type="submit" class="outline-btn" disabled="@Busy">Apply filters</button>
-    </form>
+        <label>Search<input maxlength="200" placeholder="@SearchHint" @bind="Query" @bind:event="oninput" @bind:after="DebouncedSearch"/></label>
+    </div>
     @if(Error!="")
     {
         <p class="catalog-error" role="alert">@Error</p>
     }
-    @if(Busy&&!InitialLoading&&!(Rows.Count==0))
+    @if((Busy||ReportBusy)&&!InitialLoading&&!(Rows.Count==0))
     {
         <LoadingIndicator Label="Refreshing data…"/>
     }
@@ -55,7 +55,7 @@
                 </tr>
             </thead>
             <tbody>
-                @if((InitialLoading||Busy)&&Rows.Count==0)
+                @if((InitialLoading||Busy||ReportBusy)&&Rows.Count==0)
                 {
                     <TableSkeletonRows Columns="@(Headers.Length+((Kind=="sales"||Kind=="invoices")?1:0))" Rows="5"/>
                 }
@@ -70,8 +70,8 @@
                         {
                             <td><div class="action-row">
                                 <a class="outline-btn" href="@("/admin/orders/"+row.Id)">View order</a>
-                                <button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Preview(row.Id)">Order preview</button>
-                                @if(Kind=="invoices"){<button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>DownloadInvoice(row.Id)"><Icon Name="download" Size="16"/> Download PDF</button>}
+                                <button type="button" class="outline-btn" disabled="@(Busy||ReportBusy)" @onclick="()=>Preview(row.Id)">Order preview</button>
+                                @if(Kind=="invoices"){<button type="button" class="outline-btn" disabled="@(Busy||ReportBusy)" @onclick="()=>DownloadInvoice(row.Id)"><Icon Name="download" Size="16"/> Download PDF</button>}
                             </div></td>
                         }
                     </tr>
@@ -79,13 +79,13 @@
             </tbody>
         </table>
     </div>
-    @if(!InitialLoading&&!Busy&&TotalCount==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&!ReportBusy&&TotalCount==0&&Error=="")
     {
         <div class="empty-state">
             @(Kind=="invoices"?(LoadedMode==PaymentGatewayMode.Test?"Test payments cannot receive statutory GST invoices. Review the paid order in Test sales reports.":"No issued invoices in this date range. Open an eligible paid Live order to issue an invoice."):"No records in this date range and payment mode.")
         </div>
     }
-    <GlowPagination Page="@CurrentPage" PageSize="@PageSize" TotalCount="@TotalCount" Disabled="@Busy" PageChanged="Go"/>
+    <GlowPagination Page="@CurrentPage" PageSize="@PageSize" TotalCount="@TotalCount" Disabled="@(Busy||ReportBusy)" PageChanged="Go"/>
 </section>
 @if(PreviewOpen)
 {
@@ -174,7 +174,8 @@
     private string AppliedQuery = "";
     private int CurrentPage = 1, PageSize = 24, TotalCount;
     private string Query = "", Error = "", PreviewError = "";
-    private bool Busy, PreviewOpen;
+    private bool Busy, ReportBusy, PreviewOpen;
+    private CancellationTokenSource? ReportRequest;
     private FinanceInvoicePreview? PreviewData;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -190,68 +191,85 @@
 
     private static string Date(DateTimeOffset d) => d.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy HH:mm");
 
-    private void Apply<T>(PageResult<T> p, Func<T, Row> map)
+    private void Apply<T>(PageResult<T> p, Func<T, Row> map, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested) return;
         Rows = p.Items.Select(map).ToList();
         CurrentPage = p.Page;
         PageSize = p.PageSize;
         TotalCount = p.TotalCount;
     }
 
-    private async Task Search()
+    private Task Search() => Refresh(false);
+    private Task DebouncedSearch() => Refresh(true);
+
+    private Task Refresh(bool debounce)
     {
-        if (Busy)
-            return;
+        ClosePreview();
         AppliedFrom = From;
         AppliedTo = To;
         AppliedQuery = Query;
-        LoadedMode = Mode;
-        await Load(1);
+        return Load(1, debounce);
     }
 
     private async Task Go(int page)
     {
-        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * PageSize >= TotalCount)
+        if (Busy || ReportBusy || page < 1 || page > 10000 || (long)(page - 1) * PageSize >= TotalCount)
             return;
         await Load(page);
     }
 
-    private async Task Load(int page)
+    private async Task Load(int page, bool debounce = false)
     {
-        Busy = true;
+        ReportRequest?.Cancel();
+        using var request = new CancellationTokenSource();
+        ReportRequest = request;
+        var ct = request.Token;
+        ReportBusy = true;
         Error = "";
-        Rows = [];
-        TotalCount = 0;
+        var mode = Mode;
         try
         {
-            var url = "admin/finance/" + Kind + UiApi.Query(("from", AppliedFrom.ToString("yyyy-MM-dd")), ("to", AppliedTo.ToString("yyyy-MM-dd")), ("mode", LoadedMode.ToString()), ("page", page.ToString()), ("q", AppliedQuery));
+            if (debounce) await Task.Delay(300, ct);
+            if (AppliedFrom > AppliedTo)
+            {
+                Error = "From date must be on or before To date.";
+                return;
+            }
+            var url = "admin/finance/" + Kind + UiApi.Query(("from", AppliedFrom.ToString("yyyy-MM-dd")), ("to", AppliedTo.ToString("yyyy-MM-dd")), ("mode", mode.ToString()), ("page", page.ToString()), ("q", AppliedQuery));
             switch (Kind)
             {
                 case "products":
-                    Apply(await Api.Get<PageResult<FinanceProduct>>(url), x => new(Guid.Empty, [x.Sku, x.ProductName, x.BrandName, x.Units.ToString(), Money(x.GrossLineTotal), Money(x.Tax)]));
+                    Apply(await Api.Get<PageResult<FinanceProduct>>(url), x => new(Guid.Empty, [x.Sku, x.ProductName, x.BrandName, x.Units.ToString(), Money(x.GrossLineTotal), Money(x.Tax)]), ct);
                     break;
                 case "customers":
-                    Apply(await Api.Get<PageResult<FinanceCustomer>>(url), x => new(x.UserId ?? Guid.Empty, [x.Name, x.PaidOrders.ToString(), Money(x.Captured), Money(x.CreditsApplied), Money(x.GrossSettled), Date(x.LastPaidAt)]));
+                    Apply(await Api.Get<PageResult<FinanceCustomer>>(url), x => new(x.UserId ?? Guid.Empty, [x.Name, x.PaidOrders.ToString(), Money(x.Captured), Money(x.CreditsApplied), Money(x.GrossSettled), Date(x.LastPaidAt)]), ct);
                     break;
                 case "invoices":
-                    Apply(await Api.Get<PageResult<FinanceInvoice>>(url), x => new(x.OrderId, [x.InvoiceNumber, x.OrderNumber, Date(x.InvoiceDate), Money(x.Total)]));
+                    Apply(await Api.Get<PageResult<FinanceInvoice>>(url), x => new(x.OrderId, [x.InvoiceNumber, x.OrderNumber, Date(x.InvoiceDate), Money(x.Total)]), ct);
                     break;
                 default:
-                    Apply(await Api.Get<PageResult<FinanceSale>>(url), x => new(x.OrderId, [x.OrderNumber, Date(x.PaidAt), Money(x.Subtotal), Money(x.Tax), Money(x.Shipping), Money(x.Discount), Money(x.Captured), Money(x.StoreCreditsApplied), Money(x.LifetimeRefunded), Money(x.WalletRefunded), Money(x.LoyaltyRefunded), Money(x.GiftCardRefunded), x.PaymentMethod, x.PaymentStatus]));
+                    Apply(await Api.Get<PageResult<FinanceSale>>(url), x => new(x.OrderId, [x.OrderNumber, Date(x.PaidAt), Money(x.Subtotal), Money(x.Tax), Money(x.Shipping), Money(x.Discount), Money(x.Captured), Money(x.StoreCreditsApplied), Money(x.LifetimeRefunded), Money(x.WalletRefunded), Money(x.LoyaltyRefunded), Money(x.GiftCardRefunded), x.PaymentMethod, x.PaymentStatus]), ct);
                     break;
             }
+            if (!ct.IsCancellationRequested) LoadedMode = mode;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if (!ct.IsCancellationRequested) Error = e.Message;
         }
         catch
         {
-            Error = "Unable to load finance report.";
+            if (!ct.IsCancellationRequested) Error = "Unable to load finance report.";
         }
         finally
         {
-            Busy = false;
+            if (ReferenceEquals(ReportRequest, request))
+            {
+                ReportRequest = null;
+                ReportBusy = false;
+            }
         }
     }
 
@@ -294,6 +312,8 @@
             Busy = false;
         }
     }
+
+    public void Dispose() => ReportRequest?.Cancel();
 
     private void ClosePreview()
     {
