@@ -15,7 +15,7 @@
             </button>
             <img class="store-signin-logo" src="/images/brand/elvorysa-horizontal.svg" alt="Elvorysa" decoding="async" />
             <h2 id="store-signin-title">@(Register ? "Create your account" : "Log in or sign up")</h2>
-            <p class="store-signin-intro">Save your favourites, keep your bag and check out faster.</p>
+            <p class="store-signin-intro">@(OrdersDestination(Nav.Uri) is not null ? "Sign in to track deliveries and view your orders and invoices." : "Save your favourites, keep your bag and check out faster.")</p>
             @if (!string.IsNullOrEmpty(Error))
             {
                 <p class="catalog-error" role="alert">@Error</p>
@@ -39,7 +39,7 @@
             </form>
             <div class="store-signin-links">
                 <button type="button" class="text-link" disabled="@Busy" @onclick="ToggleMode">@(Register ? "Already have an account? Sign in" : "New here? Create an account")</button>
-                <button type="button" class="text-link" disabled="@Busy" @onclick="Dismiss">Continue shopping</button>
+                <button type="button" class="text-link" disabled="@Busy" @onclick="ContinueShopping">Continue shopping</button>
             </div>
         </div>
     </dialog>
@@ -52,13 +52,14 @@
     private ElementReference Dialog;
     private bool Open, Presented, Register, Busy, AutoChecked, Checking, Disposed, Interactive;
     private string Email = "", Password = "", FirstName = "", LastName = "", Error = "";
-    private string? Destination, Origin;
+    private string? Destination, Origin, ProtectedOffered;
     private Func<Task>? AfterSignIn;
 
     protected override void OnInitialized()
     {
         Popup.OpenRequested += RequestOpen;
         Nav.LocationChanged += LocationChanged;
+        Session.Changed += SessionChanged;
     }
 
     private bool RequestOpen(string? destination, Func<Task>? afterSignIn)
@@ -69,10 +70,16 @@
         Origin = Nav.Uri;
         AfterSignIn = afterSignIn;
         AutoChecked = true;
+        ProtectedOffered = OrdersDestination(Nav.Uri);
         Register = false;
         Open = true;
         _ = InvokeAsync(StateHasChanged);
         return true;
+    }
+
+    private void SessionChanged()
+    {
+        if (!Disposed) _ = InvokeAsync(StateHasChanged);
     }
 
     private void LocationChanged(object? sender, LocationChangedEventArgs args)
@@ -80,6 +87,8 @@
         if (Disposed) return;
         _ = InvokeAsync(async () =>
         {
+            if (ProtectedOffered != OrdersDestination(Nav.Uri))
+                ProtectedOffered = null;
             if (Open && Origin != Nav.Uri)
                 await Close();
             if (!Disposed) StateHasChanged();
@@ -100,24 +109,53 @@
             catch (JSException) { await Close(); }
             return;
         }
-        if (!AutoOffer || AutoChecked || Checking || !IsProductPage(Nav.Uri)) return;
+        if (Open || Checking || !AutoOffer) return;
+        var page = Nav.Uri;
+        var orders = OrdersDestination(page);
+        var productOffer = orders is null && !AutoChecked && IsProductPage(page);
+        if (!productOffer && (orders is null || ProtectedOffered == orders || Session.User is not null)) return;
         Checking = true;
         try
         {
-            var page = Nav.Uri;
             await Session.EnsureAsync();
-            if (Disposed || Nav.Uri != page) return;
-            if (Session.User is null && !Open && await JS.InvokeAsync<string?>("sessionStorage.getItem", SeenKey) is null
-                && !Disposed && Nav.Uri == page)
+            if (Disposed || Nav.Uri != page || Session.User is not null || Open) return;
+            if (orders is not null)
+                RequestOpen(orders, null);
+            else if (await JS.InvokeAsync<string?>("sessionStorage.getItem", SeenKey) is null
+                && !Disposed && Nav.Uri == page && !Open)
                 RequestOpen(null, null);
-            AutoChecked = true;
         }
-        catch (Exception) { AutoChecked = true; } // Browsing must never depend on the optional prompt.
-        finally { Checking = false; }
+        catch (Exception) { /* Keep the manual sign-in link available if the popup cannot open. */ }
+        finally
+        {
+            Checking = false;
+            if (productOffer && Nav.Uri == page) AutoChecked = true;
+            if (!Disposed && Nav.Uri != page) StateHasChanged();
+        }
     }
 
     internal static bool IsProductPage(string uri) =>
         new Uri(uri).AbsolutePath.StartsWith("/product/", StringComparison.OrdinalIgnoreCase);
+
+    internal static string? OrdersDestination(string uri)
+    {
+        var page = new Uri(uri);
+        const string orders = "/account/orders";
+        var path = page.AbsolutePath.TrimEnd('/');
+        if (path.Equals(orders, StringComparison.OrdinalIgnoreCase)
+            || (path.StartsWith(orders + "/", StringComparison.OrdinalIgnoreCase)
+                && Guid.TryParseExact(path[(orders.Length + 1)..], "D", out _)))
+            return page.PathAndQuery;
+        return null;
+    }
+
+    private async Task ContinueShopping()
+    {
+        if (Busy) return;
+        var leaveOrders = OrdersDestination(Nav.Uri) is not null;
+        await Close();
+        if (leaveOrders) Nav.NavigateTo("/shop");
+    }
 
     private void ToggleMode()
     {
@@ -187,5 +225,6 @@
         Disposed = true;
         Popup.OpenRequested -= RequestOpen;
         Nav.LocationChanged -= LocationChanged;
+        Session.Changed -= SessionChanged;
     }
 }

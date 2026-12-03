@@ -20,7 +20,7 @@
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
-        <CustomerSignInPrompt Title="Sign in to view order details" Description="Sign in or create an account to review items, invoice, and delivery status for this order." IconName="package" StaffRestricted="@Session.Staff"/>
+        <CustomerSignInPrompt Title="Sign in to view order details" Description="Sign in or create an account to review items, invoice, and delivery status for this order." IconName="package" StaffRestricted="@Session.Staff" OrdersPopup="true"/>
     }
     else
     {
@@ -280,7 +280,15 @@
         }
         catch (UiApiException e)when (e.Status == 401)
         {
-            if(version==RouteVersion)AuthRequired = true;
+            if(version==RouteVersion)
+            {
+                AuthRequired = true;
+                if (Session.User is not null)
+                {
+                    try { await Session.LoadAsync(); }
+                    catch (UiApiException) { /* The manual sign-in link remains available. */ }
+                }
+            }
         }
         catch (UiApiException e) when (e.Status is 403 or 404)
         {

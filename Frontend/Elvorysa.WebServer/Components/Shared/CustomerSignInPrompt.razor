@@ -13,6 +13,17 @@
         SecondaryHref="/shop"
         SecondaryLabel="Return to store" />
 }
+else if (OrdersPopup)
+{
+    <section class="panel-box empty-state">
+        <h2>@Title</h2>
+        <p>@Description</p>
+        <div class="action-row" style="justify-content:center">
+            <StoreSignInLink Href="@Href("/login")" Destination="@ReturnPath" CssClass="black-btn">Sign in</StoreSignInLink>
+            <a class="outline-btn" href="/shop">Continue shopping</a>
+        </div>
+    </section>
+}
 else
 {
     <RouteStatusPanel
@@ -39,6 +50,7 @@ else
     [Parameter] public string Description { get; set; } = "Please sign in with your ELVORYSA account to continue.";
     [Parameter] public string IconName { get; set; } = "user";
     [Parameter] public bool StaffRestricted { get; set; }
+    [Parameter] public bool OrdersPopup { get; set; }
 
     private string ReturnPath
     {

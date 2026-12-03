@@ -12,7 +12,7 @@
     }
     else if(AuthRequired||Session.User is null||Session.Staff)
     {
-        <CustomerSignInPrompt Title="Sign in to view your orders" Description="Track deliveries, view order invoices, and manage your ELVORYSA purchases." IconName="bag" StaffRestricted="@Session.Staff"/>
+        <CustomerSignInPrompt Title="Sign in to view your orders" Description="Track deliveries, view order invoices, and manage your ELVORYSA purchases." IconName="bag" StaffRestricted="@Session.Staff" OrdersPopup="true"/>
     }
     else
     {
@@ -137,6 +137,11 @@
         catch (UiApiException e)when (e.Status == 401)
         {
             AuthRequired = true;
+            if (Session.User is not null)
+            {
+                try { await Session.LoadAsync(); }
+                catch (UiApiException) { /* The manual sign-in link remains available. */ }
+            }
         }
         catch
         {
