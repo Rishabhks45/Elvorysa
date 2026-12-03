@@ -32,7 +32,7 @@
         </aside>
         <div>
             <div class="catalog-toolbar">
-                @if(Busy)
+                @if(ShowProductLoader)
                 {
                     <span role="status">Loading products…</span>
                 }
@@ -42,11 +42,11 @@
                 }
                 <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@Busy"/>
             </div>
-            @if(Busy && Data.Items.Count==0)
+            @if(ShowProductLoader && Data.Items.Count==0)
             {
                 <LoadingContent Kind="products" Count="8" Label="Loading products…"/>
             }
-            else if(!Busy&&Data.Items.Count==0&&Error=="")
+            else if(!ShowProductLoader&&Data.Items.Count==0&&Error=="")
             {
                 <div class="empty-state">
                     <Icon Name="search" Size="48"/>
@@ -56,7 +56,7 @@
             }
             @if(Data.Items.Count>0)
             {
-                @if(Busy){<LoadingIndicator Label="Refreshing products…"/>}
+                @if(ShowProductLoader){<LoadingIndicator Label="Refreshing products…"/>}
                 <div class="product-grid grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6" aria-busy="@Busy">
                     @foreach(var p in Data.Items)
                     {
@@ -64,7 +64,7 @@
                     }
                 </div>
             }
-            @if(!Busy && Error=="")
+            @if(!ShowProductLoader && Error=="")
             {
                 <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="products" PageChanged="GoToPage" />
             }
@@ -93,7 +93,8 @@
     private Guid? SelectedCategory, SelectedBrand;
     private decimal? MinPrice, MaxPrice;
     private int Page = 1;
-    private bool Busy = true, MasterLoaded, FiltersReady;
+    private bool Busy = true, MasterLoaded, FiltersReady, QuietPriceRefresh;
+    private bool ShowProductLoader => Busy && !QuietPriceRefresh;
     private CancellationTokenSource? ProductRequest;
     private (string? Query, Guid? Category, Guid? Brand, string? CategoryName, decimal? MaxPrice)? LastParameters;
     private PersistingComponentStateSubscription? PersistSubscription;
@@ -116,7 +117,7 @@
         RouteCancellation?.Dispose();
         PersistSubscription?.Dispose();
     }
-    private string CatalogDescription => Busy ? "Loading products…" : Error != "" ? "Products unavailable" : $"{Data.TotalCount} products to discover";
+    private string CatalogDescription => ShowProductLoader ? "Loading products…" : Error != "" ? "Products unavailable" : $"{Data.TotalCount} products to discover";
     private decimal PriceCeiling => Math.Max(1m, Math.Ceiling(Math.Max(Metadata.MaxPrice, MaxPrice ?? 0)));
     private string Heading => !string.IsNullOrWhiteSpace(InitialQuery) ? "Search results" : Categories.FirstOrDefault(x => x.Id == SelectedCategory)?.Name ?? "Products";
     private static string SortLabel(string s) => s switch
@@ -166,7 +167,7 @@
     {
         if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
             MaxPrice = value >= PriceCeiling ? null : value;
-        return DebouncedSearch();
+        return Refresh(debounce: true, quiet: true);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -180,6 +181,7 @@
         RouteCancellation=new CancellationTokenSource();
         Error="";
         FiltersReady = false;
+        QuietPriceRefresh = false;
         Query = InitialQuery ?? "";
         SelectedCategory = CategoryId;
         SelectedBrand = BrandId;
@@ -296,11 +298,11 @@
     private Task Search() => Refresh(false);
     private Task DebouncedSearch() => Refresh(true);
 
-    private Task Refresh(bool debounce)
+    private Task Refresh(bool debounce, bool quiet = false)
     {
         if (!FiltersReady) return Task.CompletedTask;
         Page = 1;
-        return Load(debounce: debounce);
+        return Load(debounce: debounce, quiet: quiet);
     }
 
     private Task Reset()
@@ -320,13 +322,14 @@
         await Load();
     }
 
-    private async Task Load(bool manageBusy = true, bool debounce = false)
+    private async Task Load(bool manageBusy = true, bool debounce = false, bool quiet = false)
     {
         var version = RouteVersion;
         ProductRequest?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(RouteToken);
         ProductRequest = request;
         var ct = request.Token;
+        QuietPriceRefresh = quiet;
         if (manageBusy) Busy = true;
         Error = "";
         try
@@ -357,7 +360,11 @@
             if (ReferenceEquals(ProductRequest, request))
             {
                 ProductRequest = null;
-                if (manageBusy && version == RouteVersion) Busy = false;
+                if (version == RouteVersion)
+                {
+                    QuietPriceRefresh = false;
+                    if (manageBusy) Busy = false;
+                }
             }
         }
     }
