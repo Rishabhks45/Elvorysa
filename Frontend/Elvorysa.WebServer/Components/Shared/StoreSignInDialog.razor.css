@@ -21,7 +21,7 @@
 
 .store-signin-dialog::backdrop { background: rgb(48 37 34 / 49%); }
 .store-signin-content { position: relative; padding: 30px 32px 24px; border-top: 4px solid var(--signin-wine); }
-.store-signin-content .eyebrow { color: #86533f; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+.store-signin-logo { display: block; width: clamp(126px, 38vw, 158px); max-width: calc(100% - 52px); height: auto; margin: 0 0 12px; }
 .store-signin-content h2 { margin: 8px 40px 8px 0; font-family: Georgia, serif; font-size: clamp(27px, 4vw, 38px); font-weight: 400; letter-spacing: -.035em; line-height: 1.15; }
 .store-signin-intro { color: #675752; font-size: 14px; line-height: 1.5; margin-bottom: 18px; }
 .store-signin-close { position: absolute; top: 12px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--signin-wine); background: var(--signin-blush); border: 1px solid var(--signin-line); border-radius: 50%; }

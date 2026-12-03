@@ -13,7 +13,7 @@
             <button class="store-signin-close" type="button" aria-label="Close sign-in" data-login-dismiss disabled="@Busy" @onclick="Dismiss">
                 <Icon Name="close" Size="22" />
             </button>
-            <p class="eyebrow">THE GOOD BEAUTY CLUB</p>
+            <img class="store-signin-logo" src="/images/brand/elvorysa-horizontal.svg" alt="Elvorysa" decoding="async" />
             <h2 id="store-signin-title">@(Register ? "Create your account" : "Log in or sign up")</h2>
             <p class="store-signin-intro">Save your favourites, keep your bag and check out faster.</p>
             @if (!string.IsNullOrEmpty(Error))
