@@ -76,9 +76,6 @@
     <AndroidMavenLibrary Include="com.razorpay:checkout" Version="1.6.41" Bind="false" />
     <AndroidMavenLibrary Include="com.razorpay:standard-core" Version="1.7.23" Bind="false" />
     <AndroidMavenLibrary Include="com.razorpay:core" Version="1.0.23" Bind="false" />
-    <!-- The vendor POM requests LATEST; the actual library is explicitly pinned above.
-         Ignore ONLY that dynamic version check, not dependency verification generally. -->
-    <AndroidIgnoredJavaDependency Include="com.razorpay:standard-core:LATEST" />
     <PackageReference Include="Xamarin.GooglePlayServices.Auth" Version="122.0.0" />
     <PackageReference Include="Xamarin.GooglePlayServices.Auth.Api.Phone" Version="118.3.1.1" />
     <PackageReference Include="Xamarin.GooglePlayServices.Tasks" Version="118.4.1.3" />
