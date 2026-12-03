@@ -330,7 +330,7 @@ internal static class ElvorysaModel
             e.Property("LengthCm").HasColumnName("length_cm").HasColumnType("numeric(18,4)").HasPrecision(18,4);
             e.Property("WidthCm").HasColumnName("width_cm").HasColumnType("numeric(18,4)").HasPrecision(18,4);
             e.Property("HeightCm").HasColumnName("height_cm").HasColumnType("numeric(18,4)").HasPrecision(18,4);
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_product_variants");
             e.HasAlternateKey("Id", "ProductId").HasName("ak_product_variants_id_product_id");
             e.HasIndex(new[] { "Sku" }, "ux_product_variants_sku").HasDatabaseName("ux_product_variants_sku").IsUnique();

@@ -114,16 +114,21 @@ public sealed class CommerceDatabaseTests
         var emptySku = new VariantInput(null, "CI-EMPTY-" + suffix, 120, 100, 50, []);
         var disposable = new ProductInput("CI editable " + suffix, "ci-editable-" + suffix, brand, "Fixture", category,
             [category], [], [emptySku], [], CatalogProductStatus.Active, TaxRateId: tax.Id);
-        var editableId = await catalog.SaveProductAsync(null, disposable, admin.Id, true, ct);
+        var draftProduct = disposable with { Status = CatalogProductStatus.Draft, Variants = [emptySku with { IsActive = false }] };
+        var editableId = await catalog.SaveProductAsync(null, draftProduct, admin.Id, true, ct);
         db.ChangeTracker.Clear();
         var editable = await catalog.GetProductAsync(editableId, true, ct);
         var existingSku = Assert.Single(editable.Variants);
+        Assert.False(existingSku.IsActive);
         var revised = disposable with { Name = "CI revised " + suffix, Variants = [emptySku with { Id = existingSku.Id, SellingPrice = 90 }] };
         await catalog.SaveProductAsync(editableId, revised, admin.Id, true, ct);
         db.ChangeTracker.Clear();
         var saved = await catalog.GetProductAsync(editableId, true, ct);
         Assert.Equal(revised.Name, saved.Name);
         Assert.Equal(90m, Assert.Single(saved.Variants).SellingPrice);
+        var publicSku = Assert.Single((await catalog.GetPublicProductAsync(disposable.Slug, ct)).Variants);
+        Assert.Equal(existingSku.Id, publicSku.Id);
+        Assert.Equal(90m, publicSku.SellingPrice);
         await catalog.ArchiveProductAsync(editableId, admin.Id, ct);
         db.ChangeTracker.Clear();
         var archived = await Assert.ThrowsAsync<Elvorysa.Application.Catalog.CatalogException>(() => catalog.GetPublicProductAsync(disposable.Slug, ct));
