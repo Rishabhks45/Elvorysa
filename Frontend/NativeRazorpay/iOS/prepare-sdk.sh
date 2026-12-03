@@ -11,31 +11,24 @@ work="$here/.sdk"
 mkdir -p "$work/vendor"
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
-# Official podspec specifies the source tag and exact dependent core version.
-clone_tag() {
-  local repo="$1" version="$2" dest="$3"
-  if git ls-remote --exit-code --tags "$repo" "refs/tags/$version" >/dev/null; then
-    git clone --depth 1 --branch "$version" "$repo" "$dest"
-  else
-    git clone --depth 1 --branch "v$version" "$repo" "$dest"
-  fi
-  git -C "$dest" rev-parse HEAD
+# Binary targets and SHA-256 digests from the official Standard 1.5.9 Package.swift
+# at razorpay/razorpay-pod commit 5f7eb7e716309ad31fdd485138d46be7bdf5b919.
+fetch_framework() {
+  local name="$1" release="$2" digest="$3"
+  local archive="$temp/$name.zip"
+  curl --fail --location --silent --show-error --retry 3 \
+    "https://github.com/razorpay/razorpay-pod/releases/download/$release/$name.xcframework.zip" -o "$archive"
+  printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
+  ditto -x -k "$archive" "$temp/$name"
+  test -f "$temp/$name/$name.xcframework/Info.plist"
 }
-clone_tag https://github.com/razorpay/razorpay-pod.git 1.5.9 "$temp/standard"
-clone_tag https://github.com/razorpay/razorpay-customui-pod.git 1.0.9 "$temp/core"
-# Select only top-level vendor frameworks. Do not silently compile without core.
-python3 - "$temp" "$work/vendor" <<'PY'
-import pathlib, shutil, sys
-source, dest = map(pathlib.Path, sys.argv[1:])
-for folder in ("standard","core"):
-    frameworks = [x for x in (source/folder/"Pod").glob("*.xcframework") if x.is_dir()]
-    if not frameworks:
-        raise SystemExit(f"Missing {folder} XCFramework")
-    for framework in frameworks:
-        target = dest/framework.name
-        if target.exists(): shutil.rmtree(target)
-        shutil.copytree(framework,target,symlinks=True)
-PY
+fetch_framework Razorpay 1.5.8 4c22de51214f93927ee87dceb07e1c72ffa9fc3be9735eaeda22ab4e4788a4c1
+fetch_framework RazorpayStandard 1.5.9 cf5baa110763f3800c3739d470dcd6e4a083d625b524fe039d74ee5bcaeffbc3
+fetch_framework RazorpayCore 1.5.8 e1011f0f2ffd411cc9f3db7832493fe1617f312412c8f6a42f937c42bd77c740
+for name in Razorpay RazorpayStandard RazorpayCore; do
+  rm -rf "$work/vendor/$name.xcframework"
+  mv "$temp/$name/$name.xcframework" "$work/vendor/"
+done
 # Resolve the real arm64 slice from each vendor plist, not guessed identifiers.
 args=()
 while IFS= read -r path; do args+=("-F" "$path"); done < <(python3 - "$work/vendor" "$runtime" <<'PY'
