@@ -18,7 +18,20 @@
         <aside class="filter-panel">
             <h3>Filters</h3>
             <GlowSelect TItem="string" TValue="string" Items="@(new[]{"name","low","high","newest"})" TextSelector="SortLabel" ValueSelector="@(x=>x)" Value="@Sort" ValueChanged="ChangeSort" Clearable="false" Searchable="false" Label="Sort by" Disabled="@(!FiltersReady)"/>
-            <label>Search<input placeholder="Search products" @bind="Query" @bind:event="oninput" @bind:after="DebouncedSearch" maxlength="200" disabled="@(!FiltersReady)"/></label>
+            <div class="catalog-search-filter">
+                <label for="catalog-filter-query">Search</label>
+                <div class="catalog-search-field">
+                    <span class="catalog-search-icon" aria-hidden="true"><Icon Name="search" Size="17" /></span>
+                    <input id="catalog-filter-query" type="search" placeholder="Search products" autocomplete="off"
+                           @bind="Query" @bind:event="oninput" @bind:after="DebouncedSearch" maxlength="200" disabled="@(!FiltersReady)" />
+                    @if (!string.IsNullOrEmpty(Query))
+                    {
+                        <button type="button" class="catalog-search-clear" aria-label="Clear product search" @onclick="ClearQuery" disabled="@(!FiltersReady)">
+                            <Icon Name="close" Size="16" />
+                        </button>
+                    }
+                </div>
+            </div>
             <GlowSelect TItem="CategoryDto" TValue="Guid?" Items="@Categories" TextSelector="CategoryPath" ValueSelector="@(x=>(Guid?)x.Id)" Value="@SelectedCategory" ValueChanged="ChangeCategory" Label="Category" Placeholder="All categories" Disabled="@(!FiltersReady)"/>
             <GlowSelect TItem="BrandDto" TValue="Guid?" Items="@Brands" TextSelector="@(x=>x.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="SelectedBrand" @bind-Value:after="Search" Label="Brand" Placeholder="All brands" Disabled="@(!FiltersReady)"/>
             <label>Minimum price<input type="number" min="0" step="0.01" @bind="MinPrice" @bind:event="oninput" @bind:after="DebouncedSearch" disabled="@(!FiltersReady)"/></label>
@@ -297,6 +310,12 @@
 
     private Task Search() => Refresh(false);
     private Task DebouncedSearch() => Refresh(true);
+
+    private Task ClearQuery()
+    {
+        Query = "";
+        return Search();
+    }
 
     private Task Refresh(bool debounce, bool quiet = false)
     {
