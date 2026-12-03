@@ -12,7 +12,7 @@
     </PageHeader>
     @if(Error!="" && Order is not null)
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <StoreAlert Tone="error" Title="Order action needs your attention" Message="@Error"/>
     }
     @if(!Ready)
     {
@@ -29,18 +29,15 @@
             <div class="account-content-stack">
                 @if(Order is null)
                 {
-                    <section class="panel-box order-hero-card">
-                        <p class="eyebrow">ORDER DETAILS</p>
-                        <h2>@(Unavailable ? "We couldn’t load this order" : "Order not found")</h2>
-                        <p role="status">@Error</p>
-                        <div class="action-row">
+                    <StoreAlert Tone="error" Title="@(Unavailable ? "We couldn’t load this order" : "Order not found")" Message="@Error">
+                        <Actions>
                             @if(Unavailable)
                             {
                                 <button class="black-btn" type="button" @onclick="Retry">Try again</button>
                             }
                             <a class="outline-btn" href="/account/orders">Back to orders</a>
-                        </div>
-                    </section>
+                        </Actions>
+                    </StoreAlert>
                 }
                 else if(Order is {} o)
                 {

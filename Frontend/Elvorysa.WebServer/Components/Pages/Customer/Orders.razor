@@ -29,11 +29,9 @@
                 </nav>
                 @if(Error!="")
                 {
-                    <div class="empty-state" role="status">
-                        <h3>Orders are temporarily unavailable</h3>
-                        <p>@Error</p>
-                        <button type="button" class="outline-btn" @onclick="Load">Try again</button>
-                    </div>
+                    <StoreAlert Tone="error" Title="Orders are temporarily unavailable" Message="@Error">
+                        <Actions><button type="button" class="outline-btn" @onclick="Load">Try again</button></Actions>
+                    </StoreAlert>
                 }
                 else if(Busy)
                 {

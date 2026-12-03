@@ -17,15 +17,15 @@
     }
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <StoreAlert Tone="error" Title="Checkout needs your attention" Message="@Error"/>
     }
     @if(Message!="")
     {
-        <p class="notice" role="status">@Message</p>
+        <StoreAlert Tone="@NoticeTone" Title="@NoticeTitle" Message="@Message"/>
     }
     @if(Ready && Busy)
     {
-        <p class="notice"><LoadingIndicator Label="@(VerifyingPayment ? "Verifying your payment…" : "Processing your request…")"/></p>
+        <StoreAlert Tone="pending" Title="@(VerifyingPayment ? "Verifying your payment…" : "Processing your request…")"/>
     }
     @if(!Ready)
     {
@@ -176,7 +176,7 @@
     {
         @if(Availability.Mode==PaymentGatewayMode.Test)
         {
-            <p class="notice">Razorpay test mode — no real payment.</p>
+            <StoreAlert Title="Razorpay test mode" Message="No real payment will be charged."/>
         }
         <div class="checkout-grid">
             <div class="checkout-form-stack">
@@ -210,7 +210,7 @@
                             </div>
                             @if(Quote is { AutomaticPromotion:false, Discount:>0 } applied&&!string.IsNullOrWhiteSpace(applied.CouponCode))
                             {
-                                <p class="notice" role="status">Coupon @applied.CouponCode applied · ₹@applied.Discount.ToString("N2") discount.</p>
+                                <StoreAlert Tone="success" Title="@($"Coupon {applied.CouponCode} applied")" Message="@($"You saved ₹{applied.Discount:N2}.")"/>
                             }
                             @if(ShippingId is null){<p class="muted">Select a delivery method first.</p>}
                             <a href="/offers" target="_blank" rel="noopener">View current offers</a>
@@ -423,6 +423,8 @@
     private string CouponCode = "", GiftCode = "";
     private decimal WalletAmount, GiftAmount;
     private long LoyaltyPoints;
+    private string NoticeTone = "info";
+    private string NoticeTitle => NoticeTone switch { "success" => "Confirmed", "pending" => "Action may still be needed", _ => "Checkout update" };
     private string FullName = "", Mobile = "", Line1 = "", Line2 = "", City = "", State = "", Pin = "", Error = "", Message = "";
     private sealed record CheckoutCallback(bool Completed, string? RazorpayOrderId, string? RazorpayPaymentId, string? RazorpaySignature);
 
@@ -601,6 +603,7 @@
             Order = await OrderService.PlaceAsync(new PlaceCheckoutOrderRequest(RequestId, Lines(), ShippingId.Value, new CheckoutAddress(FullName, Mobile, Line1, Line2, City, State, Pin), Quote.Total, FromCart ? Cart?.Id : null, Quote.AutomaticPromotion ? null : Quote.CouponCode, Quote.Bundle?.Id, Quote.Bundle?.Quantity ?? 1, Quote.Bundle, Quote.WalletAmount, Quote.GiftCardAmount > 0 ? GiftCode : null, Quote.GiftCardAmount, Quote.LoyaltyPoints, Quote.LoyaltyAmount));
             GiftCode = "";
             Nav.NavigateTo("/checkout?orderId=" + Order.OrderId, replace: true);
+            NoticeTone = Order.PaymentStatus == "Paid" ? "success" : "pending";
             Message = Order.PaymentStatus == "Paid" ? "Order placed and settled using store credits." : "Order placed. Complete the payment below.";
         }
         catch (UiApiException e)
@@ -627,6 +630,7 @@
         {
             await OrderService.WithdrawCancellationAsync(Order.OrderId);
             Order = await OrderService.GetAsync(Order.OrderId);
+            NoticeTone = "success";
             Message = "Cancellation request withdrawn.";
         }
         catch (UiApiException e)
@@ -654,6 +658,7 @@
         try
         {
             var cancelled = await OrderService.CancelAsync(Order.OrderId);
+            NoticeTone = cancelled ? "success" : "pending";
             Message = cancelled ? "Order cancelled. Reserved credits released." : "Payment may have started. Review the cancellation status and contact support.";
             Order = await OrderService.GetAsync(Order.OrderId);
         }
@@ -711,10 +716,14 @@
                 VerifyingPayment = true;
                 await InvokeAsync(StateHasChanged);
                 var result = await Api.Save<RazorpayPaymentStatus>("POST", path + "/verify", new VerifyRazorpayPaymentRequest(callback.RazorpayOrderId, callback.RazorpayPaymentId, callback.RazorpaySignature));
+                NoticeTone = result.Status == "Paid" ? "success" : "pending";
                 Message = result.Status == "Paid" ? "Payment verified successfully." : "Payment received for verification. Current status: " + result.Status;
             }
             else
+            {
+                NoticeTone = "pending";
                 Message = "Checkout closed. Verify status before another attempt.";
+            }
             Order = await OrderService.GetAsync(Order.OrderId);
         }
         catch (UiApiException e)

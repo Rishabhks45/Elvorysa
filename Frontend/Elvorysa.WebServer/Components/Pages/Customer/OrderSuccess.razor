@@ -48,17 +48,15 @@
     }
     else
     {
-        <div class="empty-state">
-            <h2>Unable to display order</h2>
-            <p role="status">@Error</p>
-            <div class="action-row">
+        <StoreAlert Tone="error" Title="Unable to display order" Message="@Error">
+            <Actions>
                 @if(Retryable)
                 {
                     <button class="black-btn" type="button" @onclick="Retry">Check again</button>
                 }
                 <a class="outline-btn" href="/account/orders">My orders</a>
-            </div>
-        </div>
+            </Actions>
+        </StoreAlert>
     }
 </main>
 
