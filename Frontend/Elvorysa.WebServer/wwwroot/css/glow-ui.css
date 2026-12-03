@@ -106,24 +106,9 @@ body:has(.glow-admin) {
     }
 }
 
-/* Clickable Add to Bag feedback, independent dismiss button. */
-.glow-bag-alert.toast{bottom:24px;left:auto;right:24px;transform:none;max-width:min(390px,calc(100vw - 32px));width:max-content;gap:8px;padding:0;background:#fff;color:#292424;border:1px solid #e7e3e1;border-radius:12px;box-shadow:0 8px 32px #29242424;align-items:flex-start;z-index:120}
-.glow-bag-alert-link{display:flex;align-items:flex-start;gap:10px;padding:13px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;flex:1}
-.glow-bag-alert-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;background:#e6efe7;color:#356744;border-radius:50%}
-.glow-bag-alert-copy{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
-.glow-bag-alert-copy strong{font-size:14px;font-weight:650}
-.glow-bag-alert-copy>span{font-size:12px;color:#746e6e}
-.glow-bag-alert-copy .glow-bag-alert-action{display:inline-flex;align-items:center;gap:6px;color:#a64e58;font-weight:600;margin-top:3px}
-.glow-bag-alert-link:hover{background:#faf6f5}
-.glow-bag-alert-close{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;margin:8px 8px 0 0;color:#746e6e;border-radius:6px}
-.glow-bag-alert-close:hover{background:#f3eded}
-.glow-bag-alert-link:focus-visible,.glow-bag-alert-close:focus-visible{outline:2px solid #a64e58;outline-offset:2px}
-.glow-bag-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:760px){.glow-bag-alert.toast{bottom:16px;right:16px}}
-
 /* Compact desktop controls; keep mobile controls comfortable to tap. */
 @media(min-width:761px){.glow-admin .panel-box{padding:16px}.glow-admin .black-btn,.glow-admin .outline-btn{min-height:38px;padding:8px 14px}.glow-admin .portal-top .outline-btn{padding-inline:10px}.glow-admin .portal-content .page-heading{margin-bottom:16px}.glow-admin .portal-toolbar .search-bar{height:40px}.glow-admin .portal-content .form-grid{gap:12px}.glow-admin .form-grid input,.glow-admin .form-grid textarea{padding:9px 10px}.checkout-grid .form-grid input,.checkout-grid .coupon-row input{padding:9px 10px}.checkout-grid .black-btn,.checkout-grid .outline-btn{min-height:40px;padding:9px 16px}}
-@media(max-width:760px){.glow-select-button,.glow-select-option{min-height:44px}.checkout-grid .black-btn,.checkout-grid .outline-btn,.checkout-grid .form-grid input{min-height:44px}.glow-admin .portal-top .outline-btn,.glow-admin .portal-top .avatar,.glow-bag-alert-close{min-width:44px;min-height:44px}.glow-bag-alert-close{flex-basis:44px}.glow-admin .portal-top{height:auto;padding:10px 12px}}
+@media(max-width:760px){.glow-select-button,.glow-select-option{min-height:44px}.checkout-grid .black-btn,.checkout-grid .outline-btn,.checkout-grid .form-grid input{min-height:44px}.glow-admin .portal-top .outline-btn,.glow-admin .portal-top .avatar{min-width:44px;min-height:44px}.glow-admin .portal-top{height:auto;padding:10px 12px}}
 
 /* Compact typed catalog management */
 .catalog-row-actions{display:flex;gap:4px;align-items:center}.catalog-row-actions .icon-btn{min-width:32px;min-height:32px;border-radius:6px}.catalog-row-actions .icon-btn:hover{background:#f5eded}.catalog-delete{color:#a64e58}.form-grid .catalog-checkbox,.catalog-checkbox{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.form-grid .catalog-checkbox input,.catalog-checkbox input{width:16px;height:16px;flex:0 0 16px;accent-color:#a64e58;padding:0}.catalog-error{padding:10px 12px;margin-bottom:12px;background:#fbeeee;color:#a33242;border-radius:6px;font-size:13px}.catalog-confirm{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(400px,calc(100vw - 32px));z-index:110;box-shadow:0 12px 32px #0002}.catalog-confirm p{font-size:13px;margin:8px 0 16px}.catalog-confirm .action-row{justify-content:flex-end}
