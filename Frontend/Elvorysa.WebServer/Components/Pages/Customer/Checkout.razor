@@ -13,7 +13,7 @@
     <PageHeader Title="Checkout" Description="Delivery and secure payment details" RootLabel="Shopping bag" RootHref="/cart" />
     @if(Ready && !AuthRequired && Session.User is not null && !Session.Staff)
     {
-        <CheckoutProgress CurrentStep="@(Order is not null ? 2 : 1)" />
+        <CheckoutProgress CurrentStep="@(Order?.PaymentStatus == "Paid" ? 3 : Order is not null ? 2 : 1)" />
     }
     @if(Error!="")
     {
@@ -55,7 +55,7 @@
                 @if(order.PaymentStatus=="Paid")
                 {
                     <p>Payment verified.</p>
-                    <a class="black-btn" href="/account/orders">My orders</a>
+                    <a class="black-btn" href="@ConfirmationUrl(order.OrderId)">View confirmation</a>
                 }
                 else if(order.OrderStatus=="Confirmed"&&order.PaymentStatus is ("Pending" or "Authorized"))
                 {
@@ -460,13 +460,21 @@
                 {
                     FullName = u.FirstName + " " + u.LastName;
                     Mobile = u.Mobile ?? "";
-                    Availability = await OrderService.GetAvailabilityAsync();
-                    if (FromCart && !OrderId.HasValue)
-                        Cart = await ShoppingService.GetCartAsync();
-                    if (OrderId.HasValue)
-                        Order = await OrderService.GetAsync(OrderId.Value);
+                    if (OrderId is { } orderId)
+                    {
+                        var existing = await OrderService.GetAsync(orderId);
+                        if (OrderId != orderId)
+                            return;
+                        Order = existing;
+                        if (NavigateIfPaid(existing))
+                            return;
+                        Availability = await OrderService.GetAvailabilityAsync();
+                    }
                     else
                     {
+                        Availability = await OrderService.GetAvailabilityAsync();
+                        if (FromCart)
+                            Cart = await ShoppingService.GetCartAsync();
                         if(Availability.ShippingMethods.Count==1)ShippingId=Availability.ShippingMethods[0].Id;
                         await LoadAddresses();
                         if(Availability.WalletRedemptionEnabled||Availability.LoyaltyRedemptionEnabled)await LoadRewards();
@@ -602,9 +610,11 @@
         {
             Order = await OrderService.PlaceAsync(new PlaceCheckoutOrderRequest(RequestId, Lines(), ShippingId.Value, new CheckoutAddress(FullName, Mobile, Line1, Line2, City, State, Pin), Quote.Total, FromCart ? Cart?.Id : null, Quote.AutomaticPromotion ? null : Quote.CouponCode, Quote.Bundle?.Id, Quote.Bundle?.Quantity ?? 1, Quote.Bundle, Quote.WalletAmount, Quote.GiftCardAmount > 0 ? GiftCode : null, Quote.GiftCardAmount, Quote.LoyaltyPoints, Quote.LoyaltyAmount));
             GiftCode = "";
+            if (NavigateIfPaid(Order))
+                return;
+            NoticeTone = "pending";
+            Message = "Order placed. Complete the payment below.";
             Nav.NavigateTo("/checkout?orderId=" + Order.OrderId, replace: true);
-            NoticeTone = Order.PaymentStatus == "Paid" ? "success" : "pending";
-            Message = Order.PaymentStatus == "Paid" ? "Order placed and settled using store credits." : "Order placed. Complete the payment below.";
         }
         catch (UiApiException e)
         {
@@ -676,6 +686,19 @@
         }
     }
 
+    private static string ConfirmationUrl(Guid id) => $"/order-success/{id:D}";
+
+    private bool NavigateIfPaid(CheckoutOrderDto order)
+        => order.OrderStatus != "Cancelled" && NavigateIfPaid(order.OrderId, order.PaymentStatus);
+
+    private bool NavigateIfPaid(Guid orderId, string paymentStatus)
+    {
+        if (orderId == Guid.Empty || paymentStatus != "Paid")
+            return false;
+        Nav.NavigateTo(ConfirmationUrl(orderId), replace: true);
+        return true;
+    }
+
     private async Task Refresh()
     {
         if (Order is null || Busy)
@@ -685,6 +708,7 @@
         try
         {
             Order = await OrderService.GetAsync(Order.OrderId);
+            NavigateIfPaid(Order);
         }
         catch (UiApiException e)
         {
@@ -702,13 +726,13 @@
 
     private async Task Pay()
     {
-        if (Busy || Order is null)
+        if (Busy || Order is not { OrderStatus: "Confirmed", PaymentStatus: "Pending", CancellationRequestedAt: null } payOrder)
             return;
         Busy = true;
         Error = Message = "";
         try
         {
-            var path = "orders/" + Order.OrderId + "/payments/razorpay";
+            var path = "orders/" + payOrder.OrderId + "/payments/razorpay";
             var session = await Api.Save<RazorpayCheckoutSession>("POST", path + "/create-order", new { });
             var callback = await JS.InvokeAsync<CheckoutCallback>("elvorysaOpenRazorpay", CancellationToken.None, session);
             if (callback.Completed && callback.RazorpayOrderId is not null && callback.RazorpayPaymentId is not null && callback.RazorpaySignature is not null)
@@ -716,15 +740,23 @@
                 VerifyingPayment = true;
                 await InvokeAsync(StateHasChanged);
                 var result = await Api.Save<RazorpayPaymentStatus>("POST", path + "/verify", new VerifyRazorpayPaymentRequest(callback.RazorpayOrderId, callback.RazorpayPaymentId, callback.RazorpaySignature));
-                NoticeTone = result.Status == "Paid" ? "success" : "pending";
-                Message = result.Status == "Paid" ? "Payment verified successfully." : "Payment received for verification. Current status: " + result.Status;
+                if (result.OrderId != payOrder.OrderId)
+                {
+                    Error = "Payment status could not be matched to this order. Check My orders before paying again.";
+                    return;
+                }
+                if (NavigateIfPaid(payOrder.OrderId, result.Status))
+                    return;
+                NoticeTone = "pending";
+                Message = "Payment received for verification. Current status: " + result.Status;
             }
             else
             {
                 NoticeTone = "pending";
                 Message = "Checkout closed. Verify status before another attempt.";
             }
-            Order = await OrderService.GetAsync(Order.OrderId);
+            Order = await OrderService.GetAsync(payOrder.OrderId);
+            NavigateIfPaid(Order);
         }
         catch (UiApiException e)
         {
