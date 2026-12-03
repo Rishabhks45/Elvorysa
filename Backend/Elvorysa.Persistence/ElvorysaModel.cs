@@ -883,7 +883,7 @@ internal static class ElvorysaModel
             e.Property("PerUserLimit").HasColumnName("per_user_limit").HasColumnType("integer");
             e.Property("StartsAt").HasColumnName("starts_at").HasColumnType("timestamp with time zone");
             e.Property("ExpiresAt").HasColumnName("expires_at").HasColumnType("timestamp with time zone");
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_coupons");
             e.HasIndex(new[] { "Code" }, "ux_coupons_code").HasDatabaseName("ux_coupons_code").IsUnique();
             e.HasIndex(new[] { "CreatedBy" }, "ix_coupons_created_by").HasDatabaseName("ix_coupons_created_by");

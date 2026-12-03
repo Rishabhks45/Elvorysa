@@ -247,11 +247,16 @@ public sealed class CommerceDatabaseTests
         var promo = new CouponInput { Code = "QA" + suffix[..12], DiscountValue = 15, ProductIds = [product], IsActive = false };
         var savedPromo = await marketing.SaveCoupon(null, promo, admin.Id, ct);
         db.ChangeTracker.Clear();
+        Assert.False((await db.Coupons.AsNoTracking().SingleAsync(x => x.Id == savedPromo.Id, ct)).IsActive);
         await Assert.ThrowsAsync<GatewayConfigurationException>(() => checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct));
         promo.IsActive = true;
         await marketing.SaveCoupon(savedPromo.Id, promo, admin.Id, ct);
         db.ChangeTracker.Clear();
         Assert.Equal(187m, (await checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct)).Total);
+        promo.IsActive = false;
+        await marketing.SaveCoupon(savedPromo.Id, promo, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<GatewayConfigurationException>(() => checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct));
         await marketing.ArchiveCoupon(savedPromo.Id, admin.Id, ct);
         db.ChangeTracker.Clear();
         await Assert.ThrowsAsync<GatewayConfigurationException>(() => checkout.Quote(customer.Id, new(items, shipping.Id, promo.Code), ct));
