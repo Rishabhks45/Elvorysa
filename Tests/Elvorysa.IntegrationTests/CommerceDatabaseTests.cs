@@ -389,6 +389,15 @@ public sealed class CommerceDatabaseTests
         var sale=Assert.Single(report.Items);
         Assert.Equal(0m,sale.Captured);Assert.Equal(110m,sale.StoreCreditsApplied);Assert.Equal(110m,sale.WalletRefunded);
         Assert.Equal(0m,sale.LifetimeRefunded);
+        var period = new FinanceSearch(day.AddDays(-1), day, PaymentGatewayMode.Test);
+        var productReport = Assert.Single((await finance.Products(period with { Query = variant.Sku }, ct)).Items);
+        Assert.Equal((3, 330m, 30m), (productReport.Units, productReport.GrossLineTotal, productReport.Tax));
+        var customerReport = Assert.Single((await finance.Customers(period with { Query = "Updated Customer" }, ct)).Items, row => row.UserId == customer.Id);
+        Assert.Equal((1, 220m), (customerReport.PaidOrders, customerReport.Captured));
+        var overview = await finance.Overview(period, ct);
+        Assert.Equal(overview.Totals.Captured, overview.Periods.Sum(row => row.Captured));
+        Assert.Equal(overview.Totals.Refunded, overview.Periods.Sum(row => row.Refunded));
+        Assert.Equal(overview.Totals.Captured - overview.Totals.Refunded, overview.Totals.NetReceipts);
 
     }
 }
