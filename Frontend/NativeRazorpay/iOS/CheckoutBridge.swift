@@ -1,12 +1,7 @@
 import Foundation
 import UIKit
-#if canImport(RazorpayStandard)
+import RazorpayCore
 import RazorpayStandard
-#elseif canImport(Razorpay)
-import Razorpay
-#else
-#error("Official Razorpay module unavailable")
-#endif
 
 // Main-thread-only bridge. The SDK and delegate remain strongly retained until
 // the result is consumed. Missing callbacks never cause automatic retry.
