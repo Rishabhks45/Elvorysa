@@ -110,6 +110,23 @@ public sealed class CommerceDatabaseTests
         var product=await catalog.SaveProductAsync(null,new ProductInput("CI product "+suffix,"ci-product-"+suffix,brand,"Test fixture",category,[category],[new SpecificationInput(attribute,NumberValue:50)],[new VariantInput(null,"CI-"+suffix,120,100,50,[],OpeningQuantity:10)],[],CatalogProductStatus.Active,TaxRateId:tax.Id),admin.Id,true,ct);
         db.ChangeTracker.Clear();
         var variant=await db.ProductVariants.AsNoTracking().SingleAsync(x=>x.ProductId==product,ct);
+        var emptySku = new VariantInput(null, "CI-EMPTY-" + suffix, 120, 100, 50, []);
+        var disposable = new ProductInput("CI editable " + suffix, "ci-editable-" + suffix, brand, "Fixture", category,
+            [category], [], [emptySku], [], CatalogProductStatus.Active, TaxRateId: tax.Id);
+        var editableId = await catalog.SaveProductAsync(null, disposable, admin.Id, true, ct);
+        db.ChangeTracker.Clear();
+        var editable = await catalog.GetProductAsync(editableId, true, ct);
+        var existingSku = Assert.Single(editable.Variants);
+        var revised = disposable with { Name = "CI revised " + suffix, Variants = [emptySku with { Id = existingSku.Id, SellingPrice = 90 }] };
+        await catalog.SaveProductAsync(editableId, revised, admin.Id, true, ct);
+        db.ChangeTracker.Clear();
+        var saved = await catalog.GetProductAsync(editableId, true, ct);
+        Assert.Equal(revised.Name, saved.Name);
+        Assert.Equal(90m, Assert.Single(saved.Variants).SellingPrice);
+        await catalog.ArchiveProductAsync(editableId, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        var archived = await Assert.ThrowsAsync<Elvorysa.Application.Catalog.CatalogException>(() => catalog.GetPublicProductAsync(disposable.Slug, ct));
+        Assert.Equal(404, archived.Status);
         var reader=new CatalogReader(db);
         var cms=new Elvorysa.Persistence.Content.CmsService(db,null!,clock,reader);
         var thumbnail="/uploads/cms/ci-"+suffix+".png";
