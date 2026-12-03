@@ -4,7 +4,7 @@
 <section class="storefront-toast-stack @(AboveNavigation ? "above-mobile-nav" : "")" aria-label="Shopping notifications">
     @foreach (var toast in Toasts.Current)
     {
-        <article class="storefront-toast @(toast.Tone=="error" ? "is-error" : "")" @key="toast.Id">
+        <article class="storefront-toast @(toast.Tone=="error" ? "is-error" : "") @(toast.Leaving ? "is-leaving" : "")" @key="toast.Id">
             <span class="storefront-toast-icon" aria-hidden="true"><Icon Name="@(toast.Tone=="error" ? "alert" : "check")" Size="18"/></span>
             <div class="storefront-toast-copy">
                 <div role="@(toast.Tone=="error" ? "alert" : "status")" aria-atomic="true">

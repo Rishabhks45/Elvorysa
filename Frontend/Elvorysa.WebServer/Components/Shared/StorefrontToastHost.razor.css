@@ -38,3 +38,12 @@
     .storefront-toast-stack { inset-inline-end:max(12px,env(safe-area-inset-right,0px)); bottom:calc(12px + env(safe-area-inset-bottom,0px)); width:min(24rem,calc(100vw - 24px)); }
     .storefront-toast-stack.above-mobile-nav { bottom:calc(76px + env(safe-area-inset-bottom,0px)); }
 }
+
+.storefront-toast.is-leaving { animation: elv-toast-dismiss 200ms ease-in forwards; }
+@keyframes elv-toast-dismiss {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(12px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .storefront-toast.is-leaving { animation: none; }
+}

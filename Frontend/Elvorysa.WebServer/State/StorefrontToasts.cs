@@ -2,7 +2,7 @@ namespace Elvorysa.WebServer.Models;
 
 public sealed class StorefrontToasts : IDisposable
 {
-    public sealed record Toast(Guid Id, string Tone, string Title, string? Message, string? Href, string? Action);
+    public sealed record Toast(Guid Id, string Tone, string Title, string? Message, string? Href, string? Action, bool Leaving = false);
     private readonly object gate = new();
     private readonly List<Toast> items = [];
     private readonly CancellationTokenSource lifetime = new();
@@ -31,16 +31,28 @@ public sealed class StorefrontToasts : IDisposable
             token = lifetime.Token;
         }
         Changed?.Invoke();
-        // Keep actionable and error notifications available until dismissed.
-        if (tone == "success" && href is null)
+        // Every success briefly confirms the action, even with a link.
+        if (tone == "success")
             _ = Expire(toast.Id, token);
     }
 
     private async Task Expire(Guid id, CancellationToken token)
     {
-        try { await Task.Delay(TimeSpan.FromSeconds(6), token); }
-        catch (OperationCanceledException) { return; }
-        Dismiss(id);
+        try
+        {
+            await Task.Delay(1300, token);
+            lock (gate)
+            {
+                if (disposed) return;
+                var index = items.FindIndex(x => x.Id == id);
+                if (index < 0) return;
+                items[index] = items[index] with { Leaving = true };
+            }
+            Changed?.Invoke();
+            await Task.Delay(200, token);
+            Dismiss(id);
+        }
+        catch (OperationCanceledException) { }
     }
 
     public void Dismiss(Guid id)
