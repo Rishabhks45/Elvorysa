@@ -955,7 +955,7 @@ internal static class ElvorysaModel
             e.Property("Description").HasColumnName("description").HasColumnType("text");
             e.Property("ImageUrl").HasColumnName("image_url").HasColumnType("text");
             e.Property("DisplayOrder").HasColumnName("display_order").HasColumnType("integer").IsRequired().HasDefaultValueSql("0");
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_collections");
             e.HasIndex(new[] { "Slug" }, "ux_collections_slug").HasDatabaseName("ux_collections_slug").IsUnique();
             e.HasIndex(new[] { "CreatedBy" }, "ix_collections_created_by").HasDatabaseName("ix_collections_created_by");
@@ -1085,7 +1085,7 @@ internal static class ElvorysaModel
             e.Property("RedirectUrl").HasColumnName("redirect_url").HasColumnType("text");
             e.Property("StartsAt").HasColumnName("starts_at").HasColumnType("timestamp with time zone");
             e.Property("ExpiresAt").HasColumnName("expires_at").HasColumnType("timestamp with time zone");
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_banners");
             e.HasIndex(new[] { "CreatedBy" }, "ix_banners_created_by").HasDatabaseName("ix_banners_created_by");
             e.HasIndex(new[] { "UpdatedBy" }, "ix_banners_updated_by").HasDatabaseName("ix_banners_updated_by");
