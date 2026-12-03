@@ -129,6 +129,22 @@
     {
         <section class="beauty-section"><div class="beauty-heading"><div><span class="beauty-kicker">FIND SOMETHING YOU LOVE</span><h2>More to explore</h2></div><a href="/shop">Shop all <UiIcon Name="chevron" Size="14" /></a></div><div class="products beauty-products">@foreach(var product in Products.Skip(4).Take(8)){<ProductTile @key="product.Id" Product="@product" />}</div></section>
     }
+    <section class="beauty-section">
+        <div class="beauty-heading"><div><span class="beauty-kicker">THE ELVORYSA JOURNAL</span><h2>Explore the edit</h2></div></div>
+        <p class="beauty-subtitle">Two ways to find your everyday beauty.</p>
+        <div class="home-collections">
+            <a class="home-collection" href="@EditorialLink("Makeup")">
+                <span class="home-link-photo"><img src="images/campaigns/makeup.webp" alt="" loading="lazy" /></span>
+                <small>THE EVERYDAY EDIT</small><strong>Soft glam. Big confidence.</strong>
+                <span>Shop makeup <UiIcon Name="arrow" Size="15" /></span>
+            </a>
+            <a class="home-collection" href="@EditorialLink("Skin")">
+                <span class="home-link-photo"><img src="images/campaigns/skincare.webp" alt="" loading="lazy" /></span>
+                <small>DAILY RITUALS</small><strong>Meet your glow.</strong>
+                <span>Shop skincare <UiIcon Name="arrow" Size="15" /></span>
+            </a>
+        </div>
+    </section>
 </div>
 @code {
     private sealed record HeroSlide(string Title,string? Subtitle,string Image,string Link,bool Local);
@@ -148,6 +164,7 @@
     private readonly CancellationTokenSource lifetime=new();
     private bool Busy, CmsLoaded, CategoriesLoaded, BrandsLoaded, ProductsLoaded, disposed;
     private bool HasSection(string type)=>CmsLoaded && Cms is {Configured:true} && Cms.Sections.Any(s=>CmsSectionTypes.Normalize(s.Type)==type && (s.Products.Length>0 || s.Links.Length>0));
+    private string EditorialLink(string name)=>Categories.FirstOrDefault(c=>c.Name.Equals(name,StringComparison.OrdinalIgnoreCase)) is { } category ? $"/shop?categoryId={category.Id:D}" : "/shop";
     private static string Kicker(string kind)=>kind switch{"categories"=>"FIND YOUR FAVOURITES","brands"=>"THE NAMES YOU LOVE","collections"=>"CURATED EDIT",_=>"THE BEAUTY EDIT"};
     private static string AllLink(string kind)=>kind switch{"categories"=>"/categories","brands"=>"/brands","collections"=>"/collections",_=>"/shop"};
     private static string SectionLink(string kind,CmsOption item)=>kind switch
