@@ -71,10 +71,24 @@ public sealed class FulfillmentService(ElvorysaDbContext db,IOrderStockService s
             h.NewStatus=="Cancelled" ? "Order cancelled" : "Order status: "+h.NewStatus,h.CreatedAt));
         return events.Concat(returns).Concat(paid).Concat(failed).Concat(refunds).OrderByDescending(x=>x.At).ThenByDescending(x=>x.Id).Take(limit).ToArray();
     }
-    public async Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct,Guid? orderId=null)
+    public async Task<PageResult<FulfillmentOrderDto>> Orders(int page,CancellationToken ct,Guid? orderId=null,bool shippingOnly=false)
     {
-        Page(page);var q=db.Orders.AsNoTracking();if(orderId.HasValue)q=q.Where(x=>x.Id==orderId.Value);var rows=await q.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).Skip((page-1)*24).Take(24).ToListAsync(ct);
-        var items=new List<FulfillmentOrderDto>();foreach(var o in rows)items.Add(await Summary(o,ct));return new(items,await q.CountAsync(ct),page,24);
+        Page(page);
+        const int pageSize = 24;
+        var query = db.Orders.AsNoTracking();
+        if (orderId is { } id)
+            query = query.Where(order => order.Id == id);
+        if (shippingOnly)
+            query = query.Where(order => order.OrderStatus == "Packed" || order.OrderStatus == "Shipped"
+                || order.OrderStatus == "OutForDelivery" || order.OrderStatus == "Delivered"
+                || order.OrderStatus == "PartiallyReturned" || order.OrderStatus == "Returned");
+
+        var rows = await query.OrderByDescending(order => order.CreatedAt).ThenByDescending(order => order.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = new List<FulfillmentOrderDto>(rows.Count);
+        foreach (var order in rows)
+            items.Add(await Summary(order, ct));
+        return new(items, await query.CountAsync(ct), page, pageSize);
     }
     public async Task<StaffOrderDetailDto> OrderDetails(Guid id,CancellationToken ct)
     {

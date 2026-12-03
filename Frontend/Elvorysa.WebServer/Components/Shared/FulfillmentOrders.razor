@@ -30,7 +30,7 @@
                 {
                     @for(var i=0;i<5;i++){<tr aria-hidden="true">@for(var j=0;j<6;j++){<td><span class="elv-skeleton elv-loading-cell"></span></td>}</tr>}
                 }
-                @foreach(var row in Data.Items.Where(x=>!ShippingOnly||x.OrderStatus is "Packed" or "Shipped" or "OutForDelivery" or "Delivered" or "PartiallyReturned" or "Returned"))
+                @foreach(var row in Data.Items)
                 {
                     <tr>
                         <td><a class="text-link" href="@("/admin/orders/"+row.Id)">@row.OrderNumber</a></td>
@@ -52,7 +52,7 @@
     </div>
     @if(Data.Items.Count==0&&!Busy)
     {
-        <p>No orders found.</p>
+        <p>@(ShippingOnly ? "No orders ready for shipping or in shipment history." : "No orders found.")</p>
     }
     <div class="action-row">
         <button class="outline-btn" disabled="@(Busy||Page<=1)" @onclick="()=>Move(-1)">Previous</button>
@@ -124,7 +124,8 @@
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<FulfillmentOrderDto>>("admin/fulfillment/orders?page=" + Page + (OrderId.HasValue ? "&orderId=" + OrderId.Value : ""));
+            Data = await Api.Get<PageResult<FulfillmentOrderDto>>("admin/fulfillment/orders" + UiApi.Query(
+                ("page", Page.ToString()), ("orderId", OrderId?.ToString()), ("shippingOnly", ShippingOnly ? "true" : null)));
         }
         catch (UiApiException e)
         {

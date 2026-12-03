@@ -14,7 +14,7 @@ public sealed class FulfillmentController(ISender sender):ApiControllerBase
     public async Task<ActionResult<ApiResponse<IReadOnlyList<StaffOrderNotificationDto>>>> Notifications(CancellationToken ct)=>ApiOk(await sender.Send(new StaffOrderNotificationsQuery(),ct));
     [HttpGet("orders")]
     [ProducesResponseType<ApiResponse<PageResult<FulfillmentOrderDto>>>(200)]
-    public async Task<ActionResult<ApiResponse<PageResult<FulfillmentOrderDto>>>> Orders([FromQuery]int? page,[FromQuery]Guid? orderId,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentOrdersQuery(page??1,orderId),ct));
+    public async Task<ActionResult<ApiResponse<PageResult<FulfillmentOrderDto>>>> Orders([FromQuery]int? page,[FromQuery]Guid? orderId,[FromQuery]bool? shippingOnly,CancellationToken ct)=>ApiOk(await sender.Send(new FulfillmentOrdersQuery(page??1,orderId,shippingOnly??false),ct));
     [HttpGet("orders/{id:guid}")]
     public async Task<ActionResult<ApiResponse<StaffOrderDetailDto>>> OrderDetails(Guid id,CancellationToken ct)=>ApiOk(await sender.Send(new StaffOrderDetailsQuery(id),ct));
     [HttpGet("returns/{id:guid}")]
