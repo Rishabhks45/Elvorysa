@@ -1031,7 +1031,7 @@ internal static class ElvorysaModel
             e.Property("Subtitle").HasColumnName("subtitle").HasColumnType("character varying(500)").HasMaxLength(500);
             e.Property("DisplayOrder").HasColumnName("display_order").HasColumnType("integer").IsRequired().HasDefaultValueSql("0");
             e.Property("SettingsJson").HasColumnName("settings_json").HasColumnType("jsonb").IsRequired();
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_homepage_sections");
             e.HasIndex(new[] { "IsActive", "DisplayOrder" }, "ix_homepage_sections_is_active_display_order").HasDatabaseName("ix_homepage_sections_is_active_display_order");
             e.HasIndex(new[] { "CreatedBy" }, "ix_homepage_sections_created_by").HasDatabaseName("ix_homepage_sections_created_by");
