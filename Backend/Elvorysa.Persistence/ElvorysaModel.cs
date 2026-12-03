@@ -136,7 +136,7 @@ internal static class ElvorysaModel
             e.Property("Description").HasColumnName("description").HasColumnType("text");
             e.Property("ImageUrl").HasColumnName("image_url").HasColumnType("text");
             e.Property("DisplayOrder").HasColumnName("display_order").HasColumnType("integer").IsRequired().HasDefaultValueSql("0");
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_categories");
             e.HasIndex(new[] { "Slug" }, "ux_categories_slug").HasDatabaseName("ux_categories_slug").IsUnique();
             e.HasIndex(new[] { "ParentId", "DisplayOrder" }, "ix_categories_parent_id_display_order").HasDatabaseName("ix_categories_parent_id_display_order");
@@ -159,7 +159,7 @@ internal static class ElvorysaModel
             e.Property("Description").HasColumnName("description").HasColumnType("text");
             e.Property("LogoUrl").HasColumnName("logo_url").HasColumnType("text");
             e.Property("IsFeatured").HasColumnName("is_featured").HasColumnType("boolean").IsRequired().HasDefaultValueSql("false");
-            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true");
+            e.Property("IsActive").HasColumnName("is_active").HasColumnType("boolean").IsRequired().HasDefaultValueSql("true").HasSentinel(true);
             e.HasKey("Id").HasName("pk_brands");
             e.HasIndex(new[] { "Slug" }, "ux_brands_slug").HasDatabaseName("ux_brands_slug").IsUnique();
             e.HasIndex(new[] { "CreatedBy" }, "ix_brands_created_by").HasDatabaseName("ix_brands_created_by");

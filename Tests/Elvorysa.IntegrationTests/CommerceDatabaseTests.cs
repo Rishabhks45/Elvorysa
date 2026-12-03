@@ -129,6 +129,27 @@ public sealed class CommerceDatabaseTests
         var archived = await Assert.ThrowsAsync<Elvorysa.Application.Catalog.CatalogException>(() => catalog.GetPublicProductAsync(disposable.Slug, ct));
         Assert.Equal(404, archived.Status);
         var reader=new CatalogReader(db);
+        // Inactive masters created by an admin must not leak into the storefront.
+        var hiddenCategoryInput = new CategoryInput("CI inactive category " + suffix, "ci-inactive-category-" + suffix, IsActive: false);
+        var hiddenBrandInput = new BrandInput("CI inactive brand " + suffix, "ci-inactive-brand-" + suffix, IsActive: false);
+        var hiddenCategoryId = await catalog.SaveCategoryAsync(null, hiddenCategoryInput, admin.Id, ct);
+        var hiddenBrandId = await catalog.SaveBrandAsync(null, hiddenBrandInput, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.False((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == hiddenCategoryId, ct)).IsActive);
+        Assert.False((await db.Brands.AsNoTracking().SingleAsync(x => x.Id == hiddenBrandId, ct)).IsActive);
+        Assert.DoesNotContain(await reader.CategoriesAsync(ct), x => x.Id == hiddenCategoryId);
+        Assert.DoesNotContain(await reader.BrandsAsync(ct), x => x.Id == hiddenBrandId);
+        await catalog.SaveCategoryAsync(hiddenCategoryId, hiddenCategoryInput with { IsActive = true }, admin.Id, ct);
+        await catalog.SaveBrandAsync(hiddenBrandId, hiddenBrandInput with { IsActive = true }, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.Contains(await reader.CategoriesAsync(ct), x => x.Id == hiddenCategoryId);
+        Assert.Contains(await reader.BrandsAsync(ct), x => x.Id == hiddenBrandId);
+        await catalog.ArchiveCategoryAsync(hiddenCategoryId, admin.Id, ct);
+        await catalog.ArchiveBrandAsync(hiddenBrandId, admin.Id, ct);
+        db.ChangeTracker.Clear();
+        Assert.DoesNotContain(await reader.CategoriesAsync(ct), x => x.Id == hiddenCategoryId);
+        Assert.DoesNotContain(await reader.BrandsAsync(ct), x => x.Id == hiddenBrandId);
+
         var cms=new Elvorysa.Persistence.Content.CmsService(db,null!,clock,reader);
         var thumbnail="/uploads/cms/ci-"+suffix+".png";
         db.ProductImages.Add(new ProductImage{ProductId=product,ImageUrl=thumbnail,IsPrimary=true,DisplayOrder=2});
