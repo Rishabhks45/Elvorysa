@@ -1,12 +1,13 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@implements IDisposable
 <PageTitle>@Heading | ELVORYSA</PageTitle>
 <div class="page-heading">
     <div>
         <h1>@Heading</h1>
         <p>@(Campaigns?"Configure automatic promotional discounts and quantity offers.":"Configure coupon rules for checkout redemption.")</p>
     </div>
-    <button type="button" class="black-btn" disabled="@Busy" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button>
+    <button type="button" class="black-btn" disabled="@(Busy || SearchPending)" @onclick="Create"><Icon Name="plus" Size="18"/> New @(Campaigns?"campaign":"coupon")</button>
 </div>
 <p class="notice">One offer per order. Manual codes override automatic offers; otherwise the best eligible automatic offer applies at checkout. Both feature flags must be enabled for automatic promotions.</p>
 @if(Error!=""&&!Open)
@@ -18,14 +19,11 @@
     <p class="notice">@Message</p>
 }
 <section class="panel-box">
-    <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>
-        <input placeholder="Search coupon code" maxlength="200" @bind="Query"/>
-        <button class="outline-btn" type="submit" disabled="@Busy">Search</button>
-    </form>
-    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
-    {
-        <LoadingIndicator Label="Refreshing data…"/>
-    }
+    <div class="coupon-search" role="search" aria-label="@($"Search {Heading.ToLowerInvariant()}")">
+        <span class="coupon-search-icon" aria-hidden="true"><Icon Name="search" Size="18"/></span>
+        <input type="search" aria-label="Search coupon code" placeholder="Search coupon code" maxlength="200"
+               value="@Query" @oninput="SearchChanged" disabled="@Open"/>
+    </div>
     <div class="table-wrap">
         <table>
             <thead>
@@ -41,7 +39,7 @@
                 </tr>
             </thead>
             <tbody>
-                @if((InitialLoading||Busy)&&Data.Items.Count==0)
+                @if((InitialLoading||Busy||SearchPending)&&Data.Items.Count==0)
                 {
                     <TableSkeletonRows Columns="8" Rows="6"/>
                 }
@@ -61,15 +59,15 @@
                             <div class="action-row">
                                 @if(c.UsageCount==0)
                                 {
-                                    <button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Edit</button>
+                                    <button type="button" class="outline-btn" disabled="@(Busy || SearchPending)" @onclick="()=>Edit(c)">Edit</button>
                                     @if(!c.IsActive)
                                     {
-                                        <button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Archive(c)">Archive</button>
+                                        <button type="button" class="outline-btn" disabled="@(Busy || SearchPending)" @onclick="()=>Archive(c)">Archive</button>
                                     }
                                 }
                                 else if(c.IsActive)
                                 {
-                                    <button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>Edit(c)">Deactivate</button>
+                                    <button type="button" class="outline-btn" disabled="@(Busy || SearchPending)" @onclick="()=>Edit(c)">Deactivate</button>
                                 }
                             </div>
                         </td>
@@ -78,13 +76,13 @@
             </tbody>
         </table>
     </div>
-    @if(!InitialLoading&&!Busy&&Data.TotalCount==0&&Error=="")
+    @if(!InitialLoading&&!Busy&&!SearchPending&&Data.TotalCount==0&&Error=="")
     {
         <div class="empty-state">
             <p>No coupons found.</p>
         </div>
     }
-    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" PageChanged="Go"/>
+    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@(Busy || SearchPending)" PageChanged="Go"/>
 </section>
 @if(Open)
 {
@@ -163,7 +161,8 @@
     private PageResult<CouponDto> Data = new([], 0, 1, 24);
     private string Query = "", Error = "", Message = "";
     private int Page = 1;
-    private bool Busy, Open, Archiving, Used;
+    private bool Busy, Open, Archiving, Used, SearchPending;
+    private int LoadRevision;
     private Guid? Id;
     private CouponInput Input = new();
     private DateTime? Starts, Ends;
@@ -179,39 +178,60 @@
 
     private async Task Load()
     {
+        var revision = ++LoadRevision;
+        var page = Page;
+        var query = Query.Trim();
         Busy = true;
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<CouponDto>>(Endpoint + UiApi.Query(("q", Query), ("page", Page.ToString())));
+            var result = await Api.Get<PageResult<CouponDto>>(Endpoint + UiApi.Query(("q", query), ("page", page.ToString())));
+            if (revision == LoadRevision)
+                Data = result;
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
-            Data = new([], 0, Page, 24);
+            if (revision == LoadRevision)
+            {
+                Error = e.Message;
+                Data = new([], 0, page, 24);
+            }
         }
         catch
         {
-            Error = "Unable to load coupons.";
-            Data = new([], 0, Page, 24);
+            if (revision == LoadRevision)
+            {
+                Error = "Unable to load coupons.";
+                Data = new([], 0, page, 24);
+            }
         }
         finally
         {
-            Busy = false;
+            if (revision == LoadRevision)
+                Busy = false;
         }
     }
 
-    private async Task Search()
+    private async Task SearchChanged(ChangeEventArgs args)
     {
-        if (Busy)
+        if (Open)
+            return;
+        Query = args.Value?.ToString() ?? "";
+        var revision = ++LoadRevision;
+        SearchPending = true;
+        await Task.Delay(300);
+        if (revision != LoadRevision)
             return;
         Page = 1;
+        SearchPending = false;
         await Load();
     }
 
+    public void Dispose() => LoadRevision++;
+
     private async Task Go(int page)
     {
-        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
+        if (Busy || SearchPending || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
             return;
         Page = page;
         await Load();
@@ -219,7 +239,7 @@
 
     private void Create()
     {
-        if (Busy)
+        if (Busy || SearchPending)
             return;
         Id = null;
         Input = new()
@@ -234,6 +254,8 @@
 
     private void Edit(CouponDto c)
     {
+        if (Busy || SearchPending)
+            return;
         Create();
         Id = c.Id;
         Input = new()
@@ -264,6 +286,8 @@
 
     private void Archive(CouponDto c)
     {
+        if (Busy || SearchPending)
+            return;
         Edit(c);
         Archiving = true;
     }

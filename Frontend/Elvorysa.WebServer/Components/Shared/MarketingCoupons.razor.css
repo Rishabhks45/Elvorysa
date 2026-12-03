@@ -1,0 +1,29 @@
+.coupon-search {
+    position: relative;
+    width: min(100%, 24rem);
+    margin-bottom: 16px;
+}
+
+.coupon-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #756762;
+    pointer-events: none;
+}
+
+.coupon-search input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px 8px 38px;
+    border: 1px solid #b9aba4;
+    border-radius: 8px;
+    background: #fff;
+    color: #302522;
+}
+
+.coupon-search input:focus-visible {
+    outline: 2px solid var(--accent, #70202d);
+    outline-offset: 2px;
+}
