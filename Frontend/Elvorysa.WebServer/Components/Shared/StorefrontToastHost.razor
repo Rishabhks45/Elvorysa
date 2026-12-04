@@ -1,7 +1,7 @@
 @inject StorefrontToasts Toasts
 @implements IDisposable
 
-<section class="storefront-toast-stack @(AboveNavigation ? "above-mobile-nav" : "")" aria-label="Shopping notifications">
+<section class="storefront-toast-stack @(AboveNavigation ? "above-mobile-nav" : "")" aria-label="Notifications">
     @foreach (var toast in Toasts.Current)
     {
         <article class="storefront-toast @(toast.Tone=="error" ? "is-error" : "") @(toast.Leaving ? "is-leaving" : "")" @key="toast.Id">

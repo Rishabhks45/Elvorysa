@@ -11,7 +11,7 @@
 <p class="notice">Bundles are purchased separately from the shopping bag. Actual component SKUs are reserved and returned individually. Enable bundle checkout only after testing.</p>
 @if(Error!=""&&!Open)
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -86,7 +86,7 @@
             <div class="drawer-body form-grid cms-editor-body">
                 @if(Error!="")
                 {
-                    <p class="catalog-error" role="alert">@Error</p>
+                    <ErrorToast Message="@Error"/>
                 }
                 @if(Archiving)
                 {

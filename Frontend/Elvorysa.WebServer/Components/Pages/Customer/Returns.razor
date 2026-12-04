@@ -8,7 +8,7 @@
     <PageHeader Title="My returns" Description="Manage return requests for your ELVORYSA orders." />
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if(Busy&& !AuthChecked)
     {
@@ -24,7 +24,7 @@
         {
             <form class="panel-box form-grid" @onsubmit="Submit" @onsubmit:preventDefault>
                 <h2>Request return</h2>
-                <GlowSelect TItem="ReturnableItemDto" TValue="Guid?" Items="@Returnable" TextSelector="@(x=>x.ProductName+" · "+x.Sku+" ("+x.ReturnableQuantity+" available)")" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="ItemId" Label="Order item" Required="true" ShowValidation="true"/>
+                <GlowSelect TItem="ReturnableItemDto" TValue="Guid?" Items="@Returnable" TextSelector="@(x=>x.ProductName+" · "+x.Sku+" ("+x.ReturnableQuantity+" available)")" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="ItemId" Label="Order item" Required="true"/>
                 <label>
                     Quantity<input required type="number" min="1" max="@(Returnable.FirstOrDefault(x=>x.Id==ItemId)?.ReturnableQuantity??1)" @bind="Quantity"/>
                 </label>

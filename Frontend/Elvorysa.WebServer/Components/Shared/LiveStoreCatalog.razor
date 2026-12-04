@@ -12,7 +12,7 @@
     </PageHeader>
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     <div class="catalog-layout">
         <aside class="filter-panel">

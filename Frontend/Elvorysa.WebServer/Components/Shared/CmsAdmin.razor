@@ -11,7 +11,7 @@
 </div>
 @if(Error!=""&&!EditorOpen&&ArchiveTarget is null)
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -96,7 +96,7 @@
             <div class="drawer-body form-grid cms-editor-body">
                 @if(Error!="")
                 {
-                    <p class="catalog-error" role="alert">@Error</p>
+                    <ErrorToast Message="@Error"/>
                 }
                 @if(ArchiveTarget is {} archive)
                 {
@@ -141,7 +141,7 @@
                     <GlowSelect TItem="SectionTypeOption" TValue="string" Items="@SectionTypes" TextSelector="@(x=>x.Label)" ValueSelector="@(x=>x.Value)" Value="@Section.Type" ValueChanged="ChangeType" EmptyValue="@string.Empty" Label="Section type" Required="true" ShowValidation="true" Searchable="false" Clearable="false" Disabled="@Busy"/>
                     @if(!CmsSectionTypes.IsSupported(Section.Type))
                     {
-                        <p class="catalog-error" role="alert">Unsupported saved section type. Select the correct type before saving.</p>
+                        <ErrorToast Message="Unsupported saved section type. Select the correct type before saving."/>
                     }
                     <label>Title<input required maxlength="200" @bind="Section.Title"/></label>
                     <label>Subtitle<textarea maxlength="500" @bind="Section.Subtitle"/></label>

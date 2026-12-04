@@ -11,7 +11,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -92,7 +92,7 @@
             <div class="drawer-body inventory-drawer-body form-grid">
                 @if(Error!="")
                 {
-                    <p class="catalog-error" role="alert">@Error</p>
+                    <ErrorToast Message="@Error"/>
                 }
                 <div class="inventory-drawer-product">
                     <strong>@item.ProductName</strong>
@@ -155,7 +155,7 @@
                         </div>
                         @if(!ValidAdjustment)
                         {
-                            <p class="catalog-error">Enter a valid quantity without exceeding available stock or the inventory limit.</p>
+                            <ErrorToast Message="Enter a valid quantity without exceeding available stock or the inventory limit."/>
                         }
                     </div>
                 }

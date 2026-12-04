@@ -5,7 +5,7 @@
     <label>Selected items (@Value.Length / @Limit)</label>
     @if(SelectedError!="")
     {
-        <p class="catalog-error" role="alert">@SelectedError</p>
+        <ErrorToast Message="@SelectedError"/>
         <button type="button" class="outline-btn" disabled="@Resolving" @onclick="ResolveSelected">Retry loading selected items</button>
     }
     @for(var i=0;i<Value.Length;i++)
@@ -44,7 +44,7 @@
             </div>
             @if(Error!="")
             {
-                <p class="catalog-error">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             @foreach(var item in Data.Items)
             {

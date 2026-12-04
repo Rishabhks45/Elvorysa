@@ -10,7 +10,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 <section class="panel-box">
     <div class="table-wrap">
@@ -82,7 +82,7 @@
             }
             @if(Error!="")
             {
-                <p class="catalog-error">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             <button class="black-btn" type="submit" disabled="@Busy">Confirm</button>
         </form>

@@ -13,7 +13,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(Message!="")
 {
@@ -22,7 +22,7 @@
 <section class="panel-box">
     <div class="portal-toolbar">
         <button class="outline-btn" disabled="@Busy" @onclick="Load">Refresh</button>
-        <span>@(Error==""?$"{Data.TotalCount} records":"Payments could not be refreshed")</span>
+        @if(Error==""){<span>@Data.TotalCount records</span>}
     </div>
     @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
@@ -110,10 +110,6 @@
             <label>
                 @(Recovery?"Gateway order ID":"Gateway payment ID")<input required maxlength="100" @bind="Reference" autocomplete="off"/>
             </label>
-            @if(Error!="")
-            {
-                <p class="catalog-error">@Error</p>
-            }
             <button class="black-btn" type="submit" disabled="@Busy">@(Recovery?"Recover":"Verify provider state")</button>
         </form>
     </aside>

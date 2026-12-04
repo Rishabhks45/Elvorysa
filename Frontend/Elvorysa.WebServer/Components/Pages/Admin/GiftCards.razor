@@ -15,7 +15,7 @@
 <p class="notice">Gift card register. Promotional issuance is an opt-in admin operation on the customer rewards page. Paid purchase remains unavailable; checkout redemption requires server activation and verification. Codes and hashes are not exposed here.</p>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 <section class="panel-box">
     <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>
@@ -76,7 +76,7 @@
         <div class="drawer-body form-grid cms-editor-body">
             @if(HistoryError!="")
             {
-                <p class="catalog-error">@HistoryError</p>
+                <ErrorToast Message="@HistoryError" Title="Could not load gift card history" />
             }
             @foreach(var t in History.Items)
             {

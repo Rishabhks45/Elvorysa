@@ -22,7 +22,7 @@ else if(!Session.Staff)
                 <button type="button" class="text-link" @onclick="Logout">Sign out and switch account</button>
                 @if(LogoutError!="")
                 {
-                    <p class="catalog-error" role="alert">@LogoutError</p>
+                    <ErrorToast Message="@LogoutError"/>
                 }
             </RouteStatusPanel>
         }
@@ -124,7 +124,7 @@ else
             <main class="portal-content" tabindex="0" aria-label="Management content">
                 @if(LogoutError!="")
                 {
-                    <p class="catalog-error" role="alert">@LogoutError</p>
+                    <ErrorToast Message="@LogoutError"/>
                 }
                 @if(StaffAccess.CanAccess(Role,Section))
                 {
@@ -145,6 +145,7 @@ else
         </div>
     </div>
 }
+<StorefrontToastHost />
 
 @code
 {

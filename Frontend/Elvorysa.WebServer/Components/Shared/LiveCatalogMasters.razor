@@ -12,7 +12,7 @@
 </div>
 @if(!Editing && Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -81,7 +81,7 @@
         <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
             @if(Error!="")
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             @if(Kind is "categories" or "brands" or "attributes")
             {
@@ -109,7 +109,7 @@
             }
             @if(Kind is "attribute-values" or "category-attributes")
             {
-                <GlowSelect TItem="AttributeAdminDto" TValue="Guid?" Items="@Attributes" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Attribute" Label="Attribute" Required="true" ShowValidation="true"/>
+                <GlowSelect TItem="AttributeAdminDto" TValue="Guid?" Items="@Attributes" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Attribute" Label="Attribute" Required="true" ShowValidation="@SaveAttempted"/>
             }
             @if(Kind=="attribute-values")
             {
@@ -118,7 +118,7 @@
             }
             @if(Kind=="category-attributes")
             {
-                <GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Category" Required="true" ShowValidation="true"/>
+                <GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" Label="Category" Required="true" ShowValidation="@SaveAttempted"/>
                 <label><input type="checkbox" @bind="Required"/> Required</label>
                 <label><input type="checkbox" @bind="Filterable"/> Filterable</label>
                 <label><input type="checkbox" @bind="Axis"/> Variant axis</label>
@@ -219,6 +219,7 @@
     private CatalogAttributeType Type = CatalogAttributeType.Text;
     private bool Active = true, Featured, Required, Filterable, Axis, Editing, Busy;
     private int Order;
+    private bool SaveAttempted;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -276,6 +277,7 @@
     private void New()
     {
         Id = null;
+        SaveAttempted = false;
         Name = Slug = Description = Url = Code = Unit = Color = Error = "";
         Category = Attribute = null;
         Order = 0;
@@ -319,8 +321,12 @@
     {
         if (Busy)
             return;
-        Busy = true;
+        SaveAttempted = true;
         Error = "";
+        if ((Kind is "attribute-values" or "category-attributes" && Attribute is null) ||
+            (Kind == "category-attributes" && Category is null))
+            return;
+        Busy = true;
         try
         {
             object input = Kind switch

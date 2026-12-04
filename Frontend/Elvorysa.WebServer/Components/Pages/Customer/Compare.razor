@@ -15,7 +15,7 @@
     </PageHeader>
     @if(Error!="")
     {
-        <p class="catalog-error">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     <section class="panel-box form-grid">
         <label for="compare-product-query">Search products</label>
@@ -27,7 +27,8 @@
         }
         else if (SearchError != "")
         {
-            <p class="catalog-error" role="alert">@SearchError <button type="button" @onclick="RetrySearch">Retry</button></p>
+            <ErrorToast Title="Product search unavailable" Message="@SearchError"/>
+            <button class="outline-btn" type="button" @onclick="RetrySearch">Retry</button>
         }
         else if (Choices.Items.Count == 0)
         {

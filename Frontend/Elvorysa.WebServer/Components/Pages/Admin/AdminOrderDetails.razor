@@ -5,7 +5,7 @@
 @inject UiSession Session
 <PageTitle>Order details | ELVORYSA</PageTitle>
 <div class="page-heading"><div><h1>Order details</h1><p>Review purchased items, shipment, payment and returns.</p></div><a class="outline-btn" href="/admin/orders">Back to orders</a></div>
-@if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+@if(Error!=""){<ErrorToast Message="@Error" />}
 @if(Loading){<section class="panel-box"><LoadingContent Kind="cart" Count="4" Label="Loading order…"/></section>}
 else if(Data is {} data)
 {

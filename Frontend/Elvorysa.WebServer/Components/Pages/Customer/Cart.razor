@@ -11,11 +11,11 @@
     <PageHeader Title="Shopping bag" Description="@(Session.Staff?"Manage items in your ELVORYSA shopping bag.":$"{Data.Items.Sum(x=>x.Quantity)} items")" />
     @if(MergeSkipped>0)
     {
-        <p class="notice" role="status">@MergeSkipped guest item(s) could not be merged because stock or cart capacity changed.</p>
+        <ErrorToast Title="Some items could not be merged" Message="@($"{MergeSkipped} guest item(s) could not be merged because stock or cart capacity changed.")"/>
     }
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Title="Shopping bag unavailable" Message="@Error"/>
     }
     @if(Busy&& !AuthChecked)
     {
@@ -68,7 +68,7 @@
                             }
                             @if(!line.IsAvailable)
                             {
-                                <p class="catalog-error">Unavailable or insufficient stock.</p>
+                                <span class="status-pill">Unavailable stock</span>
                             }
                             <div class="quantity">
                                 <button type="button" aria-label="Decrease" disabled="@(Busy||line.Quantity<=1)" @onclick="()=>Set(line,line.Quantity-1)"><Icon Name="minus" Size="16"/></button>
@@ -106,7 +106,7 @@
                 }
                 else
                 {
-                    <p class="catalog-error">Adjust unavailable items before checkout.</p>
+                    <ErrorToast Title="Some items are unavailable" Message="Adjust unavailable items before checkout."/>
                 }
                 <a class="text-link" href="/shop">Continue shopping</a>
             </aside>

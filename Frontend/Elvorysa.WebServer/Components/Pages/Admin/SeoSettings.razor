@@ -11,7 +11,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(Message!="")
 {
@@ -21,7 +21,7 @@
 {
     <section class="panel-box">
         @if(InitialLoading||Busy){<LoadingContent Kind="checkout" Label="Loading SEO settings…"/>}
-        else{<p>Settings unavailable.</p><button class="outline-btn" @onclick="Load">Retry</button>}
+        else{<button class="outline-btn" @onclick="Load">Retry</button>}
     </section>
 }
 else

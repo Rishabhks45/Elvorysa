@@ -11,7 +11,7 @@
     </div>
     @if(Error!=""&&!Editing&&!RemoveId.HasValue)
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if(!Loaded)
     {
@@ -77,7 +77,7 @@
         <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
             @if(Error!="")
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             <GlowSelect TItem="string" TValue="string" Items="@(new[]{"Shipping","Billing","Other"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Type" Label="Address type" Clearable="false" Searchable="false"/>
             <label>Full name<input required maxlength="160" @bind="Name" autocomplete="name"/></label>
@@ -109,7 +109,7 @@
         <p>Existing orders will keep their original delivery address.</p>
         @if(Error!="")
         {
-            <p class="catalog-error">@Error</p>
+            <ErrorToast Message="@Error"/>
         }
         <div class="action-row">
             <button class="outline-btn" disabled="@Busy" @onclick="CancelRemove">Cancel</button>

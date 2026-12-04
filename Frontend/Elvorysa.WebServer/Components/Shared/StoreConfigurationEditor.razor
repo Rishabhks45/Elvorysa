@@ -9,7 +9,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 <section class="panel-box">
     <div class="table-wrap">
@@ -83,7 +83,7 @@
             <label><input type="checkbox" @bind="Active"/> Active</label>
             @if(Error!="")
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             <button type="submit" class="black-btn" disabled="@Busy">Save</button>
         </form>

@@ -27,7 +27,7 @@
             <h1>@Title</h1>
             @if(Error!="")
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             @if(Notice!="")
             {

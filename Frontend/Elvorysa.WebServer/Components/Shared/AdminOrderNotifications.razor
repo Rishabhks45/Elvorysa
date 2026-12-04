@@ -15,7 +15,7 @@
                 <strong>Notifications</strong>
                 <button type="button" class="text-link" disabled="@(Notifications.Unread==0)" @onclick="Notifications.MarkAllAsync">Mark all as read</button>
             </div>
-            @if(Notifications.Error!=""){<p class="muted" role="status">@Notifications.Error</p>}
+            @if(Notifications.Error!=""){<ErrorToast Title="Order notifications unavailable" Message="@Notifications.Error"/>}
             @if(!Notifications.Loaded&&Notifications.Error==""){<LoadingContent Kind="rows" Count="3" Label="Loading notifications…"/>}
             else if(Notifications.Items.Length==0&&Notifications.Error==""){<p class="muted">No recent notifications.</p>}
             @foreach(var item in Notifications.Items)

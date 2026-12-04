@@ -14,7 +14,7 @@
 </div>
 @if(Error!="" && !CreateOpen && Selected is null)
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -95,7 +95,7 @@
         <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
             @if(Error!="")
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             @if(CreateOpen)
             {

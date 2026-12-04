@@ -6,7 +6,7 @@
 <PageTitle>My profile | ELVORYSA</PageTitle>
 <div class="page-heading"><div><h1>My profile</h1><p>Manage your personal staff account information.</p></div></div>
 <section class="panel-box form-grid">
-    @if(Error!=""){<p class="catalog-error" role="alert">@Error</p>}
+    @if(Error!=""){<ErrorToast Message="@Error" />}
     @if(Message!=""){<p class="notice" role="status">@Message</p>}
     @if(!Loaded){<LoadingContent Kind="rows" Count="4" Label="Loading profile…"/>}
     else if(Session.Staff)

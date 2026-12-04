@@ -12,7 +12,7 @@
 <p class="notice">One offer per order. Manual codes override automatic offers; otherwise the best eligible automatic offer applies at checkout. Both feature flags must be enabled for automatic promotions.</p>
 @if(Error!=""&&!Open)
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -97,7 +97,7 @@
             <div class="drawer-body form-grid cms-editor-body">
                 @if(Error!="")
                 {
-                    <p class="catalog-error" role="alert">@Error</p>
+                    <ErrorToast Message="@Error"/>
                 }
                 @if(Archiving)
                 {

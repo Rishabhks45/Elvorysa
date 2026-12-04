@@ -12,7 +12,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(Message!="")
 {
@@ -92,10 +92,6 @@
             {
                 <p>Enter the actual provider refund ID. No new refund will be issued.</p>
                 <label>Gateway refund ID<input required @bind="Reference"/></label>
-            }
-            @if(Error!="")
-            {
-                <p class="catalog-error">@Error</p>
             }
             <button class="black-btn" disabled="@(Busy||(row.RefundId is null&&!Confirm))" type="submit">@(row.RefundId is null?"Submit refund":"Verify refund")</button>
         </form>
