@@ -2,25 +2,25 @@
 @inject UiApi Api
 @inject UiSession Session
 @inject NavigationManager Nav
-<main class="shell inner-page @(Kind == "login" ? "elv-login-page" : "")">
-    <div class="breadcrumb">
-        <a href="/">← Back to ELVORYSA</a>
-    </div>
-    <div class="auth-layout">
-        @if(Kind=="login")
+<main class="shell inner-page elv-auth-page">
+    @if (!Interactive)
+    {
+        @if (SessionCheckError is not null)
         {
-            <div class="auth-art auth-art--animated">
-                <img class="auth-artwork" src="/images/elvorysa-login-animated-shadow.svg" alt="The Good Beauty Club — Beauty begins with you. Your everyday ritual, beautifully elevated." width="600" height="720"/>
-            </div>
+            <ErrorToast Title="Couldn’t check your session" Message="@SessionCheckError"/>
+            <button type="button" class="outline-btn" @onclick="PrepareForm">Try again</button>
         }
         else
         {
-            <div class="auth-art">
-                <p class="eyebrow">THE GOOD BEAUTY CLUB</p>
-                <h2>Beauty begins with you.</h2>
-                <img src="/images/hero-skin.svg" alt="Beauty essentials"/>
-            </div>
+            <AppLoader Label="Checking your session…"/>
         }
+    }
+    else
+    {
+      <div class="auth-layout">
+        <div class="auth-art auth-art--animated">
+            <img class="auth-artwork" src="/images/elvorysa-login-animated-shadow.svg" alt="The Good Beauty Club — Beauty begins with you. Your everyday ritual, beautifully elevated." width="600" height="720"/>
+        </div>
         <form class="auth-form form-grid" aria-busy="@(!Interactive || Busy ? "true" : "false")" @onsubmit="Submit" @onsubmit:preventDefault>
             <a class="elv-brand-link" href="/" aria-label="ELVORYSA home"><BrandLogo Variant="vertical" CssClass="elv-auth-logo"/></a>
             <p class="eyebrow">WELCOME TO ELVORYSA</p>
@@ -51,7 +51,7 @@
             }
             @if(Kind=="login")
             {
-                <a href="/forgot-password" class="text-link">Forgot password?</a>
+                <a href="@AuthLink("/forgot-password")" class="text-link">Forgot password?</a>
             }
             <button type="submit" class="black-btn" disabled="@(!Interactive || Busy)">@if(!Interactive){<LoadingIndicator Label="Preparing form…"/>}else if(Busy){<LoadingIndicator/>}else{@Title}</button>
             @if(Kind=="login")
@@ -64,7 +64,8 @@
                 <a class="text-link" href="@AuthLink("/login")">Back to sign in</a>
             }
         </form>
-    </div>
+      </div>
+    }
 </main>
 @inject Microsoft.JSInterop.IJSRuntime GuestJs
 
@@ -77,15 +78,40 @@
     [Parameter]
     public string? ReturnUrl { get; set; }
     private string Email = "", Password = "", FirstName = "", LastName = "", Mobile = "", Error = "", Notice = "";
-    private bool Busy, Interactive;
+    private bool Busy, Interactive, CheckingSession;
+    private string? SessionCheckError;
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender)
+        => firstRender ? PrepareForm() : Task.CompletedTask;
+
+    private async Task PrepareForm()
     {
-        // The server-rendered form must not submit before Blazor can handle the event.
-        if (!firstRender)
-            return;
-        Interactive = true;
-        StateHasChanged();
+        if (CheckingSession) return;
+        CheckingSession = true;
+        SessionCheckError = null;
+        try
+        {
+            // A reset link may intentionally be opened while already signed in.
+            if (Kind != "reset-password")
+            {
+                await Session.EnsureAsync();
+                if (Session.User is not null)
+                {
+                    Nav.NavigateTo(SignedInDestination(), replace: true);
+                    return;
+                }
+            }
+            Interactive = true;
+        }
+        catch (UiApiException)
+        {
+            SessionCheckError = "Couldn’t reach ELVORYSA. Try again.";
+        }
+        finally
+        {
+            CheckingSession = false;
+            StateHasChanged();
+        }
     }
     private string Title => Kind switch
     {
@@ -94,15 +120,35 @@
         "reset-password" => "Reset password",
         _ => "Sign in"
     };
-    private static string? SafeReturnUrl(string? value)
+    private string? SafeReturnUrl()
     {
-        if (string.IsNullOrWhiteSpace(value))
+        var value = ReturnUrl?.Trim();
+        if (string.IsNullOrEmpty(value) || !value.StartsWith('/') || value.StartsWith("//") ||
+            value.Contains((char)92) || value.Any(char.IsControl))
             return null;
-        var trimmed = value.Trim();
-        return trimmed.StartsWith('/') && !trimmed.StartsWith("//") && !trimmed.StartsWith("/\\") && !trimmed.Contains('\r') && !trimmed.Contains('\n') ? trimmed : null;
+        if (!Uri.TryCreate(new Uri(Nav.BaseUri), value, out var target) ||
+            !string.Equals(target.GetLeftPart(UriPartial.Authority),
+                new Uri(Nav.BaseUri).GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+            return null;
+        var path = Uri.UnescapeDataString(target.AbsolutePath).TrimEnd('/').ToLowerInvariant();
+        if (path is "/login" or "/register" or "/forgot-password" or "/reset-password" ||
+            path.StartsWith("//") || path.Contains((char)92) || path.Any(char.IsControl))
+            return null;
+        return target.PathAndQuery + target.Fragment;
     }
 
-    private string AuthLink(string path) => SafeReturnUrl(ReturnUrl)is { } target ? path + "?returnUrl=" + Uri.EscapeDataString(target) : path;
+    private string SignedInDestination()
+    {
+        var target = SafeReturnUrl();
+        var path = target?.Split('?', '#')[0].TrimEnd('/');
+        var staffRoute = path is not null && (path.Equals("/admin", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/admin/", StringComparison.OrdinalIgnoreCase));
+        return Session.Staff
+            ? (staffRoute ? target! : "/admin/dashboard")
+            : (!staffRoute ? target ?? "/" : "/");
+    }
+
+    private string AuthLink(string path) => SafeReturnUrl() is { } target ? path + "?returnUrl=" + Uri.EscapeDataString(target) : path;
 
     private async Task Submit()
     {
@@ -130,8 +176,7 @@
             {
                 object input = Kind == "register" ? new RegisterRequest(FirstName, LastName, Email, Password, string.IsNullOrWhiteSpace(Mobile) ? null : Mobile) : new LoginRequest(Email, Password);
                 await Session.SignInAsync(Kind, input);
-                var safe = SafeReturnUrl(ReturnUrl);
-                var target = Session.Staff ? (safe is not null && safe.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? safe : "/admin/dashboard") : (safe is not null && !safe.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? safe : "/");
+                var target = SignedInDestination();
                 if (!Session.Staff)
                 {
                     try
@@ -149,7 +194,7 @@
                         return;
                     }
                 }
-                Nav.NavigateTo(target);
+                Nav.NavigateTo(target, replace: true);
             }
         }
         catch (UiApiException ex)
