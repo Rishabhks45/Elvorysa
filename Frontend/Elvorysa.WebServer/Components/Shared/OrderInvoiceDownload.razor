@@ -1,26 +1,25 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
 @inject IJSRuntime JS
+@inject StorefrontToasts Toasts
 <div class="order-invoice-download">
     <button type="button" class="outline-btn" disabled="@Busy" @onclick="Download"><Icon Name="download" Size="16"/> @(Busy?"Downloading…":"Download bill")</button>
-    @if(Error!=""){<p class="muted" role="status">@Error</p>}
 </div>
 @code{
     [Parameter] public Guid OrderId{get;set;}
     private bool Busy;
-    private string Error="";
     private async Task Download()
     {
         if(Busy)return;
-        Busy=true;Error="";
+        Busy=true;
         try
         {
             var file=await Api.Get<GstInvoicePdf>("customer/gst-invoices/"+OrderId+"/pdf");
             await JS.InvokeVoidAsync("elvorysaDownloadInvoice",file.FileName,Convert.ToBase64String(file.Content));
         }
-        catch(UiApiException e)when(e.Status==404){Error="Invoice not issued yet. Please contact customer care.";}
-        catch(UiApiException e){Error=e.Message;}
-        catch{Error="Unable to download invoice. Please retry.";}
+        catch(UiApiException e)when(e.Status==404){Toasts.Error("Invoice not issued yet", "Please contact customer care.");}
+        catch(UiApiException e){Toasts.Error("Couldn’t download bill", e.Message);}
+        catch{Toasts.Error("Couldn’t download bill", "Please try again.");}
         finally{Busy=false;}
     }
 }
