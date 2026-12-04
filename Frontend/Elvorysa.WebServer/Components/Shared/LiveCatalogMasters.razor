@@ -8,9 +8,9 @@
         <h1>@Title</h1>
         <p>Manage database-backed catalog master data.</p>
     </div>
-    <button class="black-btn" @onclick="New" disabled="@Busy"><Icon Name="plus" Size="18"/> Add @Singular</button>
+    <button class="black-btn" @onclick="New" disabled="@(InitialLoading || Busy)"><Icon Name="plus" Size="18"/> Add @Singular</button>
 </div>
-@if(Error!="")
+@if(!Editing && Error!="")
 {
     <p class="catalog-error" role="alert">@Error</p>
 }
@@ -73,15 +73,15 @@
 {
     <div class="overlay" @onclick="Close">
     </div>
-    <aside class="drawer portal-drawer" role="dialog" aria-modal="true">
+    <aside class="drawer portal-drawer" role="dialog" aria-modal="true" aria-labelledby="catalog-master-drawer-title">
         <div class="drawer-header">
-            <h2>@(Id.HasValue?"Edit":"Add") @Singular</h2>
+            <h2 id="catalog-master-drawer-title">@(Id.HasValue?"Edit":"Add") @Singular</h2>
             <button class="icon-btn" @onclick="Close" aria-label="Close"><Icon Name="close"/></button>
         </div>
         <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
             @if(Error!="")
             {
-                <p class="catalog-error">@Error</p>
+                <p class="catalog-error" role="alert">@Error</p>
             }
             @if(Kind is "categories" or "brands" or "attributes")
             {
