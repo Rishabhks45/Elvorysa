@@ -15,7 +15,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 <div class="metric-grid">
     @foreach(var m in new[]{("Total products",ProductCount?.ToString()??"—"),("SKU count",Summary?.SkuCount.ToString()??"—"),("Available stock",Summary?.AvailableQuantity.ToString()??"—"),("Low stock",Summary?.LowStockCount.ToString()??"—")})

@@ -5,7 +5,7 @@
     <h3>GST invoice</h3>
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if(Message!="")
     {
@@ -73,7 +73,7 @@
     }
     else if(Checked&&!Busy)
     {
-        @if(Error==""){<p class="muted">@(Admin?"No issued invoice available. Test payments are not eligible for statutory GST invoices.":"Your GST invoice has not been issued yet. Contact customer care if you need assistance.")</p>}
+        @if(InvoiceMissing){<span class="status-pill">Not issued</span>}
         <button type="button" class="outline-btn" disabled="@Busy" @onclick="Load">Refresh invoice</button>
         @if(Admin&&AllowIssue&&InvoiceMissing)
         {

@@ -12,7 +12,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 <section class="panel-box">
     <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>

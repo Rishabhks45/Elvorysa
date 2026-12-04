@@ -30,7 +30,7 @@
     <button type="button" class="account-menu-signout" @onclick="Logout"><Icon Name="logout" Size="16"/> Sign out</button>
     @if(Error!="")
     {
-        <p role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
 </aside>
 

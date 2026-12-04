@@ -18,7 +18,7 @@
             <p class="store-signin-intro">@(OrdersDestination(Nav.Uri) is not null ? "Sign in to track deliveries and view your orders and invoices." : "Save your favourites, keep your bag and check out faster.")</p>
             @if (!string.IsNullOrEmpty(Error))
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             <form class="store-signin-form" @onsubmit="Submit" @onsubmit:preventDefault>
                 @if (Register)

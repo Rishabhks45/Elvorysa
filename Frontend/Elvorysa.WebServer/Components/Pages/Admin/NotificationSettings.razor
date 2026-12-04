@@ -11,9 +11,9 @@
     <button class="black-btn" disabled="@Busy" @onclick="Create">Add template</button>
 </div>
 <p class="notice">Active email templates override built-in defaults. Preview uses sample data without sending. Test email sends only to your verified admin address. Password-reset delivery is separate.</p>
-@if(Error!=""&&!Open)
+@if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(Message!="")
 {
@@ -85,10 +85,6 @@
         </div>
         <form class="cms-editor-form" @onsubmit="Save" @onsubmit:preventDefault>
             <div class="drawer-body form-grid cms-editor-body">
-                @if(Error!="")
-                {
-                    <p class="catalog-error" role="alert">@Error</p>
-                }
                 @if(Archiving)
                 {
                     <p>Archive <strong>@Input.Code</strong>

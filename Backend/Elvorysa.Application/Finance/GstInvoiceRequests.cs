@@ -7,6 +7,8 @@ namespace Elvorysa.Application.Finance;
 public sealed class GstInvoiceOptions
 {
     public bool Enabled {get;set;}
+    /// <summary>Opt-in cutoff for automatic issuance. Earlier payments remain manual.</summary>
+    public DateTimeOffset? AutoIssueFromUtc { get; set; }
     public bool MixedTenderEnabled {get;set;}
     public bool CreditNotesEnabled {get;set;}
     public string? CreditNotePrefix {get;set;}
@@ -19,6 +21,8 @@ public interface IGstInvoicePdfRenderer
 public interface IGstInvoices
 {
     Task<GstInvoiceDocument> Issue(Guid orderId,Guid actor,CancellationToken ct);
+    Task<Guid[]> FindAutoIssueCandidates(int offset, int count, CancellationToken ct);
+    Task<GstInvoiceDocument> AutoIssue(Guid orderId, CancellationToken ct);
     Task<GstInvoiceDocument> Get(Guid orderId,Guid? customer,CancellationToken ct);
     Task<GstInvoicePdf> Pdf(Guid orderId,Guid? customer,CancellationToken ct);
     Task<GstCreditPreview[]> CreditPreviews(Guid orderId,CancellationToken ct);
@@ -27,6 +31,8 @@ public interface IGstInvoices
     Task<GstInvoicePdf> CreditPdf(Guid orderId,Guid refundId,Guid? customer,CancellationToken ct);
 }
 public sealed record IssueGstInvoiceCommand(Guid OrderId,Guid Actor):IRequest<GstInvoiceDocument>;
+public sealed record AutoIssueGstInvoiceCommand(Guid OrderId):IRequest<GstInvoiceDocument>;
+public sealed record AutoIssueGstInvoiceCandidatesQuery(int Offset,int Count):IRequest<Guid[]>;
 public sealed record GstInvoiceQuery(Guid OrderId,Guid? Customer):IRequest<GstInvoiceDocument>;
 public sealed record GstInvoicePdfQuery(Guid OrderId,Guid? Customer):IRequest<GstInvoicePdf>;
 public sealed record IssueGstCreditCommand(Guid OrderId,Guid RefundId,Guid Actor):IRequest<GstInvoiceDocument>;
@@ -34,11 +40,14 @@ public sealed record GstIssuedCreditsQuery(Guid OrderId,Guid? Customer):IRequest
 public sealed record GstCreditPdfQuery(Guid OrderId,Guid RefundId,Guid? Customer):IRequest<GstInvoicePdf>;
 public sealed record GstCreditPreviewsQuery(Guid OrderId):IRequest<GstCreditPreview[]>;
 public sealed class GstInvoiceHandlers(IGstInvoices service):
+    IRequestHandler<AutoIssueGstInvoiceCommand,GstInvoiceDocument>,IRequestHandler<AutoIssueGstInvoiceCandidatesQuery,Guid[]>,
     IRequestHandler<IssueGstInvoiceCommand,GstInvoiceDocument>,IRequestHandler<GstInvoiceQuery,GstInvoiceDocument>,
     IRequestHandler<GstInvoicePdfQuery,GstInvoicePdf>,IRequestHandler<GstCreditPreviewsQuery,GstCreditPreview[]>,
     IRequestHandler<IssueGstCreditCommand,GstInvoiceDocument>,IRequestHandler<GstIssuedCreditsQuery,GstInvoiceDocument[]>,IRequestHandler<GstCreditPdfQuery,GstInvoicePdf>
 {
     public Task<GstInvoiceDocument> Handle(IssueGstInvoiceCommand x,CancellationToken ct)=>service.Issue(x.OrderId,x.Actor,ct);
+    public Task<GstInvoiceDocument> Handle(AutoIssueGstInvoiceCommand x,CancellationToken ct)=>service.AutoIssue(x.OrderId,ct);
+    public Task<Guid[]> Handle(AutoIssueGstInvoiceCandidatesQuery x,CancellationToken ct)=>service.FindAutoIssueCandidates(x.Offset,x.Count,ct);
     public Task<GstInvoiceDocument> Handle(GstInvoiceQuery x,CancellationToken ct)=>service.Get(x.OrderId,x.Customer,ct);
     public Task<GstInvoicePdf> Handle(GstInvoicePdfQuery x,CancellationToken ct)=>service.Pdf(x.OrderId,x.Customer,ct);
     public Task<GstInvoiceDocument> Handle(IssueGstCreditCommand x,CancellationToken ct)=>service.IssueCredit(x.OrderId,x.RefundId,x.Actor,ct);

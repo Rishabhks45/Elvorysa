@@ -13,7 +13,7 @@
         <PageHeader Title="Collections" Description="Explore our curated beauty collections."/>
         @if(Error!="")
         {
-            <p class="catalog-error" role="alert">@Error</p>
+            <ErrorToast Message="@Error"/>
         }
         @if(Busy&&Data.Items.Count==0){<BrandGridSkeleton Label="Loading collections…"/>}
         else if(Busy){<LoadingIndicator Label="Refreshing collections…"/>}
@@ -48,7 +48,7 @@
         <PageHeader Title="@(Collection?.Name??"Collection")" ParentLabel="Collections" ParentHref="/collections" Description="@Collection?.Description"/>
         @if(Error!="")
         {
-            <p class="catalog-error" role="alert">@Error</p>
+            <ErrorToast Message="@Error"/>
         }
         @if(Busy&&Collection is null){<LoadingContent Kind="products" Count="8" Label="Loading collection…"/>}
         @if(Collection is {} c)

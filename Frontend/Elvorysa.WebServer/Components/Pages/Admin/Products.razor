@@ -18,7 +18,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(Message!="")
 {
@@ -136,10 +136,6 @@
             <button class="icon-btn" aria-label="Close" disabled="@Busy" @onclick="Close"><Icon Name="close"/></button>
         </div>
         <div class="drawer-body form-grid">
-            @if(Error!="")
-            {
-                <p class="catalog-error" role="alert">@Error</p>
-            }
             @if(Modal=="import")
             {
                 <p class="muted">Upload CSV or XLSX (first worksheet), up to 500 SKU rows. Products are imported as drafts. Categories and brands must exist.</p>

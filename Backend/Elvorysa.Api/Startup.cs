@@ -127,6 +127,7 @@ public sealed class Startup(IConfiguration configuration)
 
         services.AddSingleton<IGstInvoicePdfRenderer, GstInvoicePdfRenderer>();
         services.AddScoped<IGstInvoices, GstInvoiceService>();
+        services.AddHostedService<GstInvoiceIssuanceWorker>();
         services.AddScoped<IRewardsService, RewardsService>();
         services.AddScoped<IStoreSettingsService, StoreSettingsService>();
         services.AddScoped<IFinanceReader, FinanceReader>();

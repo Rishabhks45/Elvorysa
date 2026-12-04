@@ -112,7 +112,7 @@
     </div>
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
         <button class="outline-btn" @onclick="Load">Retry</button>
     }
     @if(CmsLoaded && Cms is {Configured:true})

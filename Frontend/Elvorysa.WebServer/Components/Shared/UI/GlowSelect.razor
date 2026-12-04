@@ -13,7 +13,7 @@
         </label>
     }
     <div class="glow-select-trigger">
-        <button id="@ButtonId" type="button" class="glow-select-button" aria-haspopup="listbox" aria-expanded="@Open.ToString().ToLowerInvariant()" aria-label="@(Label ?? Placeholder)" disabled="@(Disabled || ReadOnly || Loading)" @onclick="Toggle" @ref="Trigger">
+        <button id="@ButtonId" type="button" class="glow-select-button" aria-haspopup="listbox" aria-expanded="@Open.ToString().ToLowerInvariant()" aria-invalid="@((Required && !HasSelection && ShowValidation).ToString().ToLowerInvariant())" aria-label="@(Label ?? Placeholder)" disabled="@(Disabled || ReadOnly || Loading)" @onclick="Toggle" @ref="Trigger">
             <span>@(HasSelection ? SelectedText : Placeholder)</span>
             <Icon Name="@(Open ? "up" : "down")" Size="17" />
         </button>
@@ -60,7 +60,7 @@
                 }
                 @if(Required && !HasSelection && ShowValidation)
                 {
-                    <small class="glow-required" role="alert">@(Label ?? "Selection") is required.</small>
+                    <ErrorToast Title="@($"{Label ?? "Selection"} is required.")" ShowWithoutMessage="true"/>
                 }
                 </div>
 

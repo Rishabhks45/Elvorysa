@@ -10,9 +10,9 @@
     </div>
 </div>
 <p class="notice">Manual credits create point lots. Debits consume unexpired lots in FIFO order. Expiry is configurable; automatic earning and points checkout depend on approved server configuration. Manual corrections do not increase lifetime earned points.</p>
-@if(Error!=""&&Selected is null)
+@if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(Message!="")
 {
@@ -88,10 +88,6 @@
         </div>
         <form class="cms-editor-form" @onsubmit="Save" @onsubmit:preventDefault>
             <div class="drawer-body form-grid cms-editor-body">
-                @if(Error!="")
-                {
-                    <p class="catalog-error" role="alert">@Error</p>
-                }
                 <strong>@user.Name</strong>
                 <p>@user.Email</p>
                 <p>Available: @user.AvailablePoints.ToString("N0") points</p>

@@ -13,7 +13,7 @@
 <p class="muted">Read-only snapshot. Values use current catalog prices, not historical checkout totals. No recovery email is sent.</p>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 <section class="panel-box">
     <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>

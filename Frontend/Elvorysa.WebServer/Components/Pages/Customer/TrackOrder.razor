@@ -21,7 +21,7 @@
                 <h2>Find your order</h2>
                 @if(Error!="")
                 {
-                    <p class="catalog-error">@Error</p>
+                    <ErrorToast Message="@Error"/>
                 }
                 @if(Busy)
                 {

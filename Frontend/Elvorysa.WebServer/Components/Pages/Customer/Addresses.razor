@@ -6,7 +6,7 @@
     <PageHeader Title="Saved addresses" Description="Manage your delivery and billing details." />
     @if(Error!="")
     {
-        <p class="catalog-error">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if(!Ready)
     {

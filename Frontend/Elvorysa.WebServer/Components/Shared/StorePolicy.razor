@@ -12,7 +12,7 @@
         @if(Loading){<LoadingContent Kind="rows" Count="5" Label="Loading policy…"/>}
         else if(Error)
         {
-            <p role="alert">Policy unavailable. Contact customer care.</p>
+            <ErrorToast Message="Policy unavailable. Contact customer care."/>
         }
         else if(string.IsNullOrWhiteSpace(Body))
         {

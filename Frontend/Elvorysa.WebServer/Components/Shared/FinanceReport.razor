@@ -23,7 +23,7 @@
     </div>
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if((Busy||ReportBusy)&&!InitialLoading&&!(Rows.Count==0))
     {
@@ -100,7 +100,7 @@
             <p class="notice">Preview only — not a GST tax invoice.</p>
             @if(PreviewError!="")
             {
-                <p class="catalog-error">@PreviewError</p>
+                <ErrorToast Message="@PreviewError"/>
             }
             @if(PreviewData is {} p)
             {

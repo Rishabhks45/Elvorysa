@@ -18,6 +18,7 @@ using Role=Elvorysa.Domain.Identity.UserRole;
 
 namespace Elvorysa.IntegrationTests;
 
+[Collection("PostgreSQL integration")]
 public sealed class CommerceDatabaseTests
 {
     private sealed class FixtureResetMailbox : IPasswordResetSender
@@ -29,6 +30,38 @@ public sealed class CommerceDatabaseTests
             Messages.Add((email, token));
             return Task.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task ShippingQueueFiltersBeforePaginationAndCountsOnlyEligibleOrders()
+    {
+        var connection = Environment.GetEnvironmentVariable("ELVORYSA_TEST_DB_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection))
+            return;
+        Assert.Equal("elvorysa_ci_test", new NpgsqlConnectionStringBuilder(connection).Database);
+        await using var db = new ElvorysaDbContext(new DbContextOptionsBuilder<ElvorysaDbContext>()
+            .UseNpgsql(connection).UseSnakeCaseNamingConvention().Options);
+        var ct = CancellationToken.None;
+        await db.Database.MigrateAsync(ct);
+        var fulfillment = new FulfillmentService(db, null!, TimeProvider.System);
+        var previous = await fulfillment.Orders(1, ct, shippingOnly: true);
+        var stamp = DateTimeOffset.UtcNow.AddDays(1);
+        Elvorysa.Domain.Orders.Order Create(string status, DateTimeOffset time) =>
+            new() { OrderNumber = "QUEUE-" + Guid.NewGuid().ToString("N"), OrderStatus = status, PaymentStatus = "Paid", CreatedAt = time };
+
+        var packed = Create("Packed", stamp);
+        var newer = Enumerable.Range(1, 25).Select(i => Create("Confirmed", stamp.AddMinutes(i))).ToArray();
+        db.Orders.Add(packed);
+        db.Orders.AddRange(newer);
+        await db.SaveChangesAsync(ct);
+
+        var shipping = await fulfillment.Orders(1, ct, shippingOnly: true);
+        Assert.Equal(previous.TotalCount + 1, shipping.TotalCount);
+        Assert.Equal(packed.Id, shipping.Items[0].Id);
+        var unfiltered = await fulfillment.Orders(1, ct);
+        Assert.DoesNotContain(unfiltered.Items, order => order.Id == packed.Id);
+        Assert.Equal(0, (await fulfillment.Orders(1, ct, newer[0].Id, shippingOnly: true)).TotalCount);
+        Assert.Equal(packed.Id, Assert.Single((await fulfillment.Orders(1, ct, packed.Id, shippingOnly: true)).Items).Id);
     }
 
     [Fact]

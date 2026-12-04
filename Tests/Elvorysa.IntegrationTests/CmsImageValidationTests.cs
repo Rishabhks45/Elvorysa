@@ -72,7 +72,7 @@ public sealed class CmsImageValidationTests
         Assert.Throws<CatalogException>(() => CmsImageStore.Validate(truncatedWebp));
     }
 
-    private static byte[] BuildPng(bool withMetadata)
+    internal static byte[] BuildPng(bool withMetadata)
     {
         using var output = new MemoryStream();
         output.Write([137, 80, 78, 71, 13, 10, 26, 10]);

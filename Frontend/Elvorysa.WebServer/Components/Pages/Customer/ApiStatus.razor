@@ -10,7 +10,7 @@
     <ApiStatusBadge Status="@(Health?.Status??"Unavailable")" />
     @if(Error is not null)
     {
-        <p role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     <button type="button" class="outline-btn" @onclick="Load">Check API</button>
     <a href="/">Return home</a>

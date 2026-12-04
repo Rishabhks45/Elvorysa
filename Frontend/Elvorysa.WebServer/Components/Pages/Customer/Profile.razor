@@ -11,9 +11,7 @@
     <PageHeader Title="My account" Description="Manage your personal details and delivery preferences." />
     @if(Error!="")
     {
-        <div class="catalog-error" role="alert">
-            @Error
-        </div>
+        <ErrorToast Message="@Error"/>
     }
     @if(!Ready)
     {

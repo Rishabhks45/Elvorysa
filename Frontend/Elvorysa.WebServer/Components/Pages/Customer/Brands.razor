@@ -8,7 +8,7 @@
     <PageHeader Title="Brands" Description="Discover the ELVORYSA collection." />
     @if(Error!="")
     {
-        <p class="catalog-error">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if(!Loaded&&Error==""){<BrandGridSkeleton/>}
     <div class="elv-brand-grid">

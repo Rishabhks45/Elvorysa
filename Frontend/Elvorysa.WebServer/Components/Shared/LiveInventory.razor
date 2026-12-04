@@ -11,7 +11,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
@@ -19,10 +19,12 @@
 }
 <section class="panel-box">
     <div class="portal-toolbar">
-        <input placeholder="Search SKU, product or brand" @bind="Query"/>
-        <button class="outline-btn" @onclick="Search" disabled="@Busy">Search</button>
+        <div class="search-bar flex items-center gap-3">
+            <Icon Name="search" Size="18"/>
+            <input aria-label="Search SKU, product or brand" placeholder="Search SKU, product or brand" value="@Query" @oninput="SearchChanged" disabled="@(Selected is not null)"/>
+        </div>
     </div>
-    @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
+    @if(Busy&&!InitialLoading&&Data.Items.Count!=0)
     {
         <LoadingIndicator Label="Refreshing data…"/>
     }
@@ -44,6 +46,10 @@
                 {
                     <TableSkeletonRows Columns="7" Rows="6"/>
                 }
+                @if (!InitialLoading && !Busy && Data.Items.Count == 0 && Error == "")
+                {
+                    <tr><td colspan="7" class="muted">@(Query.Length > 0 ? "No matching SKUs." : LowOnly ? "No low-stock SKUs." : "No inventory SKUs yet.")</td></tr>
+                }
                 @foreach(var r in Data.Items)
                 {
                     <tr>
@@ -56,8 +62,8 @@
                         <td>@r.LowStockThreshold</td>
                         <td>@(!r.IsActive?"Inactive":r.IsOutOfStock?"Out of stock":r.IsLowStock?"Low stock":"In stock")</td>
                         <td>
-                            <button class="outline-btn" @onclick="()=>Open(r,false)">Adjust</button>
-                            <button class="outline-btn" @onclick="()=>Open(r,true)">Threshold</button>
+                            <button class="outline-btn" @onclick="()=>Open(r,false)" disabled="@Busy">Adjust</button>
+                            <button class="outline-btn" @onclick="()=>Open(r,true)" disabled="@Busy">Threshold</button>
                         </td>
                     </tr>
                 }
@@ -86,7 +92,7 @@
             <div class="drawer-body inventory-drawer-body form-grid">
                 @if(Error!="")
                 {
-                    <p class="catalog-error" role="alert">@Error</p>
+                    <ErrorToast Message="@Error"/>
                 }
                 <div class="inventory-drawer-product">
                     <strong>@item.ProductName</strong>
@@ -149,7 +155,7 @@
                         </div>
                         @if(!ValidAdjustment)
                         {
-                            <p class="catalog-error">Enter a valid quantity without exceeding available stock or the inventory limit.</p>
+                            <ErrorToast Message="Enter a valid quantity without exceeding available stock or the inventory limit."/>
                         }
                     </div>
                 }
@@ -168,7 +174,7 @@
     [Parameter]
     public bool LowOnly { get; set; }
     private PageResult<InventoryItemDto> Data = new([], 0, 1, 24);
-    private int Page = 1, Amount = 1;
+    private int Page = 1, Amount = 1, LoadVersion;
     private string Query = "", Error = "", Message = "", Remarks = "";
     private bool Busy, Threshold;
     private InventoryItemDto? Selected;
@@ -185,32 +191,38 @@
         }
     }
 
-    private async Task Load()
+    private async Task Load(int? searchVersion = null)
     {
+        var version = searchVersion ?? ++LoadVersion;
         Busy = true;
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<InventoryItemDto>>("admin/inventory" + (LowOnly ? "/low-stock" : "") + UiApi.Query(("q", Query), ("page", Page.ToString())));
+            var data = await Api.Get<PageResult<InventoryItemDto>>("admin/inventory" + (LowOnly ? "/low-stock" : "") + UiApi.Query(("q", Query), ("page", Page.ToString())));
+            if (version == LoadVersion) Data = data;
         }
         catch (UiApiException e)
         {
-            Error = e.Message;
+            if (version == LoadVersion) Error = e.Message;
         }
         catch
         {
-            Error = "Unable to load inventory.";
+            if (version == LoadVersion) Error = "Unable to load inventory.";
         }
         finally
         {
-            Busy = false;
+            if (version == LoadVersion) Busy = false;
         }
     }
 
-    private async Task Search()
+    private async Task SearchChanged(ChangeEventArgs args)
     {
+        Query = args.Value?.ToString() ?? "";
         Page = 1;
-        await Load();
+        var version = ++LoadVersion;
+        Busy = true;
+        await Task.Delay(250);
+        if (version == LoadVersion) await Load(version);
     }
 
     private async Task Move(int by)

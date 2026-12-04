@@ -8,7 +8,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(InitialLoading)
 {

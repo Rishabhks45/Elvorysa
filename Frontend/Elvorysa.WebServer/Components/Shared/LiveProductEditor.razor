@@ -13,7 +13,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Ready)
 {
@@ -23,8 +23,8 @@
             <div class="catalog-fields">
                 <label>Name<input required @bind="Name"/></label>
                 <label>Slug<input required @bind="Slug"/></label>
-                <GlowSelect TItem="BrandAdminDto" TValue="Guid?" Items="@Brands" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Brand" Label="Brand" Required="true" ShowValidation="true"/>
-                <GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" @bind-Value:after="LoadAttributes" Label="Primary category" Required="true" ShowValidation="true"/>
+                <GlowSelect TItem="BrandAdminDto" TValue="Guid?" Items="@Brands" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Brand" Label="Brand" Required="true" ShowValidation="@SaveAttempted"/>
+                <GlowSelect TItem="CategoryAdminDto" TValue="Guid?" Items="@Categories" TextSelector="@(x=>x.Data.Name)" ValueSelector="@(x=>(Guid?)x.Id)" @bind-Value="Category" @bind-Value:after="LoadAttributes" Label="Primary category" Required="true" ShowValidation="@SaveAttempted"/>
                 <GlowSelect TItem="CatalogProductStatus" TValue="CatalogProductStatus" Items="@(Enum.GetValues<CatalogProductStatus>())" TextSelector="@(x=>x.ToString())" ValueSelector="@(x=>x)" @bind-Value="Status" EmptyValue="@((CatalogProductStatus)(-1))" Label="Status" Clearable="false" Searchable="false"/>
             </div>
             <label>Description<textarea required @bind="Description"/></label>
@@ -178,7 +178,7 @@ else if(Error=="")
     private List<SpecificationInput> Specs = [];
     private List<ImageForm> Images = [];
     private CatalogProductStatus Status = CatalogProductStatus.Draft;
-    private bool Ready, Busy;
+    private bool Ready, Busy, SaveAttempted;
     private sealed class VariantForm
     {
         public Guid? Id { get; set; }
@@ -322,6 +322,7 @@ else if(Error=="")
     {
         if (Busy)
             return;
+        SaveAttempted = true;
         Busy = true;
         Error = "";
         try

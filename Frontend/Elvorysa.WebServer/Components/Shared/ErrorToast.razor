@@ -1,0 +1,23 @@
+@inject StorefrontToasts Toasts
+
+@code {
+    [Parameter] public string Title { get; set; } = "Something went wrong";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool ShowWithoutMessage { get; set; }
+
+    private (string Title, string? Message)? published;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (string.IsNullOrWhiteSpace(Message) && !ShowWithoutMessage)
+        {
+            published = null;
+            return;
+        }
+
+        var next = (Title, Message);
+        if (published == next) return;
+        published = next;
+        Toasts.Error(Title, Message);
+    }
+}

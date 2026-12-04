@@ -2,32 +2,20 @@
 @implements IDisposable
 @inject UiSession Session
 @inject NavigationManager Nav
-@if(!Session.Ready)
+@inject StorefrontToasts Toasts
+@if(!Session.Ready || !Session.Staff)
 {
     <main class="shell inner-page">
-        <AppLoader Label="Checking your session…"/>
-    </main>
-}
-else if(!Session.Staff)
-{
-    <StoreHeader />
-    <main class="shell inner-page elv-status-page">
-        @if(Session.User is null)
+        @if (SessionCheckError is not null)
         {
-            <RouteStatusPanel StatusCode="401" Eyebrow="STAFF ACCESS" Title="Staff sign in required" Description="Sign in with your registered administrator or backoffice account to continue." IconName="shield" PrimaryHref="/login" PrimaryLabel="Sign in" SecondaryHref="/" SecondaryLabel="Return to store" />
+            <ErrorToast Title="Couldn’t check your session" Message="@SessionCheckError"/>
+            <button type="button" class="outline-btn" @onclick="CheckSession">Try again</button>
         }
         else
         {
-            <RouteStatusPanel StatusCode="403" Eyebrow="ACCESS RESTRICTED" Title="You're not authorized to open the staff portal" Description="@($"Signed in as {Session.User.Email} ({Session.User.Role}). Administrator or backoffice access is required.")" IconName="shield" PrimaryHref="/" PrimaryLabel="Return to store" SecondaryHref="/account/orders" SecondaryLabel="My orders">
-                <button type="button" class="text-link" @onclick="Logout">Sign out and switch account</button>
-                @if(LogoutError!="")
-                {
-                    <p class="catalog-error" role="alert">@LogoutError</p>
-                }
-            </RouteStatusPanel>
+            <AppLoader Label="Checking your session…"/>
         }
     </main>
-    <StoreFooter />
 }
 else
 {
@@ -124,7 +112,7 @@ else
             <main class="portal-content" tabindex="0" aria-label="Management content">
                 @if(LogoutError!="")
                 {
-                    <p class="catalog-error" role="alert">@LogoutError</p>
+                    <ErrorToast Message="@LogoutError"/>
                 }
                 @if(StaffAccess.CanAccess(Role,Section))
                 {
@@ -139,12 +127,13 @@ else
                 }
                 else
                 {
-                    <RouteStatusPanel StatusCode="403" Eyebrow="ROLE PERMISSION REQUIRED" Title="Access restricted" Description="@($"Your {Role} role cannot access the {PageLabel} module.")" IconName="shield" PrimaryHref="/admin/dashboard" PrimaryLabel="Dashboard" SecondaryHref="/" SecondaryLabel="Storefront" />
+                    <AppLoader Label="Returning to dashboard…"/>
                 }
             </main>
         </div>
     </div>
 }
+<StorefrontToastHost />
 
 @code
 {
@@ -193,7 +182,8 @@ else
         _ => "folder"
     };
 
-    private bool Collapsed, MobileOpen, ProfileOpen;
+    private bool Collapsed, MobileOpen, ProfileOpen, CheckingSession, SigningOut;
+    private string? SessionCheckError;
     private string LogoutError = "";
     private string? Section => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/').Split('/').ElementAtOrDefault(1);
     private string PageLabel => Section=="profile"?"My profile":AdminNavigation.Modules.FirstOrDefault(x => x.Key == Section)?.Label ?? "Dashboard";
@@ -256,14 +246,50 @@ else
     {
         if (firstRender && !Session.Ready)
         {
-            try
-            {
-                await Session.LoadAsync();
-            }
-            catch
-            {
-            }
+            await CheckSession();
+            return;
+        }
+        RouteByAccess();
+    }
+
+    private async Task CheckSession()
+    {
+        if (CheckingSession) return;
+        CheckingSession = true;
+        SessionCheckError = null;
+        try
+        {
+            await Session.EnsureAsync();
+            RouteByAccess();
+        }
+        catch (UiApiException)
+        {
+            SessionCheckError = "Couldn’t reach ELVORYSA. Try again.";
+        }
+        finally
+        {
+            CheckingSession = false;
             StateHasChanged();
+        }
+    }
+
+    private void RouteByAccess()
+    {
+        if (!Session.Ready || SigningOut) return;
+        var relative = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        if (Session.User is null)
+        {
+            Nav.NavigateTo("/login?returnUrl=" + Uri.EscapeDataString(relative), replace: true);
+        }
+        else if (!Session.Staff)
+        {
+            Toasts.Error("Staff access is required", "Use an administrator or backoffice account for the staff portal.");
+            Nav.NavigateTo("/", replace: true);
+        }
+        else if (!StaffAccess.CanAccess(Role, Section))
+        {
+            Toasts.Error("Access restricted", $"Your role cannot open {PageLabel}.");
+            Nav.NavigateTo("/admin/dashboard", replace: true);
         }
     }
 
@@ -276,6 +302,7 @@ else
 
     private async Task Logout()
     {
+        SigningOut = true;
         try
         {
             await Session.SignOutAsync();
@@ -284,6 +311,10 @@ else
         catch
         {
             LogoutError = "Sign out failed. Try again.";
+        }
+        finally
+        {
+            SigningOut = false;
         }
     }
 

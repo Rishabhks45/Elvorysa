@@ -15,7 +15,7 @@
 </div>
 @if(Error!="")
 {
-    <p class="catalog-error">@Error</p>
+    <ErrorToast Message="@Error" />
 }
 @if(ReturnId.HasValue&&Data.Items.FirstOrDefault() is {} detail)
 {
@@ -92,12 +92,8 @@
             <p>@r.ProductName × @r.Quantity</p>
             @if(Target=="Inspected")
             {
-                <GlowSelect TItem="string" TValue="string" Items="@(new[]{"Sellable","Opened","Damaged"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Condition" EmptyValue="@string.Empty" Label="Physical condition" Placeholder="Select inspected condition" Required="true" ShowValidation="true" Searchable="false"/>
+                <GlowSelect TItem="string" TValue="string" Items="@(new[]{"Sellable","Opened","Damaged"})" TextSelector="@(x=>x)" ValueSelector="@(x=>x)" @bind-Value="Condition" EmptyValue="@string.Empty" Label="Physical condition" Placeholder="Select inspected condition" Required="true" Searchable="false"/>
                 <p>Only sellable goods will be restocked. Refund value is calculated from the original order.</p>
-            }
-            @if(Error!="")
-            {
-                <p class="catalog-error">@Error</p>
             }
             <button class="black-btn" type="submit" disabled="@(Busy||(Target=="Inspected"&&string.IsNullOrWhiteSpace(Condition)))">Confirm @Target</button>
         </form>

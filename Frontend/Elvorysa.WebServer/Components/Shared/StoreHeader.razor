@@ -74,7 +74,7 @@
                         <button type="button" class="elv-signout" disabled="@SigningOut" @onclick="SignOut"><Icon Name="logout" Size="17"/> Sign out</button>
                         @if(SignOutError!="")
                         {
-                            <p class="catalog-error">@SignOutError</p>
+                            <ErrorToast Message="@SignOutError"/>
                         }
                     }
                     else

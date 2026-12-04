@@ -14,7 +14,7 @@
     </PageHeader>
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
     }
     @if(!Ready)
     {

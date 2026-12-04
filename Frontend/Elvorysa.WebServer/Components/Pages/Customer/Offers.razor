@@ -10,7 +10,7 @@
     <PageHeader Title="Offers" Description="Discover current promotions and curated beauty bundles."/>
     @if(Error!="")
     {
-        <p class="catalog-error" role="alert">@Error</p>
+        <ErrorToast Message="@Error"/>
         <button class="outline-btn" @onclick="Load" disabled="@Busy">Retry</button>
     }
     @if(Busy&&Data is null)

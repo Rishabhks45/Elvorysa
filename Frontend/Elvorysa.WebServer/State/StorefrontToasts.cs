@@ -25,7 +25,7 @@ public sealed class StorefrontToasts : IDisposable
         {
             if (disposed) return;
             // Coalesce repeat status after a rapid series of identical actions.
-            items.RemoveAll(x => x.Tone == tone && x.Title == title && x.Href == href);
+            items.RemoveAll(x => x.Tone == tone && x.Title == title && x.Href == href && (tone != "error" || x.Message == message));
             items.Add(toast);
             if (items.Count > 3) items.RemoveAt(0);
             token = lifetime.Token;

@@ -1,6 +1,6 @@
 .storefront-toast-stack {
     position: fixed;
-    z-index: 80;
+    z-index: 120;
     inset-inline-end: max(20px, env(safe-area-inset-right, 0px));
     bottom: max(20px, env(safe-area-inset-bottom, 0px));
     width: min(24rem, calc(100vw - 40px));

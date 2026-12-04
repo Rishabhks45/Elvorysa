@@ -1,5 +1,6 @@
 @using Elvorysa.Contracts
 @inject UiApi Api
+@implements IDisposable
 <PageTitle>@Title | ELVORYSA</PageTitle>
 <div class="page-heading">
     <div>
@@ -8,26 +9,30 @@
     </div>
     @if(Backoffice)
     {
-        <button type="button" class="black-btn" disabled="@Busy" @onclick="OpenCreate"><Icon Name="plus" Size="18"/> Add backoffice user</button>
+        <button type="button" class="black-btn" disabled="@(Busy || InitialLoading || SearchPending)" @onclick="OpenCreate"><Icon Name="plus" Size="18"/> Add backoffice user</button>
     }
 </div>
 @if(Error!="" && !CreateOpen && Selected is null)
 {
-    <p class="catalog-error" role="alert">@Error</p>
+    <ErrorToast Message="@Error"/>
 }
 @if(Message!="")
 {
     <p class="notice" role="status">@Message</p>
 }
 <section class="panel-box">
-    <form class="portal-toolbar" @onsubmit="Search" @onsubmit:preventDefault>
-        <input aria-label="Search users" placeholder="Search name, email or mobile" maxlength="200" @bind="Query"/>
-        <select aria-label="Account status" @bind="Status"><option value="">All statuses</option>
-        <option value="true">Active</option>
-        <option value="false">Inactive</option>
+    <div class="portal-toolbar" role="search" aria-label="Filter accounts">
+        <div class="search-bar flex items-center gap-3">
+            <Icon Name="search" Size="18"/>
+            <input type="search" aria-label="Search users" placeholder="Search name, email or mobile" maxlength="200"
+                   @bind="Query" @bind:event="oninput" @bind:after="SearchChanged" disabled="@DrawerOpen"/>
+        </div>
+        <select aria-label="Account status" @bind="Status" @bind:after="FilterChanged" disabled="@DrawerOpen">
+            <option value="">All statuses</option>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
         </select>
-        <button class="outline-btn" type="submit" disabled="@Busy">Search</button>
-    </form>
+    </div>
     @if(Busy&&!InitialLoading&&!(Data.Items.Count==0))
     {
         <LoadingIndicator Label="Refreshing data…"/>
@@ -63,20 +68,20 @@
                         <td>@u.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
                         <td>@(u.LastLoginAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") ?? "Never")</td>
                         <td>
-                            <button type="button" class="outline-btn" disabled="@Busy" @onclick="()=>OpenStatus(u)">@(u.IsActive ? "Deactivate" : "Activate")</button>
+                            <button type="button" class="outline-btn" disabled="@(Busy || SearchPending)" @onclick="()=>OpenStatus(u)">@(u.IsActive ? "Deactivate" : "Activate")</button>
                         </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
-    @if(!InitialLoading&&!Busy && Error=="" && Data.TotalCount==0)
+    @if(!InitialLoading&&!Busy&&!SearchPending && Error=="" && Data.TotalCount==0)
     {
         <div class="empty-state">
             <p>No matching accounts found.</p>
         </div>
     }
-    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@Busy" ItemLabel="accounts" PageChanged="GoToPage"/>
+    <GlowPagination Page="@Data.Page" PageSize="@Data.PageSize" TotalCount="@Data.TotalCount" Disabled="@(Busy || SearchPending)" ItemLabel="accounts" PageChanged="GoToPage"/>
 </section>
 @if(CreateOpen || Selected is not null)
 {
@@ -90,7 +95,7 @@
         <form class="drawer-body form-grid" @onsubmit="Save" @onsubmit:preventDefault>
             @if(Error!="")
             {
-                <p class="catalog-error" role="alert">@Error</p>
+                <ErrorToast Message="@Error"/>
             }
             @if(CreateOpen)
             {
@@ -126,7 +131,9 @@
     private PageResult<AdminUserDto> Data = new([], 0, 1, 24);
     private string Query = "", Status = "", Error = "", Message = "";
     private int Page = 1;
-    private bool Busy, CreateOpen;
+    private bool Busy, CreateOpen, SearchPending;
+    private bool DrawerOpen => CreateOpen || Selected is not null;
+    private int LoadRevision;
     private AdminUserDto? Selected;
     private CreateBackofficeRequest Input = new();
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -134,46 +141,59 @@
         if (firstRender)
         {
             await Load();
-            InitialLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }
 
     private async Task Load()
     {
+        var revision = ++LoadRevision;
+        var page = Page;
         Busy = true;
         Error = "";
         try
         {
-            Data = await Api.Get<PageResult<AdminUserDto>>(Endpoint + UiApi.Query(("q", Query), ("isActive", Status), ("page", Page.ToString())));
+            var result = await Api.Get<PageResult<AdminUserDto>>(Endpoint + UiApi.Query(
+                ("q", Query.Trim()), ("isActive", Status), ("page", page.ToString())));
+            if (revision == LoadRevision)
+                Data = result;
         }
-        catch (UiApiException e)
+        catch (Exception ex)
         {
-            Error = e.Message;
-            Data = new([], 0, Page, 24);
-        }
-        catch
-        {
-            Error = "Unable to load accounts.";
-            Data = new([], 0, Page, 24);
+            if (revision == LoadRevision)
+            {
+                Error = ex is UiApiException api ? api.Message : "Unable to load accounts.";
+                Data = new([], 0, page, 24);
+            }
         }
         finally
         {
-            Busy = false;
+            if (revision == LoadRevision)
+                InitialLoading = Busy = false;
         }
     }
 
-    private async Task Search()
+    private async Task SearchChanged()
     {
-        if (Busy)
-            return;
+        var revision = ++LoadRevision;
+        SearchPending = true;
+        await Task.Delay(300);
+        if (revision == LoadRevision)
+            await FilterChanged();
+    }
+
+    private async Task FilterChanged()
+    {
         Page = 1;
+        SearchPending = false;
         await Load();
     }
 
+    public void Dispose() => LoadRevision++;
+
     private async Task GoToPage(int page)
     {
-        if (Busy || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
+        if (Busy || SearchPending || page < 1 || page > 10000 || (long)(page - 1) * Data.PageSize >= Data.TotalCount)
             return;
         Page = page;
         await Load();
@@ -181,7 +201,7 @@
 
     private void OpenCreate()
     {
-        if (Busy || !Backoffice)
+        if (Busy || InitialLoading || SearchPending || !Backoffice)
             return;
         Error = Message = "";
         Selected = null;
@@ -191,7 +211,7 @@
 
     private void OpenStatus(AdminUserDto u)
     {
-        if (Busy)
+        if (Busy || SearchPending)
             return;
         Error = Message = "";
         Selected = u;
