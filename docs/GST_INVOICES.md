@@ -12,13 +12,19 @@ This is not a certification of GST compliance. Review CGST Act sections 31 and 3
 
 Both issuance and live coupon features default to disabled.
 
+### Automatic issuance (separate opt-in)
+
+After the setup above, set `GstInvoices__AutoIssueFromUtc` on the API to the approved ISO 8601 UTC start time (for example, `2026-12-05T00:00:00Z`). Leave it unset to keep the manual flow. Use the intended go-live time, not a past date, unless the historical issuance scope has been explicitly reconciled. It is a payment cutoff, not a bill-date override.
+
+The API scans for settled Live orders on or after that cutoff that are still eligible before dispatch. The worker uses the same validation, numbered sequence, PDF check and audit transaction as manual issuance; checking an already issued invoice cannot consume another number. Test payments are excluded. A candidate with incomplete snapshots is left for admin review. Confirm the invoice is available before dispatch, and use the existing manual issue action if the order needs review rather than bypassing a validation.
+
 ## Scope
 
 - Single seller, domestic B2C, captured live Razorpay payment, no charged delivery, no mixed tender, strictly positive taxable goods, ordinary GST jurisdictions without UTGST for the seller. No IRN/QR, B2B billing, export/SEZ, cess, exempt goods, shipping tax allocation, or digital signing.
 - Seller identity and HSN frozen at order placement; no historical backfill from the current catalog. Orders created before snapshot migration require manual review.
 - Buyer address uses the saved shipping snapshot. Admin must verify place of supply and registration before issuing.
 - Fiscal invoice series `PREFIX/YYZZ/NNNNN` uses India-local April–March year, at most 16 characters, per-series numbering and a transaction lock. The existing invoice number unique index remains in force. The existing order index is not unique, so all application issuers must use this service/lock. No public document storage.
-- Admin issues manually from Sales reports before dispatch; downloads from Sales reports / GST invoices. Customer downloads from their own paid order detail. The PDF is rendered before committing issuance, and regenerated only from saved immutable data. Signature line is provided; digital signing is not implemented.
+- Admin can still issue manually before dispatch; downloads are available from Sales reports / GST invoices. Customer downloads from their own paid order detail. The PDF is rendered before committing issuance, and regenerated only from saved immutable data. Signature line is provided; digital signing is not implemented.
 - Successful refund review uses the original invoice; a full-line refund can display exact original taxable and GST component amounts as a draft. Partial quantities and unmatched amounts are flagged for manual review. No numbered statutory credit note is issued, and no GST return filing is performed.
 
 ## Verification checklist — not executed

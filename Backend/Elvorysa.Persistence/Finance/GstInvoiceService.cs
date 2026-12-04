@@ -38,9 +38,34 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         var doc=await Get(orderId,customer,ct);
         return new(doc.Number.Replace('/','-')+".pdf",pdf.Render(doc));
     }
-    public async Task<GstInvoiceDocument> Issue(Guid orderId,Guid actor,CancellationToken ct)
+    public Task<Guid[]> FindAutoIssueCandidates(int offset,int count,CancellationToken ct)
+    {
+        if (!options.Value.Enabled || options.Value.AutoIssueFromUtc is not { } configured)
+            return Task.FromResult(Array.Empty<Guid>());
+        var cutoff = configured.ToUniversalTime();
+        var liveMode = JsonSerializer.Serialize(new { Mode = PaymentGatewayMode.Live });
+        return (from order in db.Orders.AsNoTracking()
+                join payment in db.Payments.AsNoTracking() on order.Id equals payment.OrderId
+                where order.PaymentStatus=="Paid" && (order.OrderStatus=="Confirmed" || order.OrderStatus=="Processing" || order.OrderStatus=="Packed")
+                    && order.Currency=="INR" && order.UserId!=null && payment.PaidAt>=cutoff && payment.Status=="Paid"
+                    && ((order.GrandTotal==0 && payment.Gateway=="StoreCredits") || (order.GrandTotal>0 && payment.Gateway=="Razorpay"))
+                    && !db.Invoices.Any(x=>x.OrderId==order.Id)
+                    && db.PaymentTransactions.Any(x=>x.PaymentId==payment.Id &&
+                        x.Type==(payment.Gateway=="StoreCredits" ? "StoreCreditsCaptured" : "RazorpayCreateIntent") &&
+                        x.ResponseJson!=null && EF.Functions.JsonContains(x.ResponseJson,liveMode))
+                select order.Id).Distinct().OrderBy(id=>id).Skip(offset).Take(count).ToArrayAsync(ct);
+    }
+
+    public Task<GstInvoiceDocument> Issue(Guid orderId,Guid actor,CancellationToken ct)
+        => IssueCore(orderId,actor,ct);
+
+    public Task<GstInvoiceDocument> AutoIssue(Guid orderId,CancellationToken ct)
+        => IssueCore(orderId,null,ct);
+
+    private async Task<GstInvoiceDocument> IssueCore(Guid orderId,Guid? actor,CancellationToken ct)
     {
         if(!options.Value.Enabled)throw Error("GST invoice issuance is disabled.",503);
+        if(actor is null && options.Value.AutoIssueFromUtc is null)throw Error("Automatic GST invoice issuance is disabled.",503);
         await using var tx=await db.Database.BeginTransactionAsync(ct);
         await StockWriteLock.AcquireAsync(db,ct);
         var order=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==orderId,ct)??throw Error("Order not found.",404);
@@ -55,6 +80,8 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         var provider=internalPayment?"StoreCredits":"Razorpay";
         var settled=internalPayment?order.Wallet+order.GiftCardAmount:order.GrandTotal;
         var payment=await db.Payments.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==orderId&&x.Gateway==provider&&x.Status=="Paid"&&x.Amount==settled&&x.Currency=="INR"&&x.PaidAt!=null,ct)??throw Error("Verified settlement is required.");
+        if(actor is null && options.Value.AutoIssueFromUtc is { } cutoff && payment.PaidAt < cutoff)
+            throw Error("Payment predates automatic GST invoice issuance.");
         if(string.IsNullOrWhiteSpace(payment.TransactionId)||!await db.PaymentTransactions.AnyAsync(x=>x.PaymentId==payment.Id&&x.Type==(internalPayment?"StoreCreditsCaptured":"RazorpayCaptured")&&x.Amount==payment.Amount&&x.GatewayReference==payment.TransactionId,ct))
             throw Error("Verified capture record is missing.");
         var intent=await db.PaymentTransactions.AsNoTracking().SingleOrDefaultAsync(x=>x.PaymentId==payment.Id&&x.Type==(internalPayment?"StoreCreditsCaptured":"RazorpayCreateIntent"),ct)??throw Error("Payment mode missing.");
@@ -118,7 +145,7 @@ public sealed class GstInvoiceService(ElvorysaDbContext db,IOptions<GstInvoiceOp
         _=pdf.Render(doc);
         db.Invoices.Add(row);
         Elvorysa.Persistence.Settings.EmailOutboxWriter.Order(db,"INVOICE_ISSUED",order,row.Id.ToString("N"),now,("InvoiceNumber",row.InvoiceNumber));
-        db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=row.Id,EntityName="Invoice",Action="GstInvoiceIssued",CreatedAt=now});
+        db.UserActivityLogs.Add(new UserActivityLog{UserId=actor,EntityId=row.Id,EntityName="Invoice",Action=actor.HasValue?"GstInvoiceIssued":"GstInvoiceAutoIssued",CreatedAt=now});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return doc;
     }
     private static GstInvoiceDocument CreditDocument(GstCreditNote row)

@@ -16,6 +16,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
     <PackageReference Include="Google.Apis.Auth" Version="1.78.0" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
+    <EmbeddedResource Include="../../Frontend/Elvorysa.WebServer/wwwroot/images/brand/elvorysa-horizontal.svg" LogicalName="Elvorysa.Api.Finance.BrandLogo.svg" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
   </ItemGroup>
 </Project>
