@@ -94,7 +94,8 @@
             // A reset link may intentionally be opened while already signed in.
             if (Kind != "reset-password")
             {
-                await Session.EnsureAsync();
+                // Sign-in can change in another tab; recheck the current browser session.
+                await Session.LoadAsync();
                 if (Session.User is not null)
                 {
                     Nav.NavigateTo(SignedInDestination(), replace: true);
