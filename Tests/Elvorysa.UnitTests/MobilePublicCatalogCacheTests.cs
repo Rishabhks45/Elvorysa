@@ -22,6 +22,22 @@ public sealed class MobilePublicCatalogCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task OlderRequestCompletingLastDoesNotOverwriteNewerSnapshot()
+    {
+        var cache = Cache();
+        const string route = "api/v1/categories";
+        var older = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = cache.ReadAsync(route, _ => older.Task);
+
+        Assert.Equal(new[] { "new" }, await cache.ReadAsync(route, _ => Task.FromResult(new[] { "new" })));
+        older.SetResult(new[] { "old" });
+        Assert.Equal(new[] { "old" }, await pending);
+
+        online = false;
+        Assert.Equal(new[] { "new" }, await Cache().ReadAsync<string[]>(route, _ => throw new Exception("Must not call network")));
+    }
+
+    [Fact]
     public async Task OnlineFailureIsNotHiddenByOldSnapshot()
     {
         var cache = Cache();
