@@ -13,7 +13,15 @@ public sealed class PublicCatalogCache(string root, string origin, Func<bool> on
     private const int MaxEntries = 80;
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly Dictionary<string, PendingWrites> pendingWrites = new();
+    private long requestSequence;
     private int offlineRead;
+
+    private sealed class PendingWrites
+    {
+        public int Count;
+        public long LatestCompleted;
+    }
     public bool UsedOfflineData => Volatile.Read(ref offlineRead) != 0;
 
     private static bool Allowed(string route)
@@ -34,29 +42,55 @@ public sealed class PublicCatalogCache(string root, string origin, Func<bool> on
         if (online())
         {
             // Do not hide authentication, validation, missing-product or server failures.
-            var fresh = await load(ct);
+            long sequence;
+            PendingWrites pending;
             await gate.WaitAsync(ct);
             try
             {
-                Directory.CreateDirectory(root);
-                var bytes = JsonSerializer.SerializeToUtf8Bytes(fresh);
-                if (bytes.Length <= MaxEntryBytes)
-                {
-                    var temp = path + ".tmp";
-                    try
-                    {
-                        await File.WriteAllBytesAsync(temp, bytes, ct);
-                        File.Move(temp, path, true);
-                        File.SetLastWriteTimeUtc(path, clock.GetUtcNow().UtcDateTime);
-                    }
-                    finally { if (File.Exists(temp)) File.Delete(temp); }
-                    Prune();
-                }
-                else if (File.Exists(path)) File.Delete(path);
+                sequence = ++requestSequence;
+                if (!pendingWrites.TryGetValue(key, out pending!))
+                    pendingWrites.Add(key, pending = new PendingWrites());
+                pending.Count++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { }
             finally { gate.Release(); }
-            return fresh;
+
+            try
+            {
+                var fresh = await load(ct);
+                await gate.WaitAsync(ct);
+                try
+                {
+                    if (sequence < pending.LatestCompleted) return fresh;
+                    pending.LatestCompleted = sequence;
+                    Directory.CreateDirectory(root);
+                    var bytes = JsonSerializer.SerializeToUtf8Bytes(fresh);
+                    if (bytes.Length <= MaxEntryBytes)
+                    {
+                        var temp = path + ".tmp";
+                        try
+                        {
+                            await File.WriteAllBytesAsync(temp, bytes, ct);
+                            File.Move(temp, path, true);
+                            File.SetLastWriteTimeUtc(path, clock.GetUtcNow().UtcDateTime);
+                        }
+                        finally { if (File.Exists(temp)) File.Delete(temp); }
+                        Prune();
+                    }
+                    else if (File.Exists(path)) File.Delete(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { }
+                finally { gate.Release(); }
+                return fresh;
+            }
+            finally
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    if (--pending.Count == 0) pendingWrites.Remove(key);
+                }
+                finally { gate.Release(); }
+            }
         }
 
         await gate.WaitAsync(ct);
